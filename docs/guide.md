@@ -2094,7 +2094,19 @@ phrase with `~`. Untick **One def per pattern** for one long body instead.
   the tracker, each starting where it has got to, until `0A00` or a tremolo
   (`07xy`) stops it; `05xy` and `06xy` also bring back the last vibrato and
   portamento. A volume of 0 is silent on every chip, FM's too: a note
-  there is left out, and a slide that reaches 0 ends its note.
+  there keys on silent and the column or slide after it brings it in (a
+  fade from nothing); one nothing brings in is left out. A slide that
+  reaches 0 ends its note — and in a DefleMask module (a Furnace one with
+  its legacy volume slides) the column is back at its top for the next.
+  An FM column is a TL step, `:vel` in eighths (`:vel 3.375`); on the
+  SN76489 and the other log chips an instrument's volume macro adds its
+  steps to the column's (a DefleMask module's, an older Furnace one's) —
+  the SN's 2 dB a step.
+- An FM chip's operator effects are the track's words, held until another
+  instrument: `11xx` `:fb`, `12xx`–`15xx` an operator's `:tl1`–`:tl4`,
+  `16xy` operator x's `:ml`, `19xx` every operator's `:ar`, `1Axx`–`1Dxx`
+  one's. Written under a sounding note they take effect at its next note
+  (the log counts them).
 - The pitch effects come along as `:pitch+` macros over the channel's
   `:pitch`: a vibrato (`04xy`) is a shared `(def vib-xy (macro :pitch+
   (sin …)))`, from the middle rising as Furnace's starts, a slide (`01xx`/`02xx`,
@@ -2192,6 +2204,10 @@ phrase with `~`. Untick **One def per pattern** for one long body instead.
   and channel 8's noise (`10xx`, the duty macro) is `fm8`'s `:mode noise`
   with its `:noise-rate`. The SSG's and the YM2413's volume column and
   macro are 3 dB steps, the rhythm's 0.75 dB.
+- A **Genesis** module's channels keep their places on `md`, as Furnace
+  plays them — FM2 on `fm2` though FM1 is empty, SQ2 on `sqr2` (the noise
+  follows `sqr3`'s period), channel 3's operators on `fm3` — and another
+  chip's take what is left.
 - **The DAC and the legacy sample mode.** A Genesis module's FM6 notes that
   play samples go to `pcm1`, as `md` plays them. FM6's FM notes move to an
   `fm1`–`fm5` no channel takes (the log says which), or else stay on `fm6`,

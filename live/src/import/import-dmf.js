@@ -81,7 +81,8 @@ export async function parseDmf(bytes) {
   const customHz = c();
   const hzText = str(3);
   let hz = ntsc ? 60 : 50;
-  if (customHz && +hzText > 0) hz = +hzText;
+  // (Three characters, a short one NUL-padded: "56\0".)
+  if (customHz && parseInt(hzText, 10) > 0) hz = parseInt(hzText, 10);
   const patLen = version > 0x17 ? i32() : c();
   const ordersLen = c();
   // The 00xy arpeggio's ticks a step: the module's before 0x14, else two —
@@ -231,6 +232,7 @@ export async function parseDmf(bytes) {
     // (import-tracker.js CHIP_UNITS), not a linear pitch.
     linearPitch: false, pitchSlideSpeed: 4, arpSpeed,
     stopPortaOnNoteOff: true, // a note off ends a running slide (Furnace's flag for a DMF)
+    legacyVolumeSlides: true, // a volume slide down through 0: a note off, the column back at its top
     brokenSpeedSel: true, // its two speeds by the row's parity (dmf.cpp)
     properNoiseLayout: false, // the PC Engine's noise rate by DefleMask's table
     newVolumeScaling: false, // a volume macro's 4-bit steps added to the column's (Furnace's dmf.cpp)

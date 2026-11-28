@@ -120,18 +120,27 @@ Open, in the order worth taking:
   changing block) and the SN76489 (the period). Every other chip's slides
   and portamento are still read as linear, and the import says so: take
   each from its VGM — NES, Game Boy, PC Engine, the OPM, the AY.
-- **Genesis DMFs against Furnace** (43 songs, 40,096 FM notes' start / min /
-  max within 10 cents: 97.8%; Furnace's VGM ends on the loop's first note
-  again — one key-on more a channel, not a fault). Left: a portamento from a
-  note a slide is moving starts from the note's pitch, not the slid one, and
-  a frame late (MMLisp's glide is from the note written; shovelknight 81%,
-  its E5xx too); E5xx and 04xy are read in cents where Furnace moves the
-  F-number; ma-da-ra's channels never line up; timetrax_track 83%, heyya 88%.
-  The score is pitch at key-ons' walks only: levels, timbre, timing inside a
-  note and the PSG are not in it (the user still hears differences).
+- **Genesis DMFs against Furnace** (43 songs). Pitch: FM notes' start / min
+  / max within 10 cents of Furnace's 97.9% (Furnace's VGM ends on the loop's
+  first note again — one key-on more a channel, not a fault). Levels, a
+  frame at a time (carriers' TL summed within 1.5 dB, the SN's attenuation
+  exact, ±3 frames): FM 97.2%, PSG 97.4%. A VGM reader must skip the DAC
+  stream commands (0x90-0x95: 5 5 6 11 2 5 bytes) or Furnace's times drift.
+  Left: a portamento from a note a slide is moving starts from the note's
+  pitch, a frame late (MMLisp's glide is from the note written;
+  shovelknight's fm2 48% levels too); E5xx and 04xy in cents where Furnace
+  moves the F-number; far_beyond_the_sea's first order (3 rows at speeds
+  2/5) is 12 frames on Furnace, 9 here — everything after it 3 late;
+  sonic3clear fm1 93, dkc fm5 66, they_come_from_above fm3 89, organic_spring
+  fm4/fm5 ~88. Two speeds a row each (3.5, 7.5 frames a row) drift a few
+  frames a song from the 8.8 tempo increment (driver.md §3.2), not a fault.
+  An FM operator effect (11xx-1Dxx) under a sounding note waits for the next
+  note (Furnace writes it at once).
 - **A .fur's rules not measured**: the arpeggio's first tick (the note
   itself) and a slide staying on the channel were read from DMFs and apply
-  to every module; a .fur's stopPortaOnNoteOff flag is not read (off).
+  to every module. Its flags are read by papers/format.md (newVolumeScaling
+  the extended block's seventeenth — read from the wrong byte before
+  2026-11-28, so the .fur imports of 23 of Furnace's 394 demos changed).
 - **OPLL → msx**: user voices (`00`-`07`) and channels 7-9 not written (3 of
   4 songs). **NES → fc**: the DMC (`$4010`-`$4013`) in 8 of 34. **YM2608 →
   pc88**: the ADPCM-B and CH3's extended mode, all 4. **AY + SCC → msx**:

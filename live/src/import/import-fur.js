@@ -224,6 +224,9 @@ export async function parseFur(bytes) {
   // multiplier on slide speeds (compat flags); the PC Engine's noise rate
   // straight from the note (Furnace's default since it has the flag).
   let linearPitch = 1, pitchSlideSpeed = 4, properNoiseLayout = true, newVolumeScaling = true, cflgPtr = 0;
+  // A volume slide down through 0 a note off and the column back at its top
+  // (legacyVolumeSlides); a note off ending a running slide (stopPortaOnNoteOff).
+  let legacyVolumeSlides = false, stopPortaOnNoteOff = false;
   // The arpeggio's speed (ticks a step) and when its phase starts over: on
   // every row, on every new note (compat flags; otherwise it runs on).
   let arpSpeed = 1, rowResetsArpPos = false, resetArpPhaseOnNewNote = false;
@@ -317,13 +320,17 @@ export async function parseFur(bytes) {
     p += 32 + 32 + 128; // chip volumes, pans, flag pointers
     title = str(); author = str();
     tuning = f32() || 440;
-    // The compatibility flags: limitSlides, linearPitch, loopModality, then
-    // properNoiseLayout from version 43 — off before it (Furnace fur.cpp).
+    // The compatibility flags (papers/format.md): limitSlides, linearPitch,
+    // loopModality, then properNoiseLayout from version 43 — off before it
+    // (Furnace fur.cpp) — legacyVolumeSlides the seventh, from 45, and
+    // stopPortaOnNoteOff the fifteenth, from 62.
     if (version >= 37) linearPitch = u8[p + 1];
     properNoiseLayout = version >= 43 ? u8[p + 3] > 0 : false;
+    legacyVolumeSlides = version >= 45 && u8[p + 6] > 0;
+    stopPortaOnNoteOff = version >= 62 && u8[p + 14] > 0;
     // newVolumeScaling (a volume macro × the column, else their 4-bit steps
-    // added) from version 99, the tenth flag; off before it.
-    newVolumeScaling = version >= 99 ? u8[p + 9] > 0 : false;
+    // added): the extended flags' seventeenth, from version 99; off before.
+    newVolumeScaling = false;
     brokenSpeedSel = version < 70;
     p += 20; // compatibility flags
     for (let i = 0; i < insLen; i++) insPtr.push(i32());
@@ -347,6 +354,7 @@ export async function parseFur(bytes) {
           brokenSpeedSel = u8[p] > 0;
           if (version >= 71) rowResetsArpPos = u8[p + 2] > 0;
           if (version >= 94) pitchSlideSpeed = u8[p + 13] || 4;
+          if (version >= 99) newVolumeScaling = u8[p + 16] > 0;
           p += 28;
         }
         vtN = s16() || 1; vtD = s16() || 1;
@@ -717,6 +725,8 @@ export async function parseFur(bytes) {
         if (k === "pitchSlideSpeed") pitchSlideSpeed = +v || 4;
         if (k === "properNoiseLayout") properNoiseLayout = +v > 0;
         if (k === "newVolumeScaling") newVolumeScaling = +v > 0;
+        if (k === "legacyVolumeSlides") legacyVolumeSlides = +v > 0;
+        if (k === "stopPortaOnNoteOff") stopPortaOnNoteOff = +v > 0;
         if (k === "rowResetsArpPos") rowResetsArpPos = +v > 0;
         if (k === "resetArpPhaseOnNewNote") resetArpPhaseOnNewNote = +v > 0;
         if (k === "brokenSpeedSel") brokenSpeedSel = +v > 0;
@@ -736,6 +746,7 @@ export async function parseFur(bytes) {
     dpcmMode: version >= 154,
     fmVolMax: 127, psgVolMax: 15,
     linearPitch: linearPitch > 0, pitchSlideSpeed, properNoiseLayout, newVolumeScaling, brokenSpeedSel,
+    legacyVolumeSlides, stopPortaOnNoteOff,
     tuning, // A-4's Hz
     macroDelays,
     arpSpeed, rowResetsArpPos, resetArpPhaseOnNewNote,

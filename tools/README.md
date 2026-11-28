@@ -79,7 +79,10 @@ Run from tools directory:
     `08xy` and noise come back as pce; the NES's duty macro and `12xx`, linear
     volumes, triangle and noise rates and modes as fc, and a Disk System
     channel as fc's `fds-wave` (its 64-step wave, `11xx` `13xx` `15xx` `16xy`
-    as the song's LFO words); every score compiles
+    as the song's LFO words); a Genesis module's channels in their places,
+    its SN volume macro added to the column, a note at volume 0 faded in,
+    `12xx`–`16xy` as the operators' words and a slide through 0; every score
+    compiles
 23. `npm run check:archive` — the archives Live opens as folders, on ZIP and LZH
     files written there (and an `-lh5-` encoder written from LHA's): names,
     folders, damage; `-- <dir>` also reads every archive under a directory,

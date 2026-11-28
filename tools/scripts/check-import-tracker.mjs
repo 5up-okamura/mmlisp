@@ -343,8 +343,9 @@ function oldDmf() {
 // legacy sample mode): 1701 there, then C-4 and C#-4 play samples 0 and 1
 // (12 × bank + the note's place); 1700, and D-4 is FM6's FM voice again.
 // Three 8-bit samples: "kick" at 16 kHz (code 3), its amp 100 (2×), its
-// pitch 4 (read every half step: twice as long).
-function dacDmf() {
+// pitch 4 (read every half step: twice as long). `customHz`: its rate as
+// DefleMask writes one, three characters ("56\0").
+function dacDmf(customHz = null) {
   const b = [];
   const u8 = (v) => b.push(v & 0xff);
   const s16 = (v) => b.push(v & 0xff, (v >> 8) & 0xff);
@@ -353,7 +354,7 @@ function dacDmf() {
   for (const ch of ".DelekDefleMask.") u8(ch.charCodeAt(0));
   u8(0x18); u8(0x02); // version, system: Genesis
   pstr("dac"); pstr("mmlisp");
-  u8(4); u8(16); u8(0); u8(6); u8(6); u8(1); u8(0); for (const ch of "60\0") u8(ch.charCodeAt(0));
+  u8(4); u8(16); u8(0); u8(6); u8(6); u8(1); u8(customHz ? 1 : 0); for (const ch of customHz ?? "60\0") u8(ch.charCodeAt(0));
   i32(4); u8(1); // pattern length, orders
   for (let ch = 0; ch < 10; ch++) u8(0);
   u8(1); // instruments
@@ -495,7 +496,7 @@ function dacDmf() {
   const a = analyzeTracker(t);
   const { source, warnings } = trackerToMmlisp(t, { ...defaultTrackerOptions(a, "md"), phrases: false, fileName: "t.dmf" }, a);
   assert.match(source, /\(macro :vol \[\(linear 12\.\.0 :len 10t\)\]\) :vel 0 d10t _14t/, "FAxx reaching 0 ends the FM note");
-  assert.match(source, /\(fm2 [^\n]*\n\s+#top ins-bell :oct 4 :vel 5 _ d/, "an FM note at volume 0 left out");
+  assert.match(source, /\(fm2 [^\n]*\n\s+#top ins-bell :oct 4 :vel 4\.875 _ d/, "an FM note at volume 0 left out, the column in eighths");
   assert.match(source, /\(macro :vol \[\(wait 36t\) \(linear 21\.\.21 :len 12t\)\]\)/, "ED03: the volume three frames in");
   assert.deepEqual(warnings, []);
   assert.deepEqual(bad(source), [], "the FM lines compile clean");
@@ -656,4 +657,43 @@ console.log("Tracker import checks passed: a PC Engine module as pce and as md, 
   assert.match(fm1, /\bbend [^\n]*g\+ bend-2 a\+ _ \(macro :pitch none\) > c/, `the slide on G#2 and on A#2 after it, C3 after the OFF still:\n${source}`);
   assert.match(source, /:semi\+ \[0 #sus 0 0 3 3 7 7\]/, `the arpeggio's first frame the note, then two frames a step:\n${source}`);
 }
+{
+  // A Genesis module's channels keep their places (Furnace's: SQ2 is sqr2,
+  // FM2 fm2, with FM1 and SQ1 empty). The SN's volume macro adds its steps
+  // to the column's (a DMF: 9 + 7 - 15, 2 dB a step under :vel 9). A note
+  // at volume 0 fades in with the column after it. 12xx-16xx are the
+  // operators' words, until another instrument. A volume slide down
+  // through 0 is a note off, and the next note plays at the column's top
+  // (legacyVolumeSlides). A custom rate's text is NUL-padded.
+  assert.equal((await parseDmf(dacDmf("56\0"))).hz, 56, "a custom rate of two digits");
+  const t = await parseDmf(dacDmf());
+  const none = { note: null, vol: -1, ins: -1, fx: [] };
+  const rows = (...r) => new Map([[0, r]]);
+  t.instruments.push({ name: "lead", kind: "std", vol: { values: [7], loop: null }, arp: { values: [], loop: null, fixed: null }, wave: { values: [], loop: null }, duty: { values: [], loop: null } });
+  const lead = t.instruments.length - 1;
+  for (let c = 0; c < 10; c++) t.channels[c].patterns = rows(none, none, none, none);
+  t.channels[1].patterns = rows({ note: 48 - 12, vol: 0, ins: 0, fx: [[0x15, 23], [0x16, 0x12]] }, { ...none, vol: 96 }, none, { note: 50 - 12, vol: -1, ins: -1, fx: [] });
+  // (FM3: a note that stays at 0 is a rest; the same voice as another
+  // instrument ends the effects, so the voice is stated again.)
+  t.instruments.push({ ...t.instruments[0] });
+  t.channels[2].patterns = rows({ note: 48 - 12, vol: -1, ins: 0, fx: [[0x15, 23], [0x16, 0x12]] }, { note: 55 - 12, vol: 0, ins: 0, fx: [[0x08, 0x10]] },
+    { note: 50 - 12, vol: 127, ins: t.instruments.length - 1, fx: [[0x12, 40]] }, none);
+  t.channels[7].patterns = rows({ note: 57 - 36, vol: 9, ins: lead, fx: [] }, none, none, none);
+  t.channels[8].patterns = rows({ note: 57 - 36, vol: 15, ins: -1, fx: [[0x0a, 0x0f]] }, none, { note: 59 - 36, vol: -1, ins: -1, fx: [] }, none);
+  t.samples = [];
+  const a = analyzeTracker(t);
+  const { dest } = defaultTrackerOptions(a, "md");
+  assert.equal(dest[1], "fm2", "FM2 on fm2");
+  assert.equal(dest[7], "sqr2", "SQ2 on sqr2");
+  assert.equal(dest[8], "sqr3", "SQ3 on sqr3");
+  const { source } = trackerToMmlisp(t, { ...defaultTrackerOptions(a, "md"), phrases: false, fileName: "levels.dmf" }, a);
+  assert.deepEqual(bad(source), [], `compiles clean:\n${source}`);
+  const track = (h) => source.slice(source.indexOf(`(${h} `)).split("\n\n")[0];
+  assert.match(track("fm2"), /:tl4 23 :ml1 2/, `15xx and 16xy as the operators' words:\n${source}`);
+  assert.match(track("fm2"), /\(macro :vol \[\(linear 0\.\.0 :len \d+t\) \(linear \d+\.\.31/, `the note at volume 0 fades in at 96:\n${source}`);
+  assert.match(track("fm3"), /#top [^\n]*\bc _ ins-fm-2 :tl1 40 :pan left d8/, `the note that stays at 0 a rest, its pan kept; another instrument without the effects before it:\n${source}`);
+  assert.match(source, /\(macro :vol \[23\]\)/, `7 added to the column: 8 steps (16 dB) down, a :vol of 23:\n${source}`);
+  assert.match(track("sqr3"), /:vel 15 [^\n]*b/, `the note after the slide at the column's top:\n${source}`);
+}
+console.log("Tracker import checks passed: a Genesis module's places, its levels (the SN's macro, a fade from 0, a note left at 0, the operators' TL, a slide through 0)");
 console.log("Tracker import checks passed: an AY module's envelope macros as :env steps, on 60 Hz frames; a DMF's slides on the Mega Drive's chips a tick at a time, a vibrato changed inside a note");

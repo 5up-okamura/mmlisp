@@ -101,7 +101,7 @@ const ownChip = (tg, chip) => OWN_CHIPS[tg]?.[chip] ?? null;
 // without newVolumeScaling, puts its volume macro with the column per
 // level (the OPLL's family). The rest are linear over their channel's top.
 const LOG_COLUMN = {
-  pce: { db: 1.5 }, ssg: { db: 3 }, "opna-rhythm": { db: 0.75 },
+  pce: { db: 1.5 }, ssg: { db: 3 }, sn76489: { db: 2 }, "opna-rhythm": { db: 0.75 },
   opll: { db: 3, oldScaling: true }, vrc7: { db: 3, oldScaling: true }, "opll-rhythm": { db: 3, oldScaling: true },
 };
 // A module chip's channels on its own machine: the machine's channels of the
@@ -251,6 +251,21 @@ const FX_NAMES = {
   0x14: "TL op3", 0x15: "TL op4", 0x16: "multiplier", 0x17: "DAC", 0x18: "ext. CH3",
   0x19: "attack", 0x20: "noise mode", 0xe1: "note slide up", 0xe2: "note slide down",
   0xe5: "fine tune", 0xe0: "arpeggio speed",
+};
+
+// An FM chip's operator effects (Furnace's, the OPN's and the OPM's alike):
+// 11xx the feedback, 12xx-15xx an operator's TL, 16xy operator x's
+// multiplier, 19xx every operator's attack, 1Axx-1Dxx one's — as the
+// track's words, operator n the chip's (Furnace's orderedOps: 13xx is the
+// operator at 0x48, `:tl2`). They hold until another instrument.
+const FM_FX_CHIPS = new Set(["ym2612", "opn", "opm"]);
+const fmOpWords = (code, v) => {
+  if (code === 0x11) return [[":fb", v & 7]];
+  if (code >= 0x12 && code <= 0x15) return [[`:tl${code - 0x11}`, v & 127]];
+  if (code === 0x16) return v >> 4 >= 1 && v >> 4 <= 4 ? [[`:ml${v >> 4}`, v & 15]] : null;
+  if (code === 0x19) return [1, 2, 3, 4].map((n) => [`:ar${n}`, v & 31]);
+  if (code >= 0x1a && code <= 0x1d) return [[`:ar${code - 0x19}`, v & 31]];
+  return null;
 };
 
 /**
@@ -488,22 +503,37 @@ export function defaultTrackerOptions(a, target = a.target ?? "md") {
   }
   // The channel playing the DAC takes fm6, the DAC's (its FM notes move to
   // a free fm1-fm5, else stay on fm6 in turn with the DAC: trackerToMmlisp);
-  // no other channel is given it.
+  // no other channel is given it. A Genesis module's own channels keep
+  // their places, Furnace's — the noise follows sqr3's period, fm3 and fm6
+  // have their modes: the YM2612's on fm1-6 (channel 3's operators one
+  // place, its first operator's), the SN's on sqr1-3 and noise. Another
+  // chip's channels take what is left, in order.
   const dacCh = a.channels.find((c) => c.sampleNotes > 0 && c.kind !== "pcm");
-  const fm = FM_DESTS.filter((f) => !(dacCh && f === "fm6"));
-  const sqr = [...PSG_DESTS];
-  let noise = "noise";
+  const taken = new Set(dacCh ? ["fm6"] : []);
   const dest = {};
+  let fmAt = 0, sqrAt = 0, prev = null;
   for (const ch of a.channels) {
+    const op = ch.kind === "fm3op";
+    const place = ch.chip === "ym2612" && (ch.kind === "fm" || op) ? (op && prev === "fm3op" ? null : FM_DESTS[fmAt++])
+      : ch.chip !== "sn76489" ? null : ch.kind === "psg" ? PSG_DESTS[sqrAt++] : ch.kind === "noise" ? "noise" : null;
+    prev = ch.kind;
+    if (ch === dacCh) dest[ch.index] = "fm6";
+    else if (ch.notes > 0 && place && !taken.has(place)) taken.add(dest[ch.index] = place);
+  }
+  const fm = FM_DESTS.filter((f) => !taken.has(f));
+  const sqr = PSG_DESTS.filter((f) => !taken.has(f));
+  let noise = taken.has("noise") ? null : "noise";
+  for (const ch of a.channels) {
+    if (dest[ch.index]) continue;
     let d = "drop";
-    if (ch === dacCh) d = "fm6";
-    else if (ch.notes === 0 || ch.kind === "pcm") d = "drop";
+    if (ch.notes === 0 || ch.kind === "pcm") d = "drop";
     else if (ch.kind === "fm" || ch.kind === "opm") d = fm.shift() ?? "drop";
     else if (ch.kind === "psg") d = sqr.shift() ?? fm.shift() ?? "drop";
     else if (ch.kind === "noise") { d = noise ?? "drop"; noise = null; }
     dest[ch.index] = d;
   }
-  // A channel 3 split into operators: its first operator takes fm3's place.
+  // Channel 3's other operators, and the kinds md has no channel of, on
+  // what is left.
   for (const ch of a.channels) {
     if (dest[ch.index] !== "drop" || ch.notes === 0) continue;
     if (ch.kind === "fm3op") dest[ch.index] = fm.shift() ?? "drop";
@@ -843,7 +873,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
       : Math.max(0, Math.min(7, Math.trunc(((w.values[Math.floor((k * Math.min(32, w.values.length)) / 32)] ?? 0) * 7) / top)))));
   };
   let fdsMacroMoves = 0;
-  let waveMacroSteps = 0, dutyMoves = 0, noiseDropped = 0, waveDropped = 0, noisePitch = 0, dutyUnderNote = 0, vrc6PcmNotes = 0;
+  let waveMacroSteps = 0, dutyMoves = 0, noiseDropped = 0, waveDropped = 0, noisePitch = 0, dutyUnderNote = 0, opUnderNote = 0, vrc6PcmNotes = 0;
 
   // Pitch effects → one `:pitch` macro a note. A tracker tick is a frame at
   // the song's rate; under Furnace's linear pitch a slide moves `speed ×
@@ -1261,13 +1291,14 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
     // linear (the saw's to 63) and its volume macro a ratio of it.
     const vrc6Ch = onOwnChip && like === "vrc6" ? (part?.name === "vrc6-saw" ? "saw" : "pulse") : null;
     // A column in log steps of its chip's dB (LOG_COLUMN: the PC Engine's
-    // 1.5, the SSG's and the OPLL's 3, the YM2608 rhythm's 0.75); the SCC's
+    // 1.5, the SSG's and the OPLL's 3, the SN's 2, the YM2608 rhythm's 0.75); the SCC's
     // and the others' linear. Its top is the module channel's.
     const rhythmSound = rhythmCh && chn.kind === "rhythm"; // a rhythm chip's sound on a rhythm track
+    const snCh = chn.chip === "sn76489"; // (2 dB a step, :vel's own: on any channel it is given)
     const logCol = LOG_COLUMN[chn.chip];
-    const logStep = pceVol || ssgCh || opllCh || rhythmSound ? logCol?.db ?? 0 : 0;
+    const logStep = pceVol || ssgCh || opllCh || rhythmSound || snCh ? logCol?.db ?? 0 : 0;
     const level = { top: chn.volMax ?? 15, stepDb: logCol?.db ?? null, oldScaling: !!logCol?.oldScaling };
-    const vm = ssgCh ? "ssg" : opllCh || rhythmSound ? "log" : sccCh || vrc6Ch === "saw" ? "lin"
+    const vm = ssgCh ? "ssg" : opllCh || rhythmSound || snCh ? "log" : sccCh || vrc6Ch === "saw" ? "lin"
       : vrc6Ch === "pulse" ? "vrc6" : fdsCh ? "fds"
       : gbCh === "pulse" ? "gbpulse" : gbCh === "wave" ? "gbwave" : gbCh ? "gb" : null;
     const linCh = sccCh || !!vrc6Ch || fdsCh || !!gbCh; // a linear column (the SCC's, the VRC6's, the FDS's, the Game Boy's)
@@ -1289,7 +1320,8 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
       const v = gbCh === "wave" ? GB_WAVE_COL[Math.min(15, v0) >> 2] : v0;
       if ((fcCh || linCh) && v <= 0) return 0;
       const x = velRaw(v);
-      return Math.max(0, Math.min(15, fcCh || linCh || logStep ? Math.round(x * 8) / 8 : Math.round(x)));
+      // (An FM column's step is a TL step, 3/8 of :vel's: in eighths too.)
+      return Math.max(0, Math.min(15, fcCh || linCh || logStep || fmVol ? Math.round(x * 8) / 8 : Math.round(x)));
     };
     const standIn = standInOn(part, STAND_IN[ch.kind] ?? "wave-square", loudStands);
     // Sticky state: the voice (instrument), the pan, the arpeggio. A channel
@@ -1408,7 +1440,12 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
       return `(macro :semi+ [0 #sus ${steps.join(" ")}])`;
     };
     let usedArp = uses(0x00);
-    let cur = { voice: voiceTokens(), pan: null, arp: null, duty: null, mode: modeSaid || opmNoiseSaid ? ":mode tone" : null, rate: null };
+    const first = { voice: voiceTokens(), pan: null, arp: null, duty: null, mode: modeSaid || opmNoiseSaid ? ":mode tone" : null, rate: null, op: null };
+    let cur = first; // (`first`: the state before the track's first note)
+    // The FM operator effects in force (fmOpWords), word → value.
+    const opWords = new Map();
+    const opFx = onFm && FM_FX_CHIPS.has(chn.chip);
+    const opText = (m) => (m ? [...m].map(([k, x]) => `${k} ${x}`).join(" ") : "");
     const dutyToken = () => (fcCh === "pulse" || gbCh === "pulse" ? `:duty ${FC_DUTIES[duty & 3]}` : fcCh === "noise" || gbCh === "noise" ? `:mode ${duty & 1 ? "periodic" : "white"}`
       : vrc6Ch === "pulse" ? `:duty ${(duty & 7) + 1}` : null); // (the VRC6's: sixteenths less one)
     // Pitch effects: the vibrato and fine tune in force, and each note's
@@ -1420,7 +1457,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
     // ever is one.
     const tuneSaid = !noiseRow && (tuneCents !== 0 || uses(0xe5));
     let lastMidi = null;
-    const flat = (st) => [...st.voice, ...(st.arp ? [st.arp] : []), ...(st.pan ? [st.pan] : []), ...(st.duty ? [st.duty] : []),
+    const flat = (st) => [...st.voice, ...(st.op ? [opText(st.op)] : []), ...(st.arp ? [st.arp] : []), ...(st.pan ? [st.pan] : []), ...(st.duty ? [st.duty] : []),
       ...(st.mode ? [st.mode] : []), ...(st.rate ? [st.rate] : []), ...(st.tune ? [st.tune] : []),
       ...[st.lfoWave, st.lfoFreq, st.lfoPmd].filter(Boolean),
       ...(st.env && st.env !== ":env none" ? [st.env, st.envRate, st.envSemi].filter(Boolean)
@@ -1467,8 +1504,12 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
       if (sounding && c1 !== c0 && fcCh !== "tri") {
         levelTo(sounding, at, c0);
         levelTo(sounding, end, c1);
+        if (c1 > 0) sounding.silent = false;
         if (c1 === 0) { sounding.end = Math.min(sounding.end ?? Infinity, end); sounding = null; }
       }
+      // (Down through 0 under legacyVolumeSlides: the note off, and the
+      // column at its top for the next note.)
+      if (c1 === 0 && c1 < c0 && t.legacyVolumeSlides) c1 = colMax;
       colF = c1;
       vol = Math.floor(c1);
     };
@@ -1540,6 +1581,8 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
         // A new note stops the arpeggio on the PSGs and wavetables (Furnace's
         // keyOffAffectsArp): its row's 00xy starts it again.
         if (arpStopsAtNote && typeof row.note === "number") arp = 0;
+        // Another instrument is its operators as voiced (Furnace reloads them).
+        if (row.ins >= 0 && row.ins !== ins) opWords.clear();
         for (const [code, v] of row.fx) {
           // An effect with no value is 00 (Furnace reads it so).
           const val = v < 0 && EMPTY_IS_00.has(code) ? 0 : v;
@@ -1590,6 +1633,11 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
             // Under a sounding note Furnace writes it at once; here it is
             // the next note's.
             if (typeof row.note !== "number" && sounding) dutyUnderNote++;
+          }
+          else if (opFx && val >= 0 && fmOpWords(code, val)) {
+            for (const [k, x] of fmOpWords(code, val)) opWords.set(k, x);
+            // (Furnace writes it at once; here it is the next note's.)
+            if (typeof row.note !== "number" && sounding) opUnderNote++;
           }
           else if (code === 0x00 && val >= 0) { arp = val; usedArp = true; }
           else if (code === 0xe0 && val > 0) arpSpeed = val;
@@ -1703,7 +1751,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
             // (After an EDxx delay: Furnace runs the whole row then.)
             const when = at + Math.min(delay, rowTicks - 1);
             if (nv === 0 && triLevel) { sounding.end = Math.min(sounding.end ?? Infinity, when); sounding = null; }
-            else if (fcCh !== "tri") { levelTo(sounding, when, cur); levelTo(sounding, when, nv); }
+            else if (fcCh !== "tri") { levelTo(sounding, when, cur); levelTo(sounding, when, nv); sounding.silent = false; }
           }
           vol = colF = nv;
         }
@@ -1739,9 +1787,10 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
           const start = at + Math.min(delay, rowTicks - 1);
           const legatoFrom = rp.porta && sounding && lastMidi != null ? lastMidi : null;
           if (sounding) sounding.end = Math.min(sounding.end ?? Infinity, start);
-          // A note at volume 0 is silent — and states nothing, so the next
-          // note states what this one would have. (The 2A03's triangle
-          // keeps sounding at a column of 0 where no volume macro reads it.)
+          // A note at volume 0 keys on silent: a volume after it (the
+          // column, a slide) brings it in, as a fade from nothing. One that
+          // stays silent is left out below. (The 2A03's triangle keeps
+          // sounding at a column of 0 where no volume macro reads it.)
           const triOn = fcCh === "tri" && !t.instruments[ins]?.vol?.values.length;
           // After a duty macro the duty stays at its last step (Furnace), a
           // silent note's too.
@@ -1750,7 +1799,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
           // The SSG's mixer: tone, noise or both (the envelope's bit read
           // as the tone; nothing on, silent).
           const ssgTone = psgMode & 1 || psgMode & 4, ssgNoise = psgMode & 2;
-          if (vol === 0 && !triOn || (gbCh === "wave" && vol > 0 && vol < 4) || (ssgCh && !ssgTone && !ssgNoise)) { sounding = null; slideRow(at); continue; }
+          if ((gbCh === "wave" && vol > 0 && vol < 4) || (ssgCh && !ssgTone && !ssgNoise)) { sounding = null; slideRow(at); continue; }
           const waveName = waveCh && !toNoise && wave >= 0 ? waveDef(wave, fdsCh ? 64 : 32) : null;
           // 16xy: the modulation's speed the note's frequency register
           // (1.79 MHz × n / 2^22) times x / y.
@@ -1763,6 +1812,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
               : voiceTokens(toNoise && !t.properNoiseLayout ? ((row.note % 12) + 12) % 12
                 : fcCh === "noise" ? (t.properNoiseLayout ? row.note & 15 : Math.max(0, Math.min(252, row.note))) : null, false, row.note),
             pan: pan ? `:pan ${pan}` : null,
+            op: opWords.size ? new Map(opWords) : null,
             arp: usedArp ? arpToken() : null,
             duty: noteDuty,
             mode: modeSaid ? `:mode ${ssgModeName(psgMode)}` : opmNoiseSaid ? `:mode ${opmNoise > 0 ? "noise" : "tone"}` : null,
@@ -1774,18 +1824,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
             lfoFreq: fdsModSaid ? `:lfo-freq ${modFreq}` : null,
             lfoPmd: fdsModSaid ? `:lfo-pmd ${modOn ? modDepth : 0}` : null,
           };
-          const pre = [];
-          const voiceChanged = st.voice.join(" ") !== cur.voice.join(" ");
-          if (voiceChanged) pre.push(...st.voice);
-          // A voice switch clears the macros: the arpeggio goes again.
-          if (st.arp && (st.arp !== cur.arp || (voiceChanged && arp))) pre.push(st.arp);
-          if (st.pan && st.pan !== cur.pan) pre.push(st.pan);
-          if (st.duty && st.duty !== cur.duty) pre.push(st.duty);
-          if (st.mode && st.mode !== cur.mode) pre.push(st.mode);
-          if (st.rate && st.rate !== cur.rate) pre.push(st.rate);
-          if (st.tune && st.tune !== cur.tune) pre.push(st.tune);
-          for (const k of ["lfoWave", "lfoFreq", "lfoPmd"]) if (st[k] && st[k] !== cur[k]) pre.push(st[k]);
-          for (const k of ["env", "envRate", "envSemi"]) if (st[k] && st[k] !== cur[k] && (k === "env" || st.env !== ":env none")) pre.push(st[k]);
+          st.arpOn = !!arp;
           cur = st;
           // A noise note is its rate: c2 the slowest (chips/huc6280.js,
           // chips/rp2a03.js — the 2A03's register counts down).
@@ -1800,13 +1839,14 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
           // The level line's target: the one the instrument's envelope
           // leaves free (env's volume macro is a :vol on fc and pce).
           const insVol = t.instruments[ins]?.kind !== "fm" && !!t.instruments[ins]?.vol?.values.length;
-          sounding = { tick: start, frame0: curFrame + delay, end: cut != null ? start + Math.max(1, cut) : null, midi, vel: v, pre, state: flat(st),
-            voiceChanged, col: vol < 0 ? colMax : vol, lineOn: insVol && (!!fcCh || pceSong || !!vm) && !rhythmCh ? "vel" : "vol",
+          sounding = { tick: start, frame0: curFrame + delay, end: cut != null ? start + Math.max(1, cut) : null, midi, vel: v, st, state: flat(st),
+            col: vol < 0 ? colMax : vol, lineOn: insVol && (!!fcCh || pceSong || !!vm) && !rhythmCh ? "vel" : "vol",
             insPitch: !noiseRow && t.instruments[ins]?.kind === "std" && t.instruments[ins].pitch?.values.some(Boolean) ? ins : null,
             p: noiseRow ? null : { vib: vib && { ...vib }, porta: legatoFrom != null ? { from: legatoFrom, speed: rp.porta } : null,
               slides: rp.slide && !rp.slide.stop ? [{ ...rp.slide, off: 0, offF: 0 }] : runSlide && !rp.slide?.stop ? [{ ...runSlide, off: 0, offF: 0 }] : [],
               vibLater: null, vibs: [], unit: pitchUnit } };
           if (legatoFrom != null && !noiseRow) sounding.tieIn = true;
+          if (vol === 0 && !triOn) sounding.silent = true;
           notes.push(sounding);
           lastMidi = midi;
         } else {
@@ -1827,6 +1867,26 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
         slideRow(at);
       }
     });
+    // A note no volume brought in is a rest (before the lengths: a
+    // portamento from one is from a rest).
+    for (let i = notes.length - 1; i >= 0; i--) if (notes[i].silent) notes.splice(i, 1);
+    // What each note states ahead of it: its state where the note before
+    // (the track's start) had another.
+    let said = first;
+    for (const n of notes) {
+      const st = n.st, pre = [];
+      // The voice: another, or the same again where an operator effect in
+      // force ends on it. Stated, it clears the macros and the operators'
+      // words: those go again.
+      n.voiceChanged = st.voice.join(" ") !== said.voice.join(" ") || [...(said.op?.keys() ?? [])].some((k) => !st.op?.has(k));
+      if (n.voiceChanged) pre.push(...st.voice);
+      if (st.op && (n.voiceChanged || opText(st.op) !== opText(said.op))) pre.push(opText(st.op));
+      if (st.arp && (st.arp !== said.arp || (n.voiceChanged && st.arpOn))) pre.push(st.arp);
+      for (const k of ["pan", "duty", "mode", "rate", "tune", "lfoWave", "lfoFreq", "lfoPmd"]) if (st[k] && st[k] !== said[k]) pre.push(st[k]);
+      for (const k of ["env", "envRate", "envSemi"]) if (st[k] && st[k] !== said[k] && (k === "env" || st.env !== ":env none")) pre.push(st[k]);
+      n.pre = pre;
+      said = st;
+    }
     for (let i = 0; i < notes.length; i++) {
       const next = i + 1 < notes.length ? notes[i + 1].tick : endTick;
       notes[i].len = Math.max(1, Math.min(notes[i].end ?? next, next, endTick) - notes[i].tick);
@@ -1926,6 +1986,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
     warnings.push("an expansion chip's channels have no fc part — left out");
   if (waveMacroSteps) warnings.push(`a wave macro naming a wavetable the module lacks is left out (${waveMacroSteps}×)`);
   if (dutyUnderNote) warnings.push(`a 12xx under a sounding note takes effect at the next note (${dutyUnderNote}×)`);
+  if (opUnderNote) warnings.push(`an FM operator effect (11xx-1Dxx) under a sounding note takes effect at the next note (${opUnderNote}×)`);
   if (dutyMoves) warnings.push(`a duty macro switching ${onFc ? "the noise's mode" : "noise and wave"} under a note keeps its first step (${dutyMoves}×)`);
   if (waveResampled) warnings.push(`${waveResampled} wavetable(s) not 32 steps wide are read at 32 points`);
   if (noiseDropped) warnings.push(`noise notes on a channel imported as its wave are dropped (${noiseDropped}×)`);
