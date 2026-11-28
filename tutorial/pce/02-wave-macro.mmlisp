@@ -1,0 +1,10 @@
+; A wave channel can change its wave while a note plays: (macro :wave […])
+; steps through def-waves a frame at a time — a bright attack that settles
+; into a softer wave at #sus, the sound PC Engine drivers make with their
+; wave tables.
+; Try: put the macro in soft's place: (macro :wave [buzz buzz saw saw #sus soft]).
+(def-score :target pce)
+(def-wave buzz :wave (square -128..127))
+(def-wave saw :wave (saw -128..127))
+(def-wave soft :wave (sin -128..127))
+(wave1 soft :len 4 c e g > c)

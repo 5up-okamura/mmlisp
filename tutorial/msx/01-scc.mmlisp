@@ -1,5 +1,5 @@
-; The SCC's five channels each play a wave you draw: a def-wave of 32
-; steps, or one cycle of a curve.
+; The SCC's five channels play waves you draw: a def-wave of 32 steps, or
+; one cycle of a curve. wave4 and wave5 share one wave memory.
 ; Try: make the wave a square: (square -128..127).
 (def-score :target msx)
 (def-wave w :wave (saw -128..127))

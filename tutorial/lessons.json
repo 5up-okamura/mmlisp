@@ -78,7 +78,7 @@
     "group": "Machines",
     "title": "X68000",
     "steps": [
-      {"file": "01-noise", "title": "Noise", "check": {"match": ":noise-rate\\s+([0-9]|1[0-5])(?!\\d)"}, "answer": "(def-score :target x68k)\n(fm1 :len 4 c e g e)\n(noise :noise-rate 6 (x 8 c))"},
+      {"file": "01-noise", "title": "Noise", "check": {"match": ":noise-rate\\s+(1[6-9]|2\\d|3[01])(?!\\d)"}, "answer": "(def-score :target x68k)\n(fm1 :len 4 c e g e)\n(noise :noise-rate 24 (x 8 c))"},
       {"file": "02-pcm8", "title": "PCM8", "check": {"tracksMin": 3}, "answer": "(def-score :target x68k)\n(import \"presets/orch/set.mmlisp\")\n(pcm1 orch-hit :len 2 c g)\n(pcm2 timpani :oct 3 :len 4 c c g c)\n(pcm3 pizz :len 8 c e g e c e g e)"}
     ]
   },
@@ -98,7 +98,7 @@
     "title": "PC Engine",
     "steps": [
       {"file": "01-lfo", "title": "LFO", "check": {"match": ":fms\\s+3"}, "answer": "(def-score :target pce)\n(def-wave tri :wave (triangle -128..127))\n(def-wave saw :wave (saw -128..127))\n(wave2 tri :vol 0 :oct 5 :len 1 c)\n(wave1 saw :lfo-freq 200 :fms 3 :len 1 a)"},
-      {"file": "02-pan", "title": "Pan", "check": {"match": ":pan\\s+-0?\\.\\d"}, "answer": "(def-score :target pce)\n(def-wave saw :wave (saw -128..127))\n(wave1 saw :pan -0.5 c e g e)"}
+      {"file": "02-wave-macro", "title": "Wave tables", "check": {"match": "\\(macro\\s+:wave\\s+\\["}, "answer": "(def-score :target pce)\n(def-wave buzz :wave (square -128..127))\n(def-wave saw :wave (saw -128..127))\n(def-wave soft :wave (sin -128..127))\n(wave1 (macro :wave [buzz buzz saw saw #sus soft]) :len 4 c e g > c)"}
     ]
   },
   {
@@ -117,7 +117,7 @@
     "group": "Machines",
     "title": "Game Boy",
     "steps": [
-      {"file": "01-wave", "title": "Wave channel", "check": {"velsMin": 2}, "answer": "(def-score :target gb)\n(def-wave saw :wave (saw -128..127))\n(wave saw :oct 3 c e g e :vel 8 c e g e)"}
+      {"file": "01-wave", "title": "Wave channel", "check": {"velsMin": 2}, "answer": "(def-score :target gb)\n(def-wave saw :wave (saw -128..127))\n(wave saw :oct 3 c e g e :vel 12 c e g e)"}
     ]
   },
   {
