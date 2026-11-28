@@ -4807,6 +4807,12 @@ import { channelForms } from './src/lang/score-text.js';
       resetABCompare();
       _docEpoch++; // a compile still running is of the score this one replaces
       editorView.setState(state);
+      // The scroller is the view's, not the state's: a new document shows
+      // its top, one kept (A/B, a lesson's copy) its cursor.
+      editorView.scrollDOM.scrollTop = 0;
+      editorView.scrollDOM.scrollLeft = 0;
+      const head = state.selection.main.head;
+      if (head > 0) editorView.dispatch({ effects: EditorView.scrollIntoView(head, { y: 'center' }) });
       if (!timingTool.hidden) itStart();
       logicalNewScore();
       syncBracketStatus(); // setState fires no doc-change update
