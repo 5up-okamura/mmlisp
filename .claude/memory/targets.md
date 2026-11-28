@@ -114,12 +114,20 @@ the registers Furnace's VGM writes and ours never does (Furnace 0.6.x,
 /Applications/Furnace; its demos/ and the user's deflemask/ folder). It sees
 a part left out, not a value off: for pitch, compare the chips' writes.
 Open, in the order worth taking:
-- **Genesis pitch** (sonic_greenhillzone.dmf): Furnace slides a DMF note's
-  F-number by `xx` a tick from tick 0 (the PSG's period alike), not the
-  linear 62.5 cents a tick the import writes; a vibrato switched mid-note
-  (04xy under 04xy) keeps the first. Plan agreed: a note's whole pitch path
-  as Furnace's per-tick values, a curve where one fits, else frame steps;
-  Genesis first, then each machine against its VGM.
+- **A DMF's pitch, the chips not yet read**: off linear pitch a slide moves
+  the chip's own value (import-tracker.js CHIP_UNITS), read from Furnace's
+  VGMs for the YM2612 (an F-number on a block an octave from C, a tick spent
+  changing block) and the SN76489 (the period). Every other chip's slides
+  and portamento are still read as linear, and the import says so: take
+  each from its VGM — NES, Game Boy, PC Engine, the OPM, the AY.
+- **Genesis DMFs against Furnace** (43 songs, FM notes' start / min / max
+  within 10 cents: 95.1% → 96.4%; sonic_greenhillzone, sonic_hilltopzone 100%).
+  Left: a portamento starts a frame late (Furnace moves on the note's tick)
+  and glides linear in cents; E5xx (247 in shovelknight) and 04xy are read in
+  cents where Furnace moves the F-number; eight songs' key-ons do not line
+  up with Furnace's at all (blastermaster_area1, cruisin', ducktales2,
+  fire_licks_the_floor, heyya, japan, ma-da-ra, sonic3clear) — not looked
+  into; stainfactory 77%, timetrax_track 36%, dead_feelings 83%, chippin 87%.
 - **OPLL → msx**: user voices (`00`-`07`) and channels 7-9 not written (3 of
   4 songs). **NES → fc**: the DMC (`$4010`-`$4013`) in 8 of 34. **YM2608 →
   pc88**: the ADPCM-B and CH3's extended mode, all 4. **AY + SCC → msx**:

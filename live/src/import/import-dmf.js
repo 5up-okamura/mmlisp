@@ -224,7 +224,9 @@ export async function parseDmf(bytes) {
     speeds: [speed1 * (timeBase + 1), speed2 * (timeBase + 1)],
     patLen, orders, channels, instruments, waves,
     fmVolMax: 127, psgVolMax: 15,
-    linearPitch: true, pitchSlideSpeed: 4, // as Furnace plays a DMF
+    // As Furnace plays a DMF: its slides move the chip's own frequency value
+    // (import-tracker.js CHIP_UNITS), not a linear pitch.
+    linearPitch: false, pitchSlideSpeed: 4,
     brokenSpeedSel: true, // its two speeds by the row's parity (dmf.cpp)
     properNoiseLayout: false, // the PC Engine's noise rate by DefleMask's table
     newVolumeScaling: false, // a volume macro's 4-bit steps added to the column's (Furnace's dmf.cpp)

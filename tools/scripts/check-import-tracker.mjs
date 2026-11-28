@@ -482,7 +482,8 @@ function dacDmf() {
   assert.match(source, /c8 \(macro :vel none\) env-lead-v12/, "the tremolo stops the slide; the line cleared ahead of the voice");
   assert.match(source, /\(glide 4f\)[^~\n]* ~ d /, "0310: a glide from the c, 200 cents at 50 a tick");
   assert.match(source, /\(glide 10f\) \(macro :vel \[\(linear 14\.\.13\.5 :len 24t\)\]\) ~ g/, "0601: the last portamento and a slide");
-  assert.deepEqual(warnings, ["effect tremolo skipped (1×)"]);
+  // (A DMF's pitch is not linear; the 2A03's portamento is still read so, and said.)
+  assert.deepEqual(warnings, ["effect tremolo skipped (1×)", "the song's pitch is not linear: slides and portamento on nes are read as linear"]);
   assert.deepEqual(bad(source), [], "the slides compile clean");
 }
 {
@@ -588,4 +589,50 @@ console.log("Tracker import checks passed: a PC Engine module as pce and as md, 
   assert.equal(pluck.find(([f]) => f === 0)?.[1], "env", `the attack on the envelope at its key-on: ${JSON.stringify(pluck)}`);
   assert.ok(pluck.some(([f, v]) => f === 1 && v !== "env"), `and off it the next frame: ${JSON.stringify(pluck)}`);
 }
-console.log("Tracker import checks passed: an AY module's envelope macros as :env steps, on 60 Hz frames");
+{
+  // A DMF's slides, as Furnace plays one (its VGM of a Genesis module: 02 14
+  // on G#2 writes F-numbers 1002, 982, 962 for 1022; 02 17 on C3, at its
+  // block's bottom, spends its first tick changing block, then 1264, 1241 on
+  // the block under; 01 03 on the PSG periods 296, 293, 290 for 299): the
+  // chip's own value moved `xx` a tick from the tick it is written on, a
+  // note's pitch written a frame at a time. And a vibrato that changes
+  // inside a note changes there.
+  const t = await parseDmf(dacDmf());
+  const none = { note: null, vol: -1, ins: -1, fx: [] };
+  const rows = (...r) => new Map([[0, r]]);
+  // (A row's C-0 is MIDI 12 on FM, 36 on the SN76489.)
+  t.channels[0].patterns = rows({ note: 44 - 12, vol: -1, ins: 0, fx: [[0x02, 0x14]] }, { ...none, fx: [[0x02, 0]] }, none, none);
+  t.channels[1].patterns = rows({ note: 48 - 12, vol: -1, ins: 0, fx: [[0x02, 0x17]] }, { ...none, fx: [[0x02, 0]] }, none, none);
+  t.channels[2].patterns = rows({ note: 69 - 12, vol: -1, ins: 0, fx: [[0x04, 0x71]] }, none, { ...none, fx: [[0x04, 0x69]] }, none);
+  t.channels[5].patterns = rows(none, none, none, none);
+  t.channels[6].patterns = rows({ note: 57 - 36, vol: 15, ins: -1, fx: [[0x01, 0x03]] }, { ...none, fx: [[0x01, 0]] }, none, none);
+  t.samples = [];
+  const a = analyzeTracker(t);
+  const { source, warnings } = trackerToMmlisp(t, { ...defaultTrackerOptions(a, "md"), phrases: false, fileName: "slides.dmf" }, a);
+  assert.deepEqual(bad(source), [], `the slides compile clean:\n${source}`);
+  assert.ok(!warnings.some((w) => /not linear/.test(w)), `the Mega Drive's chips are read as they slide: ${warnings}`);
+  const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
+  const cents = (x, of) => Math.round(1200 * Math.log2(x / of));
+  const pathOn = (head) => {
+    const name = new RegExp(`\\(${head} [^\\n]*?(bend(?:-\\d+)?) `).exec(source)?.[1];
+    return name && new RegExp(`\\(def ${name} \\(macro :pitch\\+ \\[([^\\]]*)\\]`).exec(source)?.[1];
+  };
+  // Six ticks a row (speed 6), the slide's row: 1022 less 20 a tick.
+  const fnum = (midi, block) => (hz(midi) * 144 * 2 ** (21 - block)) / 7670454;
+  const g = fnum(44, 2);
+  assert.equal(pathOn("fm1"), [1, 2, 3, 4, 5, 6].map((k) => cents(Math.round(g) - 20 * k, g)).join(" "), `G#2 down 20 a tick:\n${source}`);
+  // C3 is 644 on block 3, the block's bottom: a tick to the block under's
+  // top (1287), then 23 a tick there.
+  // (From the note's own F-number, 644: 1288 on the block under.)
+  const c2 = 2 * Math.round(fnum(48, 3));
+  assert.equal(pathOn("fm2"), [0, 1, 2, 3, 4, 5].map((k) => cents(1287 - 23 * k, c2)).join(" "), `C3 down 23 a tick, across its block:\n${source}`);
+  const p0 = Math.round(3579545 / (32 * hz(57))); // (the note's own period)
+  assert.equal(pathOn("sqr1"), [1, 2, 3, 4, 5, 6].map((k) => cents(p0, p0 - 3 * k)).join(" "), `the PSG's period down 3 a tick:\n${source}`);
+  // The vibrato: 04 71 from the note, 04 69 from its third row (tick 12) —
+  // a depth of 1/16 semitone, then 9/16; the last cycle looped.
+  const vib = pathOn("fm3")?.split(" ");
+  assert.ok(vib?.includes("#sus"), `the vibrato's cycle loops:\n${source}`);
+  const depth = (xs) => Math.max(...xs.map((x) => Math.abs(Number(x))));
+  assert.ok(depth(vib.slice(0, 12)) <= 7 && depth(vib.slice(12).filter((x) => x !== "#sus")) >= 50, `shallow, then deep from tick 12: ${vib.join(" ")}`);
+}
+console.log("Tracker import checks passed: an AY module's envelope macros as :env steps, on 60 Hz frames; a DMF's slides on the Mega Drive's chips a tick at a time, a vibrato changed inside a note");

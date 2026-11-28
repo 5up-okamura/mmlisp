@@ -68,6 +68,7 @@ import { DMC_RATES } from "../machine/chips/rp2a03.js";
 import { NOISE_NOTE_BASE as GB_NOISE_BASE, NOISE_TABLE as GB_NOISE_TABLE } from "../machine/chips/lr35902.js";
 import { encodeWav } from "../audio/wav-encode.js";
 import { defTable } from "./import-shapes.js";
+import { midiToHz, PSG_MASTER_CLOCK, YM2612_MASTER_CLOCK } from "../ir/pitch.js";
 
 // What each source channel kind is, for the defaults and the voice: an FM
 // channel whose instruments are OPN voices; OPM / OPLL / wavetable channels
@@ -121,6 +122,40 @@ const VOL_MAX = { opl: 63 };
 // The chips whose new note stops a 00xy arpeggio (Furnace's
 // keyOffAffectsArp: the PSGs and the wave chips, not FM, the OPLL or the SCC).
 const ARP_STOPS_AT_NOTE = new Set(["nes", "vrc6", "fds", "pce", "gb", "sn76489", "ssg"]);
+// The value a slide moves off linear pitch, by chip, as Furnace steps it: a
+// note's state (`start`), a tick's move of `speed` up or down (`step`), and
+// the pitch it sounds, in Hz (`hz`). The Mega Drive's two, on its clocks.
+//   The YM2612 (fmshared_OPN.h): an F-number on the note's own block — a
+//   block an octave, C's 644 to the next C's 1288 — moved `speed` a tick;
+//   one that would leave the block takes that tick to change block instead
+//   (the block under, from its top; the one over, from its bottom).
+//   The SN76489: the period, `speed` a tick (up is a shorter one).
+const OPN_FNUM = (hz, block) => (hz * 144 * 2 ** (21 - block)) / YM2612_MASTER_CLOCK;
+const OPN_BOTTOM = Math.round(OPN_FNUM(midiToHz(12), 0)), OPN_TOP = Math.round(OPN_FNUM(midiToHz(24), 0));
+const CHIP_UNITS = {
+  ym2612: {
+    start: (midi) => { const block = Math.max(0, Math.min(7, Math.floor(midi / 12) - 1)); return { f: Math.round(OPN_FNUM(midiToHz(midi), block)), block }; },
+    step: (st, dir, speed) => {
+      const f = st.f + dir * speed;
+      if (dir < 0 && f < OPN_BOTTOM && st.block > 0) { st.f = OPN_TOP - 1; st.block--; }
+      else if (dir > 0 && f > OPN_TOP && st.block < 7) { st.f = OPN_BOTTOM; st.block++; }
+      else st.f = Math.max(1, Math.min(2047, f));
+    },
+    hz: (st) => (st.f * YM2612_MASTER_CLOCK) / (144 * 2 ** (21 - st.block)),
+  },
+  sn76489: {
+    start: (midi) => ({ p: Math.max(1, Math.min(1023, Math.round(PSG_MASTER_CLOCK / (32 * midiToHz(midi))))) }),
+    step: (st, dir, speed) => { st.p = Math.max(1, Math.min(1023, st.p - dir * speed)); },
+    hz: (st) => PSG_MASTER_CLOCK / (32 * st.p),
+  },
+};
+// The ticks a portamento takes from one note to another on a chip's unit.
+const unitTicks = (u, from, to, speed) => {
+  const st = u.start(from), goal = midiToHz(to), dir = to > from ? 1 : -1;
+  let n = 0;
+  while (n < 4096 && (dir > 0 ? u.hz(st) < goal : u.hz(st) > goal)) { u.step(st, dir, Math.max(1, speed)); n++; }
+  return n;
+};
 
 // A row's C-0 as MIDI by its channel (the model, above).
 const C0_MIDI = (chn) => (chn.chip === "sn76489" ? 36
@@ -811,20 +846,25 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
   let waveMacroSteps = 0, dutyMoves = 0, noiseDropped = 0, waveDropped = 0, noisePitch = 0, dutyUnderNote = 0, vrc6PcmNotes = 0;
 
   // Pitch effects → one `:pitch` macro a note. A tracker tick is a frame at
-  // the song's rate; a slide moves `speed × pitchSlideSpeed` 128ths of a
-  // semitone a tick (Furnace's linear pitch, as it plays a DMF too); a
-  // vibrato runs a 64-step sine `x` steps a tick, `y` 16ths of a semitone deep.
+  // the song's rate; under Furnace's linear pitch a slide moves `speed ×
+  // pitchSlideSpeed` 128ths of a semitone a tick; a vibrato runs a 64-step
+  // sine `x` steps a tick, `y` 16ths of a semitone deep.
+  // Without linear pitch (a DMF, as Furnace plays one; a .fur that says so) a
+  // slide moves the chip's own frequency value `speed` a tick, from the tick
+  // it is written on: an OPN channel's F-number, the SN76489's period
+  // (CHIP_UNITS; Furnace's VGMs: 02 14 on G#2 writes 1002, 982, 962 for
+  // 1022, 01 03 a period of 296, 293, 290 for 299). Its cents depend on the
+  // note, so it is written a frame at a time (pitchPath). The other chips'
+  // are still read as linear, and said.
   const pss = t.pitchSlideSpeed ?? 4;
   const tuneCents = Math.round(1200 * Math.log2((t.tuning || 440) / 440));
-  if (t.linearPitch === false && used.length)
-    warnings.push("the song's pitch is not linear: slides and portamento are approximated");
+  const slidesApprox = new Set();
   const frames = (scoreTicks) => Math.max(1, Math.round((scoreTicks / ticksPerFrame) * 60 / t.hz));
   const slideCents = (speed) => (speed * pss * 100) / 128; // a tracker tick
   // The pitch effects are `:pitch+` macros, from the note's own pitch: they
   // ride the channel's `:pitch` — the song's tuning and the fine tune,
   // written as the channel's offset — and an arpeggio's `:semi+` rides it
   // too, as Furnace adds them all up (a plain macro would write over it).
-  let vibUnderSlide = 0;
   const vibPhase = (x) => (64 + 4 * x) & 255;
   const vibDef = ({ x, y }) => {
     const depth = Math.round((y * 127 * 100) / (16 * 128));
@@ -868,7 +908,66 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
     const porta = n.p?.porta;
     if (!porta) return null;
     const D = Math.abs(porta.from - n.midi) * 100;
-    return D ? `(glide ${frames((D / slideCents(porta.speed)) * ticksPerFrame)}f)` : null;
+    if (!D) return null;
+    // Off linear pitch the portamento closes the two notes' chip values
+    // `speed` a tick.
+    const u = n.p.unit;
+    if (u) return `(glide ${Math.max(1, Math.round((unitTicks(u, porta.from, n.midi, porta.speed) * 60) / t.hz))}f)`;
+    return `(glide ${frames((D / slideCents(porta.speed)) * ticksPerFrame)}f)`;
+  };
+  // A note's pitch a tick at a time where one curve does not say it — a
+  // slide off linear pitch, slides one after another, a vibrato that changes
+  // inside the note — as a def of frames: every slide `speed` chip units (or
+  // linear cents) a tick from its tick on, held where it stops; the vibrato
+  // in force added; then the vibrato's cycle looped, or the last value held.
+  const PATH_CAP_SECS = 4;
+  const pitchPath = (n) => {
+    const p = n.p, u = p.unit;
+    const ticks = Math.max(1, Math.round(((n.len / ticksPerFrame))));
+    const cap = Math.min(ticks, Math.round(PATH_CAP_SECS * t.hz));
+    const vibs = [...(p.vib ? [{ ...p.vib, at: 0 }] : []), ...p.vibs.map((v) => ({ ...v, at: v.offF ?? Math.round(v.off / ticksPerFrame) }))];
+    const slides = p.slides.map((sl) => ({ ...sl, at: sl.offF ?? Math.round((sl.off ?? 0) / ticksPerFrame), stop: sl.end != null ? Math.round(sl.end / ticksPerFrame) : Infinity }));
+    const lastChange = Math.max(0, ...vibs.map((v) => v.at), ...slides.map((sl) => (sl.semis || sl.stop === Infinity ? sl.at : sl.stop)));
+    const st = u ? u.start(n.midi) : null, noteHz = midiToHz(n.midi);
+    const out = [];
+    let cents = 0, vib = null, pos = 0;
+    const centsOf = () => cents + (u ? 1200 * Math.log2(u.hz(st) / noteHz) - 1200 * Math.log2(u.hz(u.start(n.midi)) / noteHz) : 0);
+    const step = (k) => {
+      for (const v of vibs) if (v.at === k) vib = v.none ? null : v;
+      for (const sl of slides) {
+        if (k < sl.at || k >= sl.stop) continue;
+        if (sl.semis) {
+          // A note slide: towards `semis` at its speed, then there.
+          const target = sl.dir * sl.semis * 100;
+          cents = sl.dir > 0 ? Math.min(target, cents + slideCents(sl.speed)) : Math.max(target, cents - slideCents(sl.speed));
+        } else if (u) u.step(st, sl.dir, sl.speed);
+        else cents += sl.dir * slideCents(sl.speed);
+      }
+      if (vib) pos += vib.x;
+      return Math.round(centsOf() + (vib ? ((vib.y * 127 * 100) / (16 * 128)) * Math.sin((2 * Math.PI * pos) / 64) : 0));
+    };
+    // (The cap is a running slide's; a change late in a long note is still its.)
+    const until = Math.min(ticks, lastChange + 1);
+    for (let k = 0; k < until; k++) out.push(step(k));
+    // What goes on after the last change: a slide still running, to the
+    // note's end; then the vibrato's cycle, or the value held.
+    const running = slides.some((sl) => !sl.semis && sl.stop > until) || slides.some((sl) => sl.semis && Math.abs(cents) < sl.semis * 100);
+    let k = until;
+    if (running) for (const end = Math.max(until, cap); k < end; k++) out.push(step(k));
+    const tail = [];
+    const cycles = !!vib && vib.x > 0;
+    if (cycles) for (let j = 0, n = Math.max(1, Math.round(64 / vib.x)); j < n; j++) tail.push(step(k + j));
+    else {
+      // (The value held: a macro that ends holds its last step, and writes
+      // nothing more — a loop on it would write the pitch every frame.)
+      tail.push(out.length ? out[out.length - 1] : step(k));
+      while (out.length && out[out.length - 1] === tail[0]) out.pop();
+    }
+    // Ticks onto 60 Hz frames (each frame the tick sounding at its middle).
+    const onto = (values) => (Math.abs(t.hz - 60) < 1e-6 ? values
+      : Array.from({ length: Math.max(1, Math.round((values.length * 60) / t.hz)) }, (_, f) => values[Math.min(values.length - 1, Math.floor(((f + 0.5) * t.hz) / 60))]));
+    const text = `[${[...onto(out), ...(cycles ? ["#sus"] : []), ...onto(tail)].join(" ")}]`;
+    return defs.of(`path:${text}`, () => { const name = uniq("bend"); return { name, text: `(def ${name} (macro :pitch+ ${text}))` }; }).name;
   };
   const pitchToken = (n) => {
     const p = n.p;
@@ -883,9 +982,15 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
     const waitOf = (scoreTicks, ticks) => (ticks != null ? Math.max(0, Math.round((ticks * 60) / t.hz)) : frames(scoreTicks));
     const line = (from, to, scoreTicks, wait, waitF) =>
       `(macro :pitch+ (linear ${from}..${to} :len ${frames(scoreTicks)}f${wait ? ` :wait ${waitOf(wait, waitF)}f` : ""}))`;
+    // What one curve does not say: a slide off linear pitch, several
+    // slides, a vibrato changed inside the note (pitchPath).
+    const same = (x, y) => (x?.none ? !y : !!y && !y.none && x.x === y.x && x.y === y.y);
+    p.vibs = p.vibs.filter((v, i) => !same(v, i ? p.vibs[i - 1] : p.vib)); // (stated again as it is: no change)
+    if (!p.vib && p.vibs.length === 1 && !p.vibs[0].none && !p.vibLater) p.vibLater = p.vibs[0];
+    const vibChanges = p.vibs.length + (p.vib ? 1 : 0);
+    if ((p.slides.length && (p.unit || p.slides.length > 1 || vibChanges)) || vibChanges > 1) return pitchPath(n);
     const sl = p.slides[0];
     if (sl) {
-      if (p.vib || p.vibLater) vibUnderSlide++;
       if (sl.semis) {
         const C = sl.dir * sl.semis * 100;
         return line(0, C, (Math.abs(C) / slideCents(sl.speed)) * ticksPerFrame, sl.off, sl.offF);
@@ -1138,6 +1243,8 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
     // On pce the volume column is the chip's 5-bit volume, 1.5 dB a step.
     const pceVol = own && like === "pce";
     const ssgCh = own && like === "ssg" && part?.kind === "tone";
+    // Off linear pitch, the chip value the channel's slides move (CHIP_UNITS).
+    const pitchUnit = t.linearPitch === false ? CHIP_UNITS[chn.chip] ?? null : null;
     const sccCh = own && like === "scc" && part?.kind === "wave";
     const opllCh = own && like === "opll" && !!part?.romNames; // the FM-PAC's, the VRC7's
     const rhythmCh = /^rhythm/.test(ch.dest);
@@ -1677,6 +1784,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
             : rhythmCh ? 60 // a rhythm sound at its own tuning (c4)
             : row.note + C0_MIDI(chn);
           if (noiseRow && !rhythmCh && (rp.slide || rp.porta || vib)) noisePitch++;
+          if (t.linearPitch === false && !pitchUnit && !noiseRow && ((rp.slide && !rp.slide.stop) || rp.porta)) slidesApprox.add(chn.chip ?? chn.kind);
           const v = velOf(vol);
           // The level line's target: the one the instrument's envelope
           // leaves free (env's volume macro is a :vol on fc and pce).
@@ -1685,7 +1793,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
             voiceChanged, col: vol < 0 ? colMax : vol, lineOn: insVol && (!!fcCh || pceSong || !!vm) && !rhythmCh ? "vel" : "vol",
             insPitch: !noiseRow && t.instruments[ins]?.kind === "std" && t.instruments[ins].pitch?.values.some(Boolean) ? ins : null,
             p: noiseRow ? null : { vib: vib && { ...vib }, porta: legatoFrom != null ? { from: legatoFrom, speed: rp.porta } : null,
-              slides: rp.slide && !rp.slide.stop ? [{ ...rp.slide, off: 0 }] : [], vibLater: null } };
+              slides: rp.slide && !rp.slide.stop ? [{ ...rp.slide, off: 0, offF: 0 }] : [], vibLater: null, vibs: [], unit: pitchUnit } };
           if (legatoFrom != null && !noiseRow) sounding.tieIn = true;
           notes.push(sounding);
           lastMidi = midi;
@@ -1699,6 +1807,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
             const offF = curFrame - sounding.frame0;
             const ps = sounding.p;
             if (rp.vib && !ps.vib && !ps.vibLater && vib) ps.vibLater = { ...vib, off, offF };
+            if (rp.vib) ps.vibs.push({ ...(vib ?? { none: true }), off, offF });
             if (rp.slide?.stop) { const sl = ps.slides[ps.slides.length - 1]; if (sl && sl.end == null) sl.end = off; }
             else if (rp.slide) ps.slides.push({ ...rp.slide, off, offF });
           }
@@ -1713,6 +1822,27 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
       if (notes[i].tieIn && !(i > 0 && notes[i - 1].tick + notes[i - 1].len === notes[i].tick)) notes[i].tieIn = false;
     }
     if (!notes.length) continue;
+    // A note slurred onto its own pitch (03xx on the note sounding) is that
+    // note going on: MMLisp ties it, and a tie starts no macro — so where it
+    // brings pitch effects of its own (a vibrato other than the one running,
+    // a slide) they are the first note's, from where it comes in, and the
+    // two are one note.
+    const vibAtEnd = (p) => { const v = p.vibs.length ? p.vibs[p.vibs.length - 1] : p.vib; return v && !v.none ? v : null; };
+    const sameVib = (x, y) => (!x && !y) || (!!x && !!y && x.x === y.x && x.y === y.y);
+    for (let i = notes.length - 1; i > 0; i--) {
+      const n = notes[i], prev = notes[i - 1];
+      if (!n.tieIn || n.midi !== prev.midi || !n.p || !prev.p || prev.tick + prev.len !== n.tick) continue;
+      if (!n.p.slides.length && !n.p.vibs.length && sameVib(n.p.vib, vibAtEnd(prev.p))) continue;
+      const off = n.tick - prev.tick, offF = n.frame0 - prev.frame0;
+      const at = (e) => ({ ...e, off: (e.off ?? 0) + off, offF: (e.offF ?? 0) + offF, ...(e.end != null ? { end: e.end + off } : {}) });
+      // (A slide still running there stops: the new note starts from its pitch.)
+      for (const sl of prev.p.slides) if (sl.end == null) sl.end = off;
+      prev.p.vibs.push(n.p.vib ? at({ ...n.p.vib }) : at({ none: true }), ...n.p.vibs.map(at));
+      prev.p.slides.push(...n.p.slides.map(at));
+      prev.p.vibLater = null; // (the path says it)
+      prev.len += n.len;
+      notes.splice(i, 1);
+    }
     // The pitch macros, stated as a switch: `(macro :pitch none)` after one.
     const toks = notes.map((n) => pitchToken(n));
     if (toks.some(Boolean)) {
@@ -1773,7 +1903,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
   if (pceLfoMarks.length && !pceLfoPlaced) warnings.push("the PC Engine's LFO (12xx / 13xx) sways wave1, which the song does not play: left out");
   if (pceLfoHigh) warnings.push(`12xx above 03 is read as its low two bits, the LFO's modes (${pceLfoHigh}×)`);
   if (insPitchUnder) warnings.push(`an instrument's pitch macro under a row's slide or vibrato gives way to it (${insPitchUnder}×)`);
-  if (vibUnderSlide) warnings.push(`a vibrato under a slide is dropped for that note (${vibUnderSlide}×)`);
+  if (slidesApprox.size) warnings.push(`the song's pitch is not linear: slides and portamento on ${[...slidesApprox].join(", ")} are read as linear`);
   if (!tracks.length) warnings.push("no notes to import");
   if (a.channels.some((c) => c.kind === "pcm" && c.notes > 0) && !(onFc && used.some((c) => c.kind === "pcm" && t.channels[c.index].chip === "nes")))
     warnings.push("sample channels are not imported");
