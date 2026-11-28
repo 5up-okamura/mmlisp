@@ -5,7 +5,7 @@
     "steps": [
       {"file": "01-notes", "title": "Notes", "check": {"notesMin": 7}, "answer": "(fm1 c d e f g a b)"},
       {"file": "02-lengths", "title": "Lengths", "check": {"match": "[a-g][+-]?1(?![\\d.])"}, "answer": "(fm1 c4 e4 g4. e8 d2 g2 c1)"},
-      {"file": "03-rests", "title": "Rests and ties", "check": {"match": "c4\\s*~"}, "answer": "(fm1 c e g _ g4 ~ g8 _ e c4 ~ c4)"},
+      {"file": "03-rests", "title": "Rests and ties", "check": {"match": "c4\\s*~\\s*c(?![+-])"}, "answer": "(fm1 c e g _ g4 ~ g8 _ e c4 ~ c4)"},
       {"file": "04-octaves", "title": "Octaves", "check": {"match": ":oct\\s+3(?!\\d)"}, "answer": "(fm1 :oct 3 c e g > c < g e c4)"},
       {"file": "05-tempo", "title": "Tempo", "check": {"tempoMin": 91}, "answer": "(fm1 :tempo 150 c e g > c < g e c4)"}
     ]
@@ -36,7 +36,7 @@
     "id": "04-finish",
     "title": "Movement and finishing",
     "steps": [
-      {"file": "01-vibrato", "title": "Vibrato", "check": {"match": "\\b100\\b"}, "answer": "(def vib (macro :pitch (sin -100..100 :len 8f)))\n(fm1 vib c2 g2)"},
+      {"file": "01-vibrato", "title": "Vibrato", "check": {"match": "-100\\.\\.100\\b"}, "answer": "(def vib (macro :pitch (sin -100..100 :len 8f)))\n(fm1 vib c2 g2)"},
       {"file": "02-glide", "title": "Glide", "check": {"match": "\\(glide\\s+\\d"}, "answer": "(fm1 (glide 16) c4 g4 e4 > c4)"},
       {"file": "03-sweeps", "title": "Sweeps", "check": {"match": ":vol\\s+\\("}, "answer": "(fm1 :vol (linear 31..0 :len 2/1) (x 4 c e g e))"},
       {"file": "04-pan", "title": "Pan", "check": {"match": "\\(fm2[^)]*:pan\\s+right"}, "answer": "(fm1 :pan left (x 2 c e g e))\n(fm2 :pan right :oct 2 c2 g2)"}
@@ -89,7 +89,7 @@
     "steps": [
       {"file": "01-scc", "title": "SCC waves", "check": {"match": "\\(square\\s"}, "answer": "(def-score :target msx)\n(def-wave w :wave (square -128..127))\n(wave1 w c e g > c)"},
       {"file": "02-fm-pac", "title": "FM-PAC voices", "check": {"match": "\\(fm1\\s+(?!piano(?![\\w-]))[a-z]"}, "answer": "(def-score :target msx)\n(fm1 violin c e g > c)"},
-      {"file": "03-rhythm", "title": "FM-PAC rhythm", "check": {"match": "\\(rhythm2[^)]*\\bg\\b"}, "answer": "(def-score :target msx)\n(rhythm1 kick :len 4 c c c c)\n(rhythm2 tom4 :len 4 c g > c c)"}
+      {"file": "03-rhythm", "title": "FM-PAC rhythm", "check": {"match": "\\(rhythm2[^)]*\\bc\\s+g\\s*>\\s*c\\b"}, "answer": "(def-score :target msx)\n(rhythm1 kick :len 4 c c c c)\n(rhythm2 tom4 :len 4 c g > c c)"}
     ]
   },
   {

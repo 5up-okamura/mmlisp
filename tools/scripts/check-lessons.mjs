@@ -23,7 +23,8 @@ for (const lesson of lessons) {
     const name = `tutorial/${lesson.id}/${step.file}.mmlisp`;
     const file = path.join(root, name);
     if (!fs.existsSync(file)) { fails.push(`${name}: missing`); continue; }
-    const { about, task, code } = parseStep(fs.readFileSync(file, "utf8"));
+    const { about, task, tip, code } = parseStep(fs.readFileSync(file, "utf8"));
+    if (tip && !task) fails.push(`${name}: a Tip follows a Try`);
     if (!about) fails.push(`${name}: no text`);
     if (!step.title) fails.push(`${name}: no title`);
     const start = compile(code, name);

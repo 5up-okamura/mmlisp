@@ -740,6 +740,7 @@
           <div id="lessonTry" class="lesson-try">
             <div><span class="lesson-try-label">Try:</span> <span id="lessonTask"></span></div>
             <div id="lessonStatus" class="lesson-status" role="status" aria-live="polite"></div>
+            <div id="lessonTip" class="lesson-tip" hidden><span class="lesson-try-label">Tip:</span> <span id="lessonTipText"></span></div>
             <div class="lesson-try-actions">
               <button class="lib-chip" id="lessonReset" onclick="resetLessonStep()" title="Start this step over from its code">Start Over</button>
               <button class="lib-chip" id="lessonAnswer" onclick="showLessonAnswer()" title="Put one way of doing it in the editor">Show Answer</button>
@@ -10228,7 +10229,7 @@ import { channelForms } from './src/lang/score-text.js';
       catch (e) { log('Guide: ' + e.message, 'err'); return; }
       const here = lessonAt();
       if (here) _lesson.copies.set(here.key, editorView.state);
-      Object.assign(_lesson, { lesson, si, parsed, list: false, status: { state: 'fresh', why: '' } });
+      Object.assign(_lesson, { lesson, si, parsed, list: false, status: { state: 'fresh', why: null } });
       if (!st.check) markLessonDone(key); // a step with no Try is done once read
       const kept = code == null ? _lesson.copies.get(key) : null;
       renderLessons();
@@ -10316,6 +10317,8 @@ import { channelForms } from './src/lang/score-text.js';
 
     // --- drawing ---------------------------------------------------------------
     // One view of the session and the progress, for the pane and the bar.
+    // A Try's or a Tip's text follows its label in the file; alone it starts a sentence.
+    const capital = (t) => t.charAt(0).toUpperCase() + t.slice(1);
     function lessonView() {
       const at = lessonAt();
       const step = at && (() => {
@@ -10327,10 +10330,12 @@ import { channelForms } from './src/lang/score-text.js';
           title: `${lessonText(lesson.id, lesson.title)} · ${lessonText(keys.title, st.title)}`,
           count: `${si + 1} / ${lesson.steps.length}`,
           about: lessonText(keys.about, _lesson.parsed.about),
-          // The Try's text follows "Try:" in its file; alone it starts a sentence.
-          task: task.charAt(0).toUpperCase() + task.slice(1),
+          task: capital(task),
+          // What the app does for it, once the Try is done or its answer shown.
+          tip: _lesson.status.state === 'correct' || _lesson.status.state === 'answer'
+            ? capital(lessonText(keys.tip, _lesson.parsed.tip)) : '',
           state: _lesson.status.state,
-          status: statusText(_lesson.status, _lessonProgress.done.has(key)),
+          status: statusText(_lesson.status, _lessonProgress.done.has(key), uiText),
           hasAnswer: !!st.answer,
           back: !!neighbor(_lessons, li, si, -1),
           next: !!neighbor(_lessons, li, si, 1),
@@ -10366,6 +10371,8 @@ import { channelForms } from './src/lang/score-text.js';
       tryBox.dataset.state = step.state;
       document.getElementById('lessonTask').textContent = step.task;
       document.getElementById('lessonStatus').textContent = step.status;
+      document.getElementById('lessonTip').hidden = !step.tip;
+      document.getElementById('lessonTipText').textContent = step.tip;
       document.getElementById('lessonAnswer').hidden = !step.hasAnswer;
       document.getElementById('lessonPrev').disabled = !step.back;
       const next = document.getElementById('lessonNext');

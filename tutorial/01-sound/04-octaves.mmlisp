@@ -1,4 +1,5 @@
 ; > goes up an octave and < down, and it stays until changed.
-; :oct sets it outright; 4 holds middle C.
+; :oct sets it outright, 0 to 9 (c0 up to g9, MIDI's top); 4 holds middle C.
 ; Try: play it an octave lower with :oct 3.
+; Tip: o+N and o-N move it N octaves at once: o+2 is > >, o-2 is < <.
 (fm1 c e g > c < g e c4)

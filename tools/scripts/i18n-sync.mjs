@@ -44,17 +44,18 @@ function englishTexts() {
   const index = JSON.parse(fs.readFileSync(path.join(root, "live/snippets/index.json"), "utf8"));
   for (const p of index) // keyed without the folder, so "snippets/notation/x.mmlisp" names it
     items.push({ section: "snippets", key: p.replace(/^snippets\//, ""), en: leadingComment(path.join(root, "live", p)) });
-  // The tutorial: a lesson's and a step's title, a step's text and its Try.
+  // The tutorial: a lesson's and a step's title, a step's text, its Try and its Tip.
   const lessons = JSON.parse(fs.readFileSync(path.join(root, "tutorial/lessons.json"), "utf8"));
   for (const l of lessons) {
     items.push({ section: "lessons", key: l.id, en: l.title });
     for (const s of l.steps) {
       const key = stepKey(l, s);
       const keys = textKeys(key);
-      const { about, task } = parseStep(fs.readFileSync(path.join(root, "tutorial", `${key}.mmlisp`), "utf8"));
+      const { about, task, tip } = parseStep(fs.readFileSync(path.join(root, "tutorial", `${key}.mmlisp`), "utf8"));
       items.push({ section: "lessons", key: keys.title, en: s.title });
       items.push({ section: "lessons", key: keys.about, en: about });
       if (task) items.push({ section: "lessons", key: keys.task, en: task });
+      if (tip) items.push({ section: "lessons", key: keys.tip, en: tip });
     }
   }
   // The dialogs (ui-texts.js).

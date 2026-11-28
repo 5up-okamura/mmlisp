@@ -48,7 +48,7 @@ export const refSummary = (entry) => pick('reference', entry.name, entry.summary
 export const refCategoryLabel = (id, english) => pick('categories', id, english);
 export const snippetAbout = (path, english) => pick('snippets', path.replace(/^snippets\//, ''), english);
 // Tools > Guide: keyed as tools/scripts/i18n-sync.mjs keys them — "01-sound"
-// a lesson's title, "01-sound/01-notes" a step's, + ".mmlisp" its text, + "#try" its Try.
+// a lesson's title, "01-sound/01-notes" a step's, + ".mmlisp" its text, + "#try" its Try, + "#tip" its Tip.
 export const lessonText = (key, english) => pick('lessons', key, english);
 // A dialog's text (ui-texts.js), its `{name}` marks filled from `values`.
 export const uiText = (key, values = {}) =>

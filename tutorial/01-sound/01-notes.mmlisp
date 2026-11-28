@@ -1,4 +1,7 @@
 ; A track is a channel's name and what it plays: fm1 is the first FM
 ; channel. c d e f g a b are the notes. Press Play.
 ; Try: add the rest of the scale, up to b.
+; Tip: unlike MML, notes are not run together: each is a word of its own,
+; and only a note's own length joins it (c4, e8.). MML's l8 and o4 are
+; :len 8 and :oct 4.
 (fm1 c d e f g)

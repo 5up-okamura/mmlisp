@@ -1,5 +1,8 @@
 ; #name marks a place and (go name) jumps back to it, so a track plays
 ; forever. Looping tracks should take the same time to come round.
 ; Try: make the bass loop forever too.
+; Tip: Edit > Loop Selection writes a loop for you: with the cursor in a
+; track, #top at its head and (go top) at its end; with notes selected,
+; #loop … (go loop) around them.
 (fm1 #top (x 2 c e g e) (go top))
 (fm2 :oct 2 c2 g2)

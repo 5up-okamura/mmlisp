@@ -1643,6 +1643,7 @@
     .lesson-try[data-state="correct"] .lesson-status { opacity: 1; font-weight: bold; font-size: var(--text); }
     .lesson-try[data-state="answer"] { border-style: dashed; }
     .lesson-try[data-state="answer"] .lesson-status { opacity: 1; }
+    .lesson-tip[hidden] { display: none; }
     #lessonBar {
       flex: none;
       flex-direction: column;
