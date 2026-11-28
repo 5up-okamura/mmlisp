@@ -610,6 +610,33 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
     }
     used.push({ ...ch, dest: d });
   }
+  used.forEach((u, i) => { u.at = i; }); // (the order the tracks are written in)
+  // The SN's noise on md's noise, whose mode may take its period from sqr3
+  // (Furnace's sms.cpp: the mode it starts in, 20xy's x): MMLisp's noise
+  // has no pitch, so its notes' pitch is sqr3's, which plays them silent
+  // (`snCarriers`, merged into sqr3's notes) — the noise's channel is
+  // worked out first, sqr3's right after it. sqr3 is the module's SQ3, or
+  // where no channel has it, the module's SQ3 for the noise's notes alone.
+  const snNoise = onMd ? used.find((u) => u.dest === "noise" && u.kind === "noise" && t.channels[u.index].chip === "sn76489") ?? null : null;
+  let snSqr3 = null;
+  if (snNoise) {
+    const at = used.findIndex((u) => u.dest === "sqr3");
+    const sq3 = a.channels.filter((c) => c.kind === "psg" && t.channels[c.index].chip === "sn76489")[2];
+    if (at >= 0 && t.channels[used[at].index].chip === "sn76489") snSqr3 = used.splice(at, 1)[0];
+    else if (at < 0 && sq3) { snSqr3 = { ...sq3, dest: "sqr3", at: snNoise.at - 0.5, carrierOnly: true }; taken.add("sqr3"); }
+    if (snSqr3) used.splice(used.indexOf(snNoise) + 1, 0, snSqr3);
+  }
+  let snCarriers = [], snNoCarrier = 0, snDutyMoves = 0, snHigh = 0, snUnder = 0;
+  // A note's pitch on sqr3 as Furnace plays the SN (NOTE_SN): above the
+  // note of period 16 a step a period (16 less the steps over, its "easy
+  // noise"), which MMLisp's notes reach down to period 9 (g9).
+  const snEasy = Math.round(12 * Math.log2(PSG_MASTER_CLOCK / (32 * 16) / (t.tuning || 440))) + 69;
+  const snCarrierMidi = (m) => {
+    if (m <= snEasy) return m;
+    const period = Math.max(1, 16 - (m - snEasy));
+    if (period < 9) snHigh++;
+    return Math.min(127, Math.round(69 + 12 * Math.log2(PSG_MASTER_CLOCK / (32 * period) / (t.tuning || 440))));
+  };
 
 
   // Segments in song ticks.
@@ -1246,7 +1273,6 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
   };
 
   const tracks = [];
-  let tempoTrack = true;
   let pceLfoPlaced = false;
   for (const ch of used) {
     const chn = t.channels[ch.index];
@@ -1254,7 +1280,6 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
       const tr = dpcmTrack(ch, chn);
       if (!tr) continue;
       tracks.push(tr);
-      if (tempoTrack) { tr.marks.push(...speedMarks); tempoTrack = false; }
       tr.marks.push(...shuffleMarks);
       continue;
     }
@@ -1381,6 +1406,13 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
     const opmNoiseSaid = opmNoiseCh && (uses(0x10) || t.instruments.some((it) => it?.duty?.values.some((x) => x > 0)));
     const modeSaid = ssgCh && (uses(0x20) || t.instruments.some((it) => it?.kind === "std" && it.wave?.values.some((x) => (x & 3) !== 1)));
     let noise = false; // channel 5 or 6 on its noise (pce, 11xx)
+    // The SN's noise (sms.cpp): its mode — bit 0 white, bit 1 sqr3's period;
+    // 3 at the start, 20xy, an instrument's duty macro (its first step the
+    // note's, its last the channel's after) — and the chip's register: in
+    // sqr3's period, its 3; in a fixed one a note named C, C# or D sets
+    // rate 2, 1 or 0, another leaves it (white 3 at the start).
+    const snNoiseCh = ch === snNoise;
+    let snMode = 3, snReg = 7;
     // The 2A03's duty (12xx, the duty macro: Furnace's 0-3, 0 at the start)
     // — a pulse's shape, the noise's mode.
     let duty = 0;
@@ -1439,7 +1471,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
       }
       return `(macro :semi+ [0 #sus ${steps.join(" ")}])`;
     };
-    let usedArp = uses(0x00);
+    let usedArp = uses(0x00) || (ch === snSqr3 && snCarriers.some((c) => c.arp && c.arp !== "(macro :semi none)"));
     const first = { voice: voiceTokens(), pan: null, arp: null, duty: null, mode: modeSaid || opmNoiseSaid ? ":mode tone" : null, rate: null, op: null };
     let cur = first; // (`first`: the state before the track's first note)
     // The FM operator effects in force (fmOpWords), word → value.
@@ -1621,6 +1653,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
           else if (code === 0x16 && fdsCh && val >= 0) { autoModNum = val >> 4; autoModDen = val & 15; modOn = autoModNum > 0 && autoModDen > 0; }
           else if (code === 0x10 && opmNoiseCh && val >= 0) opmNoise = val;
           else if (code === 0x20 && ssgCh && val >= 0) psgMode = (val + 1) & 7;
+          else if (code === 0x20 && snNoiseCh && val >= 0) snMode = (val & 1) | ((val >> 3) & 2);
           else if (code === 0x21 && ssgCh && val >= 0) noiseFreq = 31 - (val & 31);
           else if (code === 0x22 && ssgCh && val >= 0) { envShape = val >> 4; psgMode = val & 15 ? psgMode | 4 : psgMode & ~4; }
           else if (code === 0x23 && ssgCh && val >= 0) { envPeriod = (envPeriod & 0xff00) | val; autoNum = autoDen = 0; }
@@ -1796,6 +1829,16 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
           // silent note's too.
           const noteDuty = dutyToken();
           if (dm?.values.length && fcCh !== "tri") duty = dutyOf(dm.values[dm.values.length - 1]);
+          let snTone = false;
+          if (snNoiseCh) {
+            const sm = t.instruments[ins]?.kind === "std" ? t.instruments[ins].duty?.values ?? [] : [];
+            if (sm.length) { snMode = sm[0] & 3; if (sm.some((x) => x !== sm[0])) snDutyMoves++; }
+            snTone = !!(snMode & 2);
+            const k = ((row.note % 12) + 12) % 12;
+            if (snTone) snReg = ((snMode & 1) << 2) | 3;
+            else if (k < 3) snReg = ((snMode & 1) << 2) | (2 - k);
+            if (sm.length) snMode = sm[sm.length - 1] & 3;
+          }
           // The SSG's mixer: tone, noise or both (the envelope's bit read
           // as the tone; nothing on, silent).
           const ssgTone = psgMode & 1 || psgMode & 4, ssgNoise = psgMode & 2;
@@ -1815,7 +1858,8 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
             op: opWords.size ? new Map(opWords) : null,
             arp: usedArp ? arpToken() : null,
             duty: noteDuty,
-            mode: modeSaid ? `:mode ${ssgModeName(psgMode)}` : opmNoiseSaid ? `:mode ${opmNoise > 0 ? "noise" : "tone"}` : null,
+            mode: modeSaid ? `:mode ${ssgModeName(psgMode)}` : opmNoiseSaid ? `:mode ${opmNoise > 0 ? "noise" : "tone"}`
+              : snNoiseCh ? `:mode ${snReg & 4 ? "white" : "periodic"}${snReg & 3}` : null,
             rate: ssgCh && ssgNoise && noiseFreq != null ? `:noise-rate ${Math.max(1, noiseFreq)}`
               : opmNoiseCh && opmNoise > 0 ? `:noise-rate ${Math.max(1, Math.min(31, 33 - opmNoise))}` : cur.rate,
             ...ssgEnvTokens(),
@@ -1825,6 +1869,9 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
             lfoPmd: fdsModSaid ? `:lfo-pmd ${modOn ? modDepth : 0}` : null,
           };
           st.arpOn = !!arp;
+          // (The SN noise's arpeggio and fine tune move sqr3's period: its carrier's.)
+          const snArp = snNoiseCh ? st.arp : null;
+          if (snNoiseCh) { st.arp = null; st.tune = null; }
           cur = st;
           // A noise note is its rate: c2 the slowest (chips/huc6280.js,
           // chips/rp2a03.js — the 2A03's register counts down).
@@ -1846,6 +1893,8 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
               slides: rp.slide && !rp.slide.stop ? [{ ...rp.slide, off: 0, offF: 0 }] : runSlide && !rp.slide?.stop ? [{ ...runSlide, off: 0, offF: 0 }] : [],
               vibLater: null, vibs: [], unit: pitchUnit } };
           if (legatoFrom != null && !noiseRow) sounding.tieIn = true;
+          if (snTone) sounding.snTone = true;
+          sounding.snArp = snArp;
           if (vol === 0 && !triOn) sounding.silent = true;
           notes.push(sounding);
           lastMidi = midi;
@@ -1867,6 +1916,20 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
         slideRow(at);
       }
     });
+    // sqr3 under the SN's noise: the noise's notes in sqr3's period as its
+    // own, silent, each sqr3's until the next note either channel starts
+    // (the chip's period is the last one written; at one row both start,
+    // sqr3's note, heard).
+    if (ch === snSqr3) {
+      if (ch.carrierOnly) notes.length = 0;
+      const own = new Set(notes.map((n) => n.tick));
+      for (const c of snCarriers) {
+        if (own.has(c.tick)) { snUnder++; continue; }
+        const st = { ...first, voice: usedMacro ? ["(macro none)"] : [], arp: c.arp ?? (usedArp ? "(macro :semi none)" : null), tune: tuneSaid ? ":pitch 0" : null };
+        notes.push({ tick: c.tick, frame0: c.frame0, end: c.tick + c.len, midi: c.midi, vel: 0, st, state: flat(st), col: 0, lineOn: "vel", insPitch: null, p: c.p });
+      }
+      notes.sort((x, y) => x.tick - y.tick);
+    }
     // A note no volume brought in is a rest (before the lengths: a
     // portamento from one is from a rest).
     for (let i = notes.length - 1; i >= 0; i--) if (notes[i].silent) notes.splice(i, 1);
@@ -1915,6 +1978,18 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
       prev.len += n.len;
       notes.splice(i, 1);
     }
+    // The noise's notes in sqr3's period, for sqr3 (above).
+    if (snNoiseCh) {
+      const tone = notes.filter((n) => n.snTone);
+      if (!snSqr3) snNoCarrier += tone.length;
+      else snCarriers = tone.map((n) => ({
+        tick: n.tick, len: n.len, frame0: n.frame0, midi: snCarrierMidi(n.midi), arp: n.snArp,
+        p: n.p && { ...n.p, vib: n.p.vib && { ...n.p.vib }, vibs: n.p.vibs.map((v) => ({ ...v })), slides: n.p.slides.map((x) => ({ ...x })),
+          porta: n.p.porta && { ...n.p.porta, from: snCarrierMidi(n.p.porta.from) } },
+      }));
+      // (Its pitch effects are sqr3's: on the noise they move nothing.)
+      for (const n of notes) { n.p = null; n.insPitch = null; }
+    }
     // The pitch macros, stated as a switch: `(macro :pitch none)` after one.
     const toks = notes.map((n) => pitchToken(n));
     if (toks.some(Boolean)) {
@@ -1954,11 +2029,14 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
       });
     }
     tracks.push({ ch, notes, marks, noVel: fcCh === "tri" });
-    if (tempoTrack) { marks.push(...speedMarks); tempoTrack = false; }
     if (pceLfoMarks.length && part?.lfoSwayed) { marks.push(...pceLfoMarks); pceLfoPlaced = true; }
     marks.push(...shuffleMarks);
   }
 
+  // The tracks in their written order (sqr3 was worked out after the noise).
+  // The song's speeds are the first track's.
+  tracks.sort((x, y) => x.ch.at - y.ch.at);
+  tracks[0]?.marks.unshift(...speedMarks);
   // The tempo the song starts with; the loop restates its own.
   if (tracks.length) {
     const m = tracks[0].marks;
@@ -1995,6 +2073,10 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
   if (t.macroDelays) warnings.push(`an instrument macro's delay before its first step is not kept (${t.macroDelays}×)`);
   if (fdsMacroMoves) warnings.push(`an FDS modulation depth or speed macro keeps its first step (${fdsMacroMoves}×)`);
   if (vrc6PcmNotes) warnings.push(`a VRC6 pulse's PCM notes are left out (${vrc6PcmNotes}×)`);
+  if (snNoCarrier) warnings.push(`the noise's notes in sqr3's period have no sqr3 to play them, another channel's: their pitch is left out (${snNoCarrier}×)`);
+  if (snHigh) warnings.push(`a noise note above sqr3's period 9 (g9) plays at g9 (${snHigh}×)`);
+  if (snUnder) warnings.push(`a noise note in sqr3's period on the row an SQ3 note starts takes SQ3's pitch (${snUnder}×)`);
+  if (snDutyMoves) warnings.push(`a noise mode macro moving under a note keeps its first step (${snDutyMoves}×)`);
   if (noisePitch) warnings.push(`a slide or vibrato on a noise note is dropped: its pitch is its rate (${noisePitch}×)`);
 
   const header = [`; Imported from ${options.fileName ?? "a tracker module"} (${t.format}, ${t.system})`];

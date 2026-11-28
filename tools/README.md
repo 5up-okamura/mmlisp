@@ -81,7 +81,8 @@ Run from tools directory:
     channel as fc's `fds-wave` (its 64-step wave, `11xx` `13xx` `15xx` `16xy`
     as the song's LFO words); a Genesis module's channels in their places,
     its SN volume macro added to the column, a note at volume 0 faded in,
-    `12xx`–`16xy` as the operators' words and a slide through 0; every score
+    `12xx`–`16xy` as the operators' words and a slide through 0, the SN
+    noise's mode and its pitch as silent notes on `sqr3`; every score
     compiles
 23. `npm run check:archive` — the archives Live opens as folders, on ZIP and LZH
     files written there (and an `-lh5-` encoder written from LHA's): names,

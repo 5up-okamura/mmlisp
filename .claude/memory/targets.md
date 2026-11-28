@@ -135,7 +135,12 @@ Open, in the order worth taking:
   fm4/fm5 ~88. Two speeds a row each (3.5, 7.5 frames a row) drift a few
   frames a song from the 8.8 tempo increment (driver.md §3.2), not a fault.
   An FM operator effect (11xx-1Dxx) under a sounding note waits for the next
-  note (Furnace writes it at once).
+  note (Furnace writes it at once). The SN noise (sms.cpp; Sega's PSG
+  divides the noise's notes by 64, as the tones): mode 99.7% of its frames,
+  its period where it follows sqr3 99.3% from period 9 up — but 27,932 of
+  48,918 such frames are periods 1-8 (Furnace's easy noise, the hi-hat
+  idiom: dubstep_electrosketch, sonic2, japan…), which no MMLisp note
+  reaches (g9 is 9): played at 9 until the language reaches them.
 - **A .fur's rules not measured**: the arpeggio's first tick (the note
   itself) and a slide staying on the channel were read from DMFs and apply
   to every module. Its flags are read by papers/format.md (newVolumeScaling
