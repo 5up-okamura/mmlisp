@@ -84,7 +84,10 @@ export async function parseDmf(bytes) {
   if (customHz && +hzText > 0) hz = +hzText;
   const patLen = version > 0x17 ? i32() : c();
   const ordersLen = c();
-  if (version < 0x14) c(); // the arpeggio's tick length (not read)
+  // The 00xy arpeggio's ticks a step: the module's before 0x14, else two —
+  // Furnace's VGMs of dead_feelings (speeds 4/3) and organic_spring (8/7)
+  // step it every second tick whatever the speed.
+  const arpSpeed = version < 0x14 ? Math.max(1, c()) : 2;
 
   const orders = Array.from({ length: ordersLen }, () => new Array(nch).fill(0));
   for (let i = 0; i < nch; i++) {
@@ -226,7 +229,8 @@ export async function parseDmf(bytes) {
     fmVolMax: 127, psgVolMax: 15,
     // As Furnace plays a DMF: its slides move the chip's own frequency value
     // (import-tracker.js CHIP_UNITS), not a linear pitch.
-    linearPitch: false, pitchSlideSpeed: 4,
+    linearPitch: false, pitchSlideSpeed: 4, arpSpeed,
+    stopPortaOnNoteOff: true, // a note off ends a running slide (Furnace's flag for a DMF)
     brokenSpeedSel: true, // its two speeds by the row's parity (dmf.cpp)
     properNoiseLayout: false, // the PC Engine's noise rate by DefleMask's table
     newVolumeScaling: false, // a volume macro's 4-bit steps added to the column's (Furnace's dmf.cpp)

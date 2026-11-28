@@ -120,14 +120,18 @@ Open, in the order worth taking:
   changing block) and the SN76489 (the period). Every other chip's slides
   and portamento are still read as linear, and the import says so: take
   each from its VGM — NES, Game Boy, PC Engine, the OPM, the AY.
-- **Genesis DMFs against Furnace** (43 songs, FM notes' start / min / max
-  within 10 cents: 95.1% → 96.4%; sonic_greenhillzone, sonic_hilltopzone 100%).
-  Left: a portamento starts a frame late (Furnace moves on the note's tick)
-  and glides linear in cents; E5xx (247 in shovelknight) and 04xy are read in
-  cents where Furnace moves the F-number; eight songs' key-ons do not line
-  up with Furnace's at all (blastermaster_area1, cruisin', ducktales2,
-  fire_licks_the_floor, heyya, japan, ma-da-ra, sonic3clear) — not looked
-  into; stainfactory 77%, timetrax_track 36%, dead_feelings 83%, chippin 87%.
+- **Genesis DMFs against Furnace** (43 songs, 40,096 FM notes' start / min /
+  max within 10 cents: 97.8%; Furnace's VGM ends on the loop's first note
+  again — one key-on more a channel, not a fault). Left: a portamento from a
+  note a slide is moving starts from the note's pitch, not the slid one, and
+  a frame late (MMLisp's glide is from the note written; shovelknight 81%,
+  its E5xx too); E5xx and 04xy are read in cents where Furnace moves the
+  F-number; ma-da-ra's channels never line up; timetrax_track 83%, heyya 88%.
+  The score is pitch at key-ons' walks only: levels, timbre, timing inside a
+  note and the PSG are not in it (the user still hears differences).
+- **A .fur's rules not measured**: the arpeggio's first tick (the note
+  itself) and a slide staying on the channel were read from DMFs and apply
+  to every module; a .fur's stopPortaOnNoteOff flag is not read (off).
 - **OPLL → msx**: user voices (`00`-`07`) and channels 7-9 not written (3 of
   4 songs). **NES → fc**: the DMC (`$4010`-`$4013`) in 8 of 34. **YM2608 →
   pc88**: the ADPCM-B and CH3's extended mode, all 4. **AY + SCC → msx**:

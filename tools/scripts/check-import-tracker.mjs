@@ -635,4 +635,25 @@ console.log("Tracker import checks passed: a PC Engine module as pce and as md, 
   const depth = (xs) => Math.max(...xs.map((x) => Math.abs(Number(x))));
   assert.ok(depth(vib.slice(0, 12)) <= 7 && depth(vib.slice(12).filter((x) => x !== "#sus")) >= 50, `shallow, then deep from tick 12: ${vib.join(" ")}`);
 }
+{
+  // A slide stays on the channel: written once, it moves the next notes too,
+  // each from its own pitch, until a note off (Furnace: silversurfer2's 023F,
+  // organic_spring's OFFs). A DMF's arpeggio steps every second tick, and a
+  // note's own tick sounds the note (dead_feelings, organic_spring).
+  const t = await parseDmf(dacDmf());
+  const none = { note: null, vol: -1, ins: -1, fx: [] };
+  const rows = (...r) => new Map([[0, r]]);
+  t.channels[0].patterns = rows({ note: 44 - 12, vol: -1, ins: 0, fx: [[0x02, 0x10]] }, { note: 46 - 12, vol: -1, ins: 0, fx: [] }, { note: "off", vol: -1, ins: -1, fx: [] }, { note: 48 - 12, vol: -1, ins: 0, fx: [] });
+  t.channels[1].patterns = rows({ note: 48 - 12, vol: -1, ins: 0, fx: [[0x00, 0x37]] }, none, none, none);
+  t.channels[5].patterns = rows(none, none, none, none);
+  t.samples = [];
+  assert.equal(t.arpSpeed, 2, "a DMF's arpeggio a step every second tick");
+  const a = analyzeTracker(t);
+  const { source } = trackerToMmlisp(t, { ...defaultTrackerOptions(a, "md"), phrases: false, fileName: "run.dmf" }, a);
+  assert.deepEqual(bad(source), [], `compiles clean:\n${source}`);
+  // (The track's body: its head line restates the first note's switches.)
+  const fm1 = /#top [^\n]*/.exec(source.slice(source.indexOf("(fm1 ")))?.[0] ?? "";
+  assert.match(fm1, /\bbend [^\n]*g\+ bend-2 a\+ _ \(macro :pitch none\) > c/, `the slide on G#2 and on A#2 after it, C3 after the OFF still:\n${source}`);
+  assert.match(source, /:semi\+ \[0 #sus 0 0 3 3 7 7\]/, `the arpeggio's first frame the note, then two frames a step:\n${source}`);
+}
 console.log("Tracker import checks passed: an AY module's envelope macros as :env steps, on 60 Hz frames; a DMF's slides on the Mega Drive's chips a tick at a time, a vibrato changed inside a note");

@@ -1309,6 +1309,12 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
     // The last vibrato and portamento, for 05xy and 06xy.
     let lastVib = 0;
     let lastPorta = 0;
+    // A 01xx / 02xx slide stays on the channel until 0100 / 0200 stops it —
+    // each new note slides on from its own pitch (Furnace: silversurfer2's
+    // 023F on its first row moves every note after it) — or, under
+    // stopPortaOnNoteOff (a DMF), a note off (organic_spring's notes after an
+    // OFF start still).
+    let runSlide = null;
     let pan = (fmPan || pceVol) && (uses(0x08) || (fmPan && uses(0x80))) ? "center" : null;
     let wave = -1; // the wavetable the channel plays (pce, the SCC)
     let waveIns = -1; // the instrument whose start wave it took (Furnace: at a change of instrument)
@@ -1388,6 +1394,9 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
       return [e];
     };
     // A note's arpeggio: the stages from its first frame on, a cycle of them.
+    // (A note's own tick sounds the note: the arpeggio's offset comes in on
+    // the tick after — Furnace's VGMs of dead_feelings and organic_spring,
+    // its stage written from the note's second frame on.)
     const arpToken = () => {
       if (!arp) return "(macro :semi none)";
       let st = arpStage, tk = arpTicks;
@@ -1396,7 +1405,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
         if (--tk < 1) { tk = arpSpeed; st = (st + 1) % 3; }
         steps.push(st === 1 ? arp >> 4 : st === 2 ? arp & 15 : 0);
       }
-      return `(macro :semi+ [#sus ${steps.join(" ")}])`;
+      return `(macro :semi+ [0 #sus ${steps.join(" ")}])`;
     };
     let usedArp = uses(0x00);
     let cur = { voice: voiceTokens(), pan: null, arp: null, duty: null, mode: modeSaid || opmNoiseSaid ? ":mode tone" : null, rate: null };
@@ -1544,9 +1553,10 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
             if (code === 0x05) slide = volSlide(val);
           } else if ((code === 0x01 || code === 0x02) && val >= 0) {
             rp.slide = val ? { dir: code === 0x01 ? 1 : -1, speed: val } : { stop: true };
+            runSlide = val ? rp.slide : null;
           } else if ((code === 0xe1 || code === 0xe2) && val >= 0) {
-            if (val & 15 && val >> 4) rp.slide = { dir: code === 0xe1 ? 1 : -1, speed: (val >> 4) * 4, semis: val & 15 };
-          } else if (code === 0x03 && val >= 0) { if (val) rp.porta = lastPorta = val; }
+            if (val & 15 && val >> 4) { rp.slide = { dir: code === 0xe1 ? 1 : -1, speed: (val >> 4) * 4, semis: val & 15 }; runSlide = null; }
+          } else if (code === 0x03 && val >= 0) { if (val) { rp.porta = lastPorta = val; runSlide = null; } }
           // 06xy: the last 03xx's portamento again, with a volume slide.
           else if (code === 0x06 && val >= 0) { if (val && lastPorta) rp.porta = lastPorta; slide = volSlide(val); }
           // Fine tune, to 10 cents (a song tuned note by note — a VGM
@@ -1716,6 +1726,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
           continue;
         }
         if (row.note === "off") {
+          if (t.stopPortaOnNoteOff) runSlide = null;
           if (sounding) sounding.end = Math.min(sounding.end ?? Infinity, at);
           sounding = null;
         } else if (typeof row.note === "number" && pceVol && noise !== toNoise) {
@@ -1793,7 +1804,8 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
             voiceChanged, col: vol < 0 ? colMax : vol, lineOn: insVol && (!!fcCh || pceSong || !!vm) && !rhythmCh ? "vel" : "vol",
             insPitch: !noiseRow && t.instruments[ins]?.kind === "std" && t.instruments[ins].pitch?.values.some(Boolean) ? ins : null,
             p: noiseRow ? null : { vib: vib && { ...vib }, porta: legatoFrom != null ? { from: legatoFrom, speed: rp.porta } : null,
-              slides: rp.slide && !rp.slide.stop ? [{ ...rp.slide, off: 0, offF: 0 }] : [], vibLater: null, vibs: [], unit: pitchUnit } };
+              slides: rp.slide && !rp.slide.stop ? [{ ...rp.slide, off: 0, offF: 0 }] : runSlide && !rp.slide?.stop ? [{ ...runSlide, off: 0, offF: 0 }] : [],
+              vibLater: null, vibs: [], unit: pitchUnit } };
           if (legatoFrom != null && !noiseRow) sounding.tieIn = true;
           notes.push(sounding);
           lastMidi = midi;
