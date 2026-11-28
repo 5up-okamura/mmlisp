@@ -227,6 +227,9 @@ export async function parseFur(bytes) {
   // A volume slide down through 0 a note off and the column back at its top
   // (legacyVolumeSlides); a note off ending a running slide (stopPortaOnNoteOff).
   let legacyVolumeSlides = false, stopPortaOnNoteOff = false;
+  // The SN's noise notes from A#7 up at period 1 (snNoLowPeriods: on before
+  // version 108, then the extended flags' twenty-second).
+  let snNoLowPeriods = true;
   // The arpeggio's speed (ticks a step) and when its phase starts over: on
   // every row, on every new note (compat flags; otherwise it runs on).
   let arpSpeed = 1, rowResetsArpPos = false, resetArpPhaseOnNewNote = false;
@@ -355,6 +358,7 @@ export async function parseFur(bytes) {
           if (version >= 71) rowResetsArpPos = u8[p + 2] > 0;
           if (version >= 94) pitchSlideSpeed = u8[p + 13] || 4;
           if (version >= 99) newVolumeScaling = u8[p + 16] > 0;
+          if (version >= 108) snNoLowPeriods = u8[p + 21] > 0;
           p += 28;
         }
         vtN = s16() || 1; vtD = s16() || 1;
@@ -726,6 +730,7 @@ export async function parseFur(bytes) {
         if (k === "properNoiseLayout") properNoiseLayout = +v > 0;
         if (k === "newVolumeScaling") newVolumeScaling = +v > 0;
         if (k === "legacyVolumeSlides") legacyVolumeSlides = +v > 0;
+        if (k === "snNoLowPeriods") snNoLowPeriods = +v > 0;
         if (k === "stopPortaOnNoteOff") stopPortaOnNoteOff = +v > 0;
         if (k === "rowResetsArpPos") rowResetsArpPos = +v > 0;
         if (k === "resetArpPhaseOnNewNote") resetArpPhaseOnNewNote = +v > 0;
@@ -746,7 +751,7 @@ export async function parseFur(bytes) {
     dpcmMode: version >= 154,
     fmVolMax: 127, psgVolMax: 15,
     linearPitch: linearPitch > 0, pitchSlideSpeed, properNoiseLayout, newVolumeScaling, brokenSpeedSel,
-    legacyVolumeSlides, stopPortaOnNoteOff,
+    legacyVolumeSlides, stopPortaOnNoteOff, snNoLowPeriods,
     tuning, // A-4's Hz
     macroDelays,
     arpSpeed, rowResetsArpPos, resetArpPhaseOnNewNote,

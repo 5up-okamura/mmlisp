@@ -401,7 +401,7 @@ this order and the 68k C reproduces it (§12):
    PARAM_SET, PARAM_SWEEP or PARAM_SWEEP_STOP on its target frees the slot —
    a note does not stop it (a timeline sweep is free of key-on, language.md
    §5.1). A channel holds two sweeps; a third evicts slot 0. The **song-wide
-   targets** — MASTER, LFO_RATE, VAL0–15 — sweep in a slot each of their own,
+   targets** — MASTER, LFO_RATE, VAL0–15, NOISE_RATE — sweep in a slot each of their own,
    stepped after every channel's in that order: they belong to no channel, so
    claiming one (§2.2) does not stop them.
 4. **Close the frame** (§6.2): its register writes and PCM commands.
@@ -518,9 +518,10 @@ PCM voices have their own state (§14).
 | sweep engine | 2 slots × {target, curve, flags, phase, from, to, len, step} |
 | macro engine | up to 8 binds + 8 running slots × {descriptor idx, step clock, cursor, state} (`MML_MACRO_BINDS`, §13.1) |
 
-**Song state**: the master level, the LFO rate, the 16 val slots (§6.4), and
-one sweep slot each for MASTER, LFO_RATE and VAL0–15 (`MML_GLOBAL_SWEEPS` =
-18, §4 step 3), besides the tempo and CSM-rate sweeps.
+**Song state**: the master level, the LFO rate, the 16 val slots (§6.4), the
+noise rate (the PSG's tone 3 period as `:noise-rate` last wrote it), and one
+sweep slot each for MASTER, LFO_RATE, VAL0–15 and NOISE_RATE
+(`MML_GLOBAL_SWEEPS` = 19, §4 step 3), besides the tempo and CSM-rate sweeps.
 
 **Track control block**, one per active track; `MML_MAX_TRACKS` = 32 — a
 song's 16 (one a channel) and as many effect parts again.

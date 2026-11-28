@@ -224,6 +224,9 @@ export const TARGET_ID = {
   // `:lfo-sync on|off` (language.md §5): an FM channel's key-ons start the
   // LFO over ($22 off, then on at its rate).
   LFO_SYNC: 0x4d,
+  // `:noise-rate` (language.md §5): the SN76489's tone 3 period, 1–1023,
+  // which the noise takes in white3 / periodic3. Song-wide, as LFO_RATE.
+  NOISE_RATE: 0x4e,
   // The value slots (def-val, language.md §8) as write targets: VAL0–VAL15,
   // i16 like the slots themselves. Score-global, so their sweeps run in the
   // driver's global sweep slots, not a channel's (driver.md §4).
@@ -241,10 +244,10 @@ export const PCM_POINT_TARGET_IDS = new Set([TARGET_ID.LOOP_START, TARGET_ID.LOO
 export const VAL_TARGET_IDS = new Set(Array.from({ length: 16 }, (_, n) => 0x50 + n));
 
 // i16 targets (mmb.md §7.4): NOTE_PITCH (cents), the reserved TEMPO_SCALE,
-// SNAP (a 12-bit mask), the six PCM points (byte offsets) and the value
-// slots. Every other target is i8.
+// SNAP (a 12-bit mask), the six PCM points (byte offsets), the value slots
+// and NOISE_RATE (a 10-bit period). Every other target is i8.
 const WIDE_TARGET_IDS = new Set([TARGET_ID.NOTE_PITCH, TARGET_ID.TEMPO_SCALE,
-  TARGET_ID.SNAP, ...PCM_POINT_TARGET_IDS, ...VAL_TARGET_IDS]);
+  TARGET_ID.SNAP, ...PCM_POINT_TARGET_IDS, ...VAL_TARGET_IDS, TARGET_ID.NOISE_RATE]);
 
 // Byte width (1 = i8, 2 = i16) of a target's PARAM value, by target id.
 export function targetWidth(id) {

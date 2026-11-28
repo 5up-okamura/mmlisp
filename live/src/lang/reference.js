@@ -100,8 +100,8 @@ export const REFERENCE = [
   },
   {
     name: ':noise-rate', cat: 'score', section: '§19', tracks: null,
-    syntax: ':noise-rate 1–31',
-    summary: 'pc88, x68k, msx and fc\'s 5B: the chip\'s one noise period, song-wide; lower is higher, 9 to start (8 on msx and the 5B). On pc88 and msx a sqr track hears it with :mode noise or both (on fc a 5b-sqr track), and a note\'s (macro :noise-rate …) steps it through a drum hit; on x68k fm8 with :mode noise, or the noise track.',
+    syntax: ':noise-rate 1–31 (md: 1–1023)',
+    summary: 'pc88, x68k, msx and fc\'s 5B: the chip\'s one noise period, song-wide; lower is higher, 9 to start (8 on msx and the 5B). On pc88 and msx a sqr track hears it with :mode noise or both (on fc a 5b-sqr track), and a note\'s (macro :noise-rate …) steps it through a drum hit; on x68k fm8 with :mode noise, or the noise track. On md it is the PSG\'s tone 3 period, 1–1023, which the noise takes in :mode white3 or periodic3: 1 the fastest, above any note\'s; a value or a sweep, no macro. sqr3\'s notes write the same period, and the later write is heard.',
     insert: ':noise-rate 9',
     example: '(def-score :target pc88)\n(sqr1 :mode both :noise-rate 4 :len 8 c e :noise-rate (linear 4..31 :len 2) g e c e g e)',
   },
@@ -271,7 +271,7 @@ export const REFERENCE = [
   {
     name: '(noise …)', ctx: 'track', cat: 'channels', section: '§2', tracks: PSG,
     syntax: '(noise :mode white0 …)',
-    summary: 'The PSG\'s noise channel. :mode white0–white3 or periodic0–periodic3 (sticky); 3 follows sqr3\'s pitch. On x68k it is fm8\'s fourth operator alone, its period the song\'s :noise-rate (fm8\'s :mode noise plays it with a voice). On fc a note picks one of the 2A03\'s 16 rates (c2 the slowest, d#3 the fastest), :mode white or periodic.',
+    summary: 'The PSG\'s noise channel. :mode white0–white3 or periodic0–periodic3 (sticky); 3 follows tone 3\'s period — sqr3\'s notes, or the song\'s :noise-rate 1–1023 (1 the fastest). On x68k it is fm8\'s fourth operator alone, its period the song\'s :noise-rate (fm8\'s :mode noise plays it with a voice). On fc a note picks one of the 2A03\'s 16 rates (c2 the slowest, d#3 the fastest), :mode white or periodic.',
     insert: '(noise :mode white2 :len 8 c c c c)',
     example: '(noise :mode white2 :len 8 (macro :vel [12 6 0]) c c c c c c c c)',
   },

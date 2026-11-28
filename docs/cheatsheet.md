@@ -43,7 +43,7 @@ then jumps back to `#top`. `;` starts a comment.
 | --- | --- | --- |
 | `fm1`–`fm6` | YM2612 FM | `fm6` and the PCM take fm6 in turn: a PCM note the DAC, an `fm6` note FM |
 | `sqr1`–`sqr3` | PSG square | |
-| `noise` | PSG noise | `:mode white0`–`white3` / `periodic0`–`periodic3` |
+| `noise` | PSG noise | `:mode white0`–`white3` / `periodic0`–`periodic3`; in 3 its period is tone 3's — `sqr3`'s notes, or the song's `:noise-rate 1–1023` (1 the fastest) |
 | `pcm1`–`pcm3` | samples on the fm6 DAC | `(def-score :pcm-voices N)`: 1 = 14.4 kHz, 2 = 10.1, 3 = 6.7 |
 | `fm3-1`–`fm3-4` | FM3, one pitch per operator | patch from a note-less `(fm3 voice)` — a note on it is an error (§15) |
 | `fm3-csm`, `fm3-csm-rate` | FM3 CSM | pitch = formant, rate track = buzz; beside `fm3-1`–`fm3-4` each operator is a formant track and the rate track the voice (§15) |
@@ -83,7 +83,7 @@ eighth), `N.` dotted, `N/M` a fraction of a whole note, `Nt` `Nf` `Nms`.
 | `:vol` / `:master` | 31 | 0–31 fader, `0` mutes; `:master` is song-wide |
 | `:tempo` | 120 | BPM, song-wide, from any track; a curve sweeps it |
 | `:pan` | center | `left` `center` `right`, −1..1, a curve, `none`; a chip with pan bits snaps it (§19) |
-| `:lfo-rate` | 0 | the chip's one LFO, 0–8, song-wide; `:noise-rate` 1–31 the SSG's / OPM's noise period (§19); `:csm-rate` Hz on `fm3-csm` (§15) |
+| `:lfo-rate` | 0 | the chip's one LFO, 0–8, song-wide; `:noise-rate` 1–31 the SSG's / OPM's noise period (§19), on `md` 1–1023 the SN76489's tone 3 period (§5); `:csm-rate` Hz on `fm3-csm` (§15) |
 | `:lfo-sync` | off | `on`: the track's key-ons (not a tie or slur) start the song's LFO over, as MXDRV's MH sync; on FM, pce and the FDS (§5) |
 | `:snap` | none | pitch classes every note snaps down onto: `[0 2 4 5 7 9 11]`, a `$slot`, `none` (§5.3) |
 | `:shuffle` | none | warps the sixteenth grid: `66` swings a pair 66:34, `[7 6 3 4]` a 4-step groove; `:shuffle-base 8` makes the step an eighth (§5.2) |

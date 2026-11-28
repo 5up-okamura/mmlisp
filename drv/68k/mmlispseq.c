@@ -130,6 +130,7 @@ enum {
   T_PAN = 0x40,
   T_LFO_RATE = 0x41,
   T_LFO_SYNC = 0x4d,
+  T_NOISE_RATE = 0x4e, /* tone 3's period, 1-1023: the noise's in white3 / periodic3 */
   T_NOISE_MODE = 0x42,
   T_LOOP_START = 0x43,
   T_LOOP_END = 0x44,
@@ -156,7 +157,7 @@ static int target_point(int target) {
  * PCM points (byte offsets into a blob, up to the bank's 32 KB window). */
 static int target_wide(int target) {
   return target == T_NOTE_PITCH || target == T_TEMPO_SCALE || target == T_SNAP ||
-         target_point(target) || T_IS_VAL(target);
+         target_point(target) || T_IS_VAL(target) || target == T_NOISE_RATE;
 }
 
 MML_HOT uint16_t rd16(const uint8_t *b, uint32_t o) {
@@ -851,6 +852,14 @@ static void param_set_ex(MMLSeq *s, int ch, int target, int value, int force) {
     ym(s, 0, 0x22, (uint8_t)(rate == 0 ? 0x00 : 0x08 | ((rate - 1) & 7)));
     return;
   }
+  if (target == T_NOISE_RATE) {
+    /* Tone 3's period: sqr3's notes write the same register, the later heard. */
+    uint16_t p = (uint16_t)clampi(value, 1, 1023);
+    s->noise_rate = p;
+    psg_byte(s, (uint8_t)(0x80 | (2 << 5) | (p & 0x0f)));
+    psg_byte(s, (uint8_t)((p >> 4) & 0x3f));
+    return;
+  }
   if (target == T_NOISE_MODE) {
     s->noise_mode = (uint8_t)(value & 7);
     if (s->psg[3].sounding) write_noise_cfg(s);
@@ -1073,6 +1082,7 @@ static int read_slot(const MMLSeq *s, uint8_t slot) {
 static int read_param(const MMLSeq *s, int ch, int target) {
   if (target == T_MASTER) return s->master;
   if (target == T_LFO_RATE) return s->lfo_rate;
+  if (target == T_NOISE_RATE) return s->noise_rate;
   if (T_IS_VAL(target)) return s->val[target - T_VAL0];
   {
     int op = fm3_op_for(s, ch);
@@ -1191,6 +1201,7 @@ static int global_sweep(int target) {
   if (target == T_MASTER) return 0;
   if (target == T_LFO_RATE) return 1;
   if (T_IS_VAL(target)) return 2 + (target - T_VAL0);
+  if (target == T_NOISE_RATE) return 18;
   return -1;
 }
 static void start_sweep(MMLSeq *s, int ch, uint8_t target, uint8_t curve, int loop,
@@ -3022,6 +3033,7 @@ int mml_load(MMLSeq *s, const uint8_t *mmb, uint32_t len) {
    * a score that merely restates `master 31` must emit nothing. */
   s->pcm_sent_master = 0;
   s->noise_mode = 4; /* white0; the compiler emits an explicit tick-0 set */
+  s->noise_rate = 9; /* where a sweep with no :from starts before any write */
   for (int ch = 0; ch < 6; ch++) {
     MMLFmCh *c = &s->fm[ch];
     c->algorithm = 7;

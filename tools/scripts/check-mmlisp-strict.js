@@ -380,8 +380,14 @@ async function main() {
     },
     {
       label: "Mega Drive refuses the SSG's words",
-      src: '(sqr1 :noise-rate 3 c)',
+      src: '(sqr1 :env-rate 3 c)',
       expected: ["E_TARGET"],
+    },
+    {
+      // (The SN76489's tone 3 period: song-wide, a value or a sweep, no macro.)
+      label: "Mega Drive's :noise-rate is the song's",
+      src: '(fm1 c :noise-rate 400 c)\n(noise :mode white3 :noise-rate (linear 1..1017 :len 2) c (macro :noise-rate [1 2]) c)',
+      expected: ["E_MACRO_TARGET"],
     },
     {
       label: "pc88 rhythm by the kit roles",

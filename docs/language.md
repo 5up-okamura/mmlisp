@@ -339,7 +339,7 @@ keywords at the form's first tick.
 | `:pan`     | `left`/`center`/`right`, −1/0/1, curve, `none` | Stereo: FM's bits, or the part's own where it pans (§19) |
 | `:snap`    | `[pitch classes]`, mask, `$slot`, `none` | The scale every pitch write snaps onto (§5.3) |
 | `:mode`    | symbol                    | `pcm1`–`pcm3`: `shot`/`loop`/`gate` (anything else `E_PCM_MODE_INVALID`); `noise`: `white0`–`white3`/`periodic0`–`periodic3`; on other targets, the part's own — the SSG's `tone`/`noise`/`both`/`env`, `x68k` fm8's `tone`/`noise` (§19) (all sticky) |
-| `:noise-rate` | 1–31 or curve        | The SSG's (`pc88`, `msx`, `fc`'s 5B) or the OPM's (`x68k`) one noise period, song-wide like `:lfo-rate` (§19) |
+| `:noise-rate` | 1–31 (`md`: 1–1023) or curve | The chip's one noise period, song-wide like `:lfo-rate`: the SSG's (`pc88`, `msx`, `fc`'s 5B), the OPM's (`x68k`) (§19); on `md` the SN76489's tone 3 period, which the noise takes in `white3` / `periodic3` (§5) |
 | `:lfo-sync` | `on` / `off`            | The track's key-ons start the song's LFO over (below; sticky, `off` at the start) |
 | `:csm-rate`| Hz or curve               | Timer A rate (`fm3-csm` only, §15)                       |
 | `:shuffle` | 1–99, `[w1 … wN]` or `none` | Grid warp: a pair's first share, or a cycle's weights (§5.2) |
@@ -394,6 +394,24 @@ current mode. The channel starts in `white0`; `:mode white2` changes it and the
 new mode holds across notes until the next `:mode`. A `:mode` macro (§10)
 layers a *temporary* per-note override on top without disturbing this state. An
 unknown symbol is rejected with `E_NOISE_MODE_INVALID`.
+
+`white0`–`white2` and `periodic0`–`periodic2` shift the noise at three fixed
+rates. **`white3` and `periodic3` take the period of the chip's tone 3**, the
+register `sqr3`'s notes write — so the noise is pitched by `sqr3` (a note at
+`:vel 0` moves the noise and is not heard itself), or by the song's
+**`:noise-rate 1–1023`**, which writes that period as it is: 1 the fastest
+(the brightest hiss, above any note's — `sqr3`'s highest, g9, is 9), 1023 the
+slowest; `white0` is what 16 sounds like. It is song-wide as `:lfo-rate` is —
+any track may write it, a value, a sweep (`:noise-rate (linear 1..1017 :len
+2)`), `+` and `*` from where it is (9 before any write) — and it takes no
+macro and no place in a `def-se`. One register has both writers, and the
+later write is the one heard: a `sqr3` note after a `:noise-rate` moves the
+noise, and a sweep's next step takes it back. Of one instant, a track's words
+before its first note come ahead of the notes.
+
+```lisp
+(noise :mode white3 :len 8  :noise-rate 1 c c  :noise-rate 30 c  :noise-rate (linear 1..400 :len 2) c1)
+```
 
 ### 5.1 Inline parameter writes
 
@@ -1444,7 +1462,7 @@ the note dies away, as on a chip's own drivers.
 | `:env`     | `SSG_ENV`    | −1–15        | The SSG's hardware envelope a frame (`pc88`, `msx`, `fc`'s 5B): a shape, or `none` for the channel's own level; a step onto the shape the chip runs rides it, another starts it over (§19) |
 | `:duty`    | `DUTY`       | 0–16         | A pulse's duty in sixteenths, on `fc`'s and `gb`'s pulses: the chip takes the nearest it has (2, 4, 8, 12; the VRC6's 1–8) (§19) |
 | `:lfo-rate`| `LFO_RATE`   | 0–8          | Song-wide (§5): inline only, as `:master` |
-| `:noise-rate` | `NOISE_RATE` | 1–31      | Song-wide, but a macro on an SSG track (`pc88`, `msx`, `fc`'s 5B) steps it from the note (the later write wins, §19) |
+| `:noise-rate` | `NOISE_RATE` | 1–31 (`md`: 1–1023) | Song-wide, but a macro on an SSG track (`pc88`, `msx`, `fc`'s 5B) steps it from the note (the later write wins, §19); on `md` inline only (§5) |
 | `:wave`    | `WAVE`       | def-wave names | A wave channel's wave (`msx`, `pce`, `gb`, `fc`'s FDS and N163), a step vector of def-wave names alone; a step naming the wave already playing writes nothing (§19) |
 | `:alg` `:fb` | `FM_ALG` `FM_FB` | 0–7    |                                        |
 | `:ams`     | `FM_AMS`     | 0–3          |                                        |
@@ -2646,7 +2664,7 @@ voice's range points, `:pan` where the chip pans (the OPN's and the OPM's FM, th
 DAC — fm6's, §16 — the ADPCM-B, the ROM rhythm, the HuC6280, the Game Boy). A part's word on another part's channel — `:tl1` on `sqr1`, `:pan`
 on a PSG track, `:mode white0` on `fm1` — is `E_UNSUPPORTED_TARGET`, inline,
 in a macro and in a `(param-set …)`, on every target; a word only other
-targets' parts have is `E_TARGET` (`:noise-rate` on `md`). The rest of the
+targets' parts have is `E_TARGET` (`:duty` on `md`). The rest of the
 language — notes, lengths, flow, `:vel`, `:vol`, `:pitch`, `:snap`, the
 song-wide `:tempo` / `:master` / `:lfo-rate`, the curves and macros — is
 every channel's on every target. A channel name only another target has is

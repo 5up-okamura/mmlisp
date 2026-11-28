@@ -61,6 +61,10 @@ const SNIPPET_REF = "\u0000", SNIPPET_AT = "\u0001", SNIPPET_SELF = "\u0002";
 const WHITE_HZ = [13983, 6991, 3496];
 const RATE_OF_WHITE = { white0: 9, white1: 18, white2: 31 };
 const NOISE_CLOCK = 125000;
+// The SN76489's `:noise-rate` is tone 3's period, which its noise shifts at
+// in white3 / periodic3: the clock / 16 over it (white0's 13,983 Hz at 16).
+const SN_NOISE_CLOCK = 3579545 / 16;
+const toneRate = (tp) => !!tp.chipForKind?.("noise")?.noiseRateIsTone;
 const nearestWhite = (hz) => WHITE_HZ.reduce((b, w, i) => (Math.abs(Math.log(w / hz)) < Math.abs(Math.log(WHITE_HZ[b] / hz)) ? i : b), 0);
 const nearestLfoRate = (hz) => 1 + OPN_LFO_HZ.reduce((b, w, i) => (Math.abs(Math.log(w / hz)) < Math.abs(Math.log(OPN_LFO_HZ[b] / hz)) ? i : b), 0);
 
@@ -1889,6 +1893,12 @@ class Porter {
     const v = val.kind === "atom" ? String(val.value) : null;
     if (kw === ":oct+") { if (num(val) != null) n.oct += num(val); return; }
     if (kw === ":oct") { if (num(val) != null) n.oct = num(val); else this.say(`:oct on ${this.nameOf(ctx.head)}: not a number; the noise's octave is read as ${n.oct}`); return; }
+    if (kw === ":noise-rate" && n.from === "mode" && num(val) != null) {
+      // (The SN's: heard while the mode follows tone 3.)
+      n.tone3 = Math.max(1, num(val));
+      if (n.follow) n.hz = SN_NOISE_CLOCK / n.tone3;
+      return;
+    }
     if (kw === ":noise-rate") {
       if (num(val) != null) n.hz = NOISE_CLOCK / Math.max(1, num(val));
       else this.say(`:noise-rate (a sweep) on ${this.nameOf(ctx.head)}: the ${ctx.destPart.label} has no rate sweep; taken out`);
@@ -1899,8 +1909,12 @@ class Porter {
     if (!m) { this.say(`:mode on ${this.nameOf(ctx.head)}: not one noise; taken out`); return; }
     n.periodic = m[1] === "periodic";
     if (m[2] != null) {
-      if (m[2] === "3") this.say(`:mode ${v} on ${this.nameOf(ctx.head)} follows sqr3's pitch, which ${ctx.dest} has not: read as ${m[1]}2`);
-      n.hz = WHITE_HZ[Math.min(2, Number(m[2]))];
+      n.follow = m[2] === "3";
+      if (n.follow && n.tone3 != null) n.hz = SN_NOISE_CLOCK / n.tone3;
+      else {
+        if (n.follow) this.say(`:mode ${v} on ${this.nameOf(ctx.head)} follows sqr3's pitch, which ${ctx.dest} has not: read as ${m[1]}2`);
+        n.hz = WHITE_HZ[Math.min(2, Number(m[2]))];
+      }
     }
   }
 
@@ -2419,8 +2433,17 @@ class Porter {
     // tone half keeps it only where the machine has the word and no noise
     // half plays.
     if (w === "NOISE_RATE" && ctx.split === "tone" && !(this.toHas(w) && this.map[splitKey(ctx.head)] === "drop")) return DROP;
-    if (this.toHas(w)) return KEEP;
     const n = num(val);
+    // The noise's period on two scales: the SN's (tone 3's period) and the
+    // SSG's kind (125 kHz / n). From the SN's a value is the nearest of the
+    // other's; onto it, the rate is the noise track's :mode (below).
+    const crossRate = w === "NOISE_RATE" && toneRate(this.from) !== toneRate(this.to);
+    if (crossRate && toneRate(this.from) && this.toHas(w) && n != null) {
+      const r = Math.max(1, Math.min(31, Math.round((n * NOISE_CLOCK) / SN_NOISE_CLOCK)));
+      this.say(`:noise-rate ${n} (the SN76489's tone 3 period, ${Math.round(SN_NOISE_CLOCK / n)} Hz) reads as :noise-rate ${r}`);
+      return { replace: `:noise-rate ${r}` };
+    }
+    if (this.toHas(w) && !crossRate) return KEEP;
     if (w === "LFO_FREQ" && this.toHas("LFO_RATE") && n != null) {
       const rate = nearestLfoRate(lfoHz(n));
       this.say(`:lfo-freq ${n} (${lfoHz(n).toFixed(2)} Hz) reads as :lfo-rate ${rate} (${OPN_LFO_HZ[rate - 1]} Hz)`);

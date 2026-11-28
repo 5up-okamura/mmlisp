@@ -145,7 +145,7 @@ typedef struct {
 /* The song-wide targets' sweeps — :master, :lfo-rate and the sixteen value
  * slots — one slot each, owned by no channel (driver.md §4): an effect taking
  * the channel that wrote one does not stop it. */
-#define MML_GLOBAL_SWEEPS 18
+#define MML_GLOBAL_SWEEPS 19
 
 /* One sweep slot (driver.md §4 step 3). Two per channel, so a pitch glide and
  * a volume fade can run at once. */
@@ -367,6 +367,7 @@ typedef struct {
   int8_t se_pan;
   uint8_t noise_mode;
   uint8_t lfo_rate;
+  uint16_t noise_rate; /* `:noise-rate`: tone 3's period as last written */
   uint8_t reg27;       /* CH3/CSM mode register (bit7 CSM, bit6 special) */
   uint8_t fm3_op_mask; /* FM3 independent-OP key bits (0x10..0x80 -> $28) */
   uint8_t fm3_ops;     /* CH3's operators are tracks of their own (FM3_MODE 1 / 3) */

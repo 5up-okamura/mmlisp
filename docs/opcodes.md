@@ -374,6 +374,7 @@ same bounds.
 | 0x48 | RANGE_LEN   | 2     | 0..0x7F00      | PCM range length (`:pcm-len`); end = range start + this |
 | 0x49–0x4C | FM_VEL1–4 | 1   | −1, 0..16      | velocity sensitivity in sixteenths → composed TL (driver.md §7); −1 = the role's own |
 | 0x4D | LFO_SYNC    | 1     | 0..1           | `:lfo-sync`: 1 = the channel's key-ons restart the LFO (YM $22 off, then on at its rate, ahead of the $28) |
+| 0x4E | NOISE_RATE  | 2     | 1..1023        | `:noise-rate`: the PSG's tone 3 period ($C0 latch + data), the noise's in NOISE_MODE 3 and 7; 9 before any write |
 | 0x4E–0x4F | —      | —     | —              | reserved                           |
 | 0x50–0x5F | VAL0–VAL15 | 2   | −32768..32767  | value slot 0–15 (`def-val`) → the slot the PARAM_*_VAL ops and the host read |
 | 0x60–0xFF | —      | —     | —              | reserved                           |
@@ -390,7 +391,7 @@ YM2612's LFO counter at 0 between them; nothing while LFO_RATE is 0. The pair
 transport sends the frame's key-ons last, so the reset lands ahead of its
 key-on, 139 µs a write at the closest.
 
-**Song-wide targets** — MASTER, LFO_RATE and VAL0–VAL15 — belong to no
+**Song-wide targets** — MASTER, LFO_RATE, NOISE_RATE and VAL0–VAL15 — belong to no
 channel: a PARAM_SWEEP on one runs in that target's own global sweep slot,
 not in the dispatching channel's two (driver.md §4), so claiming the channel
 does not stop it. A host SET_VAL ends the score's sweep of that slot.

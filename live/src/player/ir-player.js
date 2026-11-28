@@ -1382,12 +1382,27 @@ export class IRPlayer {
         return Infinity;
       }
     };
+    // A track's leading setup (what it writes before its first note) that
+    // writes a register a note writes too — `:noise-rate` on the SN76489,
+    // tone 3's period, sqr3's (the chip's `noiseRateIsTone`) — is ahead of
+    // the other tracks' events of its instant: the driver runs every fresh
+    // track's setup at the frame's head, then the notes (driver.md §4.2), so
+    // a sqr3 note of that instant is the period heard.
+    const leads = (track) => {
+      if (!track || track.loopCount || !this._psgChip?.noiseRateIsTone) return false;
+      if (track.leadEnd == null) {
+        const i = track.events.findIndex((e) => e.cmd === "NOTE_ON");
+        track.leadEnd = i < 0 ? track.events.length : i;
+        if (!track.events.slice(0, track.leadEnd).some((e) => /^PARAM_/.test(e.cmd) && e.args?.target === "NOISE_RATE")) track.leadEnd = 0;
+      }
+      return track.flatIndex < track.leadEnd;
+    };
     for (;;) {
       let tIdx = -1;
       let evTime = Infinity;
       for (let i = 0; i < this._tracks.length; i++) {
         const t = nextTime(this._tracks[i], i);
-        if (t < evTime) {
+        if (t < evTime || (t === evTime && t < Infinity && leads(this._tracks[i]) && !leads(this._tracks[tIdx]))) {
           evTime = t;
           tIdx = i;
         }

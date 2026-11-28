@@ -51,9 +51,11 @@ export const MACRO_TARGET_RANGE = {
 
   // PSG noise mode (0-7 via `:mode` keyword on noise channel)
   NOISE_MODE: { min: 0, max: 7 },
-  // The SSG (pc88, msx): the song's noise period, and a channel's mixer
-  // (0 tone, 1 noise, 2 both, 3 neither: the envelope alone).
-  NOISE_RATE: { min: 1, max: 31 },
+  // The song's noise period, as its chip counts it — the SN76489's tone 3
+  // period, 1-1023 (md); the SSG's and the OPM's 1-31, which their encoders
+  // hold it to — and an SSG channel's mixer (0 tone, 1 noise, 2 both,
+  // 3 neither: the envelope alone).
+  NOISE_RATE: { min: 1, max: 1023 },
   SSG_MIX: { min: 0, max: 3 },
   // A pulse's duty in sixteenths (the 2A03's: its encoder takes the nearest
   // of 2 / 4 / 8 / 12).

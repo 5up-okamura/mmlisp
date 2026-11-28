@@ -30,6 +30,4 @@ export default {
     sqr1: psg(snSqr, 0), sqr2: psg(snSqr, 1), sqr3: psg(snSqr, 2), noise: psg(snNoise, 3),
     pcm1: dac(0), pcm2: dac(1), pcm3: dac(2),
   },
-  // What to write instead of a word the machine lacks.
-  hints: { NOISE_RATE: "its noise takes :mode white0-3 / periodic0-3" },
 };

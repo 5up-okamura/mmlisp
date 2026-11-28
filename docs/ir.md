@@ -681,7 +681,7 @@ write.
 | `FM_WS1`–`FM_WS2`, `FM_EG1`–`FM_EG2`, `FM_KSL1`–`FM_KSL2`, `FM_VIB1`–`FM_VIB2` | 0–1, 0–1, 0–3, 0–1 | The OPLL's operator bits: waveform ($03 bit 3 / 4), envelope type ($00/$01 bit 5), level key scale ($02/$03 bits 7–6), vibrato ($00/$01 bit 6). |
 | `PAN`             | −1–1           | B4 bits 7–6 (−1 = L `10`, 0 = LR `11`, +1 = R `01`); snapped to the tri-state lane. On an `md` pcm track it is fm6's, the DAC's one pan. `pce`: taken whole, on the channel's left / right levels; `gb`: NR51's sides. |
 | `DUTY`            | 0–16           | `fc`'s and `gb`'s pulses, the VRC6's and the MMC5's: the duty in sixteenths, the nearest the chip has. |
-| `NOISE_RATE`      | 1–31           | `pc88`, `msx`, `fc`'s 5B: the SSG's noise period (reg 0x06); `x68k`: NFRQ = 32 − n (reg 0x0F). Song-wide as `LFO_RATE`; inline or a sweep. |
+| `NOISE_RATE`      | 1–31 (`md`: 1–1023) | `pc88`, `msx`, `fc`'s 5B: the SSG's noise period (reg 0x06); `x68k`: NFRQ = 32 − n (reg 0x0F); `md`: the SN76489's tone 3 period, the noise's in `white3` / `periodic3`. Song-wide as `LFO_RATE`; inline or a sweep. |
 | `SSG_MIX`         | 0–3            | `pc88`, `msx`, `fc`'s 5B: an SSG channel's mixer (reg 0x07), 0 tone, 1 noise, 2 both, 3 neither (the envelope alone) — sqr1–sqr3's `:mode`. |
 | `SSG_ENV`         | −1–15          | `pc88`, `msx`, `fc`'s 5B: an SSG channel's level on the hardware envelope (the M bit), the value its shape (reg 0x0D, written at each key-on but a slur's); −1 the 4-bit level. Inline only (`:env`). |
 | `ENV_SEMI`        | −48–48         | `pc88`, `msx`, `fc`'s 5B: semitones the period a channel gives (its notes', or a rate it writes) is moved. Inline only (`:env-semi`), a value; `none` is 0. |

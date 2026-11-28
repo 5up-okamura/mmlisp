@@ -82,7 +82,7 @@ Run from tools directory:
     as the song's LFO words); a Genesis module's channels in their places,
     its SN volume macro added to the column, a note at volume 0 faded in,
     `12xx`–`16xy` as the operators' words and a slide through 0, the SN
-    noise's mode and its pitch as silent notes on `sqr3`; every score
+    noise's mode and its period as `:noise-rate`; every score
     compiles
 23. `npm run check:archive` — the archives Live opens as folders, on ZIP and LZH
     files written there (and an `-lh5-` encoder written from LHA's): names,

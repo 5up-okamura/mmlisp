@@ -2208,14 +2208,15 @@ phrase with `~`. Untick **One def per pattern** for one long body instead.
   plays them — FM2 on `fm2` though FM1 is empty, SQ2 on `sqr2` (the noise
   follows `sqr3`'s period), channel 3's operators on `fm3` — and another
   chip's take what is left.
-- **The SN's noise** on `md` keeps Furnace's mode: it starts on `sqr3`'s
+- **The SN's noise** on `md` keeps Furnace's mode: it starts on tone 3's
   period (`:mode white3`), `20xy` sets it, and in a fixed mode the note's
   name picks the rate (C, C#, D: `white2`, `white1`, `white0`; another
-  note leaves it). The noise track's notes have no pitch, so while it
-  follows `sqr3` its notes play on `sqr3` too at `:vel 0` — the period
-  the noise takes — and an SQ3 note takes `sqr3` from where it starts.
-  Furnace's top notes (above period 16, a period a step) go up to period
-  9, `g9`; the higher ones play there (the log counts them).
+  note leaves it). While it follows tone 3 a note is that period, the
+  song's `:noise-rate` — Furnace's own number, its top notes down to
+  period 1 — said again at every note where SQ3 plays too, since its notes
+  write the same register. The noise track's notes are all `c`: their
+  pitch is not read. A slide, a vibrato or a moving arpeggio macro on the
+  noise is left out (the log counts them).
 - **The DAC and the legacy sample mode.** A Genesis module's FM6 notes that
   play samples go to `pcm1`, as `md` plays them. FM6's FM notes move to an
   `fm1`–`fm5` no channel takes (the log says which), or else stay on `fm6`,

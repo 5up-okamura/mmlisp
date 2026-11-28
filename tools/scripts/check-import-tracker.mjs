@@ -696,28 +696,31 @@ console.log("Tracker import checks passed: a PC Engine module as pce and as md, 
   assert.match(track("sqr3"), /:vel 15 [^\n]*b/, `the note after the slide at the column's top:\n${source}`);
 }
 {
-  // The SN's noise as Furnace plays it: its mode starts on sqr3's period
-  // (white3), whose pitch sqr3 plays silent (:vel 0), the noise's notes
-  // as sqr3's — above period 16 a period a step, g9 at the top; 20xy
-  // sets the mode, and in a fixed one the note's name its rate (C# is 1).
-  // An SQ3 note takes sqr3 from where it starts.
+  // The SN's noise as Furnace plays it: its mode starts on tone 3's period
+  // (white3), a note that period — `:noise-rate`, the clock over 32 times
+  // its pitch, above period 16 a period a step, and in a DMF 1 from A#7 up
+  // — said again at each note where SQ3 plays too (its notes write the
+  // same register). 20xy sets the mode, and in a fixed one the note's name
+  // its rate (C# is 1). The noise's notes are not read: all c.
   const t = await parseDmf(dacDmf());
   const none = { note: null, vol: -1, ins: -1, fx: [] };
   const rows = (...r) => new Map([[0, r]]);
   for (let c = 0; c < 10; c++) t.channels[c].patterns = rows(none, none, none, none);
-  t.channels[9].patterns = rows({ note: 60 - 36, vol: 15, ins: -1, fx: [] }, { note: 125 - 36, vol: -1, ins: -1, fx: [] },
-    none, { note: 61 - 36, vol: -1, ins: -1, fx: [[0x20, 0x01]] });
-  t.channels[8].patterns = rows(none, none, { note: 64 - 36, vol: 12, ins: -1, fx: [] }, none);
+  const noiseRows = (third) => rows({ note: 60 - 36, vol: 15, ins: -1, fx: [] }, { note: 125 - 36, vol: -1, ins: -1, fx: [] },
+    { note: third - 36, vol: -1, ins: -1, fx: [] }, { note: 61 - 36, vol: -1, ins: -1, fx: [[0x20, 0x01]] });
+  t.channels[9].patterns = noiseRows(130);
   t.samples = [];
-  const a = analyzeTracker(t);
-  const { source, warnings } = trackerToMmlisp(t, { ...defaultTrackerOptions(a, "md"), phrases: false, fileName: "noise.dmf" }, a);
+  const import1 = () => { const a = analyzeTracker(t); return trackerToMmlisp(t, { ...defaultTrackerOptions(a, "md"), phrases: false, fileName: "noise.dmf" }, a); };
+  const { source } = import1();
   assert.deepEqual(bad(source), [], `compiles clean:\n${source}`);
-  const track = (h) => source.slice(source.indexOf(`(${h} `)).split("\n\n")[0];
-  assert.match(track("noise"), /#top [^\n]*:mode white3 [^\n]*:mode white1/, `white3 from the start, white1 at 2001 and C#:\n${source}`);
-  // (125: period 8, under g9's 9.)
-  assert.match(track("sqr3"), /:vel 0\n  #top [^\n]*c o\+5 g :vel 12 o-5 e/, `the noise's C4 and its period-8 note at g9 on sqr3, silent, then SQ3's E4:\n${source}`);
-  assert.ok(warnings.some((w) => /plays at g9 \(1×\)/.test(w)), `the note above g9 counted:\n${warnings.join("\n")}`);
-  assert.ok(!warnings.some((w) => /sqr3's period/.test(w) && /no sqr3/.test(w)), `sqr3 is there for the noise:\n${warnings.join("\n")}`);
+  const track = (src, h) => src.slice(src.indexOf(`(${h} `)).split("\n\n")[0];
+  // (C4: 3579545 / 32 / 261.63 Hz = 428; 125: 16 − (125 − 117) = 8.)
+  assert.match(track(source, "noise"), /#top [^\n]*:mode white3 :noise-rate 428 [^\n]*c :noise-rate 8 c :noise-rate 1 c :mode white1 c/, `white3 and each note's period, white1 at 2001 and C#:\n${source}`);
+  assert.ok(!/\(sqr3 /.test(source), `no sqr3 track for the noise:\n${source}`);
+  t.channels[9].patterns = noiseRows(125);
+  assert.match(track(import1().source, "noise"), /c :noise-rate 8 c c :mode/, `the same period is said once:\n${import1().source}`);
+  t.channels[8].patterns = rows(none, none, none, { note: 64 - 36, vol: 12, ins: -1, fx: [] });
+  assert.match(track(import1().source, "noise"), /c :noise-rate 8 c :noise-rate 8 c/, `SQ3 playing, the rate at every note:\n${import1().source}`);
 }
-console.log("Tracker import checks passed: a Genesis module's places, its levels (the SN's macro, a fade from 0, a note left at 0, the operators' TL, a slide through 0); the SN's noise mode and its pitch on sqr3");
+console.log("Tracker import checks passed: a Genesis module's places, its levels (the SN's macro, a fade from 0, a note left at 0, the operators' TL, a slide through 0); the SN's noise mode and its period as :noise-rate");
 console.log("Tracker import checks passed: an AY module's envelope macros as :env steps, on 60 Hz frames; a DMF's slides on the Mega Drive's chips a tick at a time, a vibrato changed inside a note");

@@ -74,7 +74,7 @@ const MACRO_CHANNELS = 17;
 // Macro binds a channel holds (mmlispseq.h MML_MACRO_BINDS).
 const MACRO_BINDS = 8;
 // The song-wide targets' own sweep slots: :master, :lfo-rate, VAL0–15.
-const GLOBAL_SWEEPS = 18;
+const GLOBAL_SWEEPS = 19;
 const LOOP_STACK_DEPTH = 4; // the track's control stack (driver.md §4.3)
 
 // A register word's value into its field: clamped to the field's range, as
@@ -453,6 +453,7 @@ export class DrvPlayer {
     this._lfoRate = null;
     this._sePan = 0; // an effect's pan on the DAC (_b4Of)
     this._noiseMode = 4; // white0 — compiler emits an explicit tick-0 set anyway
+    this._noiseRate = 9; // where a sweep with no :from starts before any write
     this._fm = Array.from({ length: 6 }, freshFmChannel);
     this._psg = Array.from({ length: 4 }, () => ({
       velBase: VEL_FINE_MAX, // score's sticky velocity; vel is the macro-driven live one
@@ -1691,7 +1692,7 @@ export class DrvPlayer {
     // A word in the panel's hand: the score's write waits while it is held,
     // and takes it back once let go (hold).
     if (this._hands?.size && !this._panelWrite) {
-      const key = target === TARGET_ID.MASTER || target === TARGET_ID.LFO_RATE ? TARGET_NAME[target]
+      const key = target === TARGET_ID.MASTER || target === TARGET_ID.LFO_RATE || target === TARGET_ID.NOISE_RATE ? TARGET_NAME[target]
         : VAL_TARGET_IDS.has(target) ? `val:${target - TARGET_ID.VAL0}` : `${channelId}:${target}`;
       if (!this._scoreWrites(key)) return;
     }
@@ -1731,6 +1732,14 @@ export class DrvPlayer {
       const rate = value < 0 ? 0 : value > 8 ? 8 : value;
       this._lfoRate = rate;
       this._ym(0, 0x22, rate === 0 ? 0x00 : 0x08 | ((rate - 1) & 0x07));
+      return;
+    }
+    if (target === TARGET_ID.NOISE_RATE) {
+      // Tone 3's period: sqr3's notes write the same register, the later heard.
+      const p = value < 1 ? 1 : value > 1023 ? 1023 : value;
+      this._noiseRate = p;
+      this._psgByte(0x80 | (2 << 5) | (p & 0x0f));
+      this._psgByte((p >> 4) & 0x3f);
       return;
     }
     if (target === TARGET_ID.NOISE_MODE) {
@@ -1991,6 +2000,7 @@ export class DrvPlayer {
     if (target === TARGET_ID.MASTER) return 0;
     if (target === TARGET_ID.LFO_RATE) return 1;
     if (VAL_TARGET_IDS.has(target)) return 2 + (target - TARGET_ID.VAL0);
+    if (target === TARGET_ID.NOISE_RATE) return 18;
     return -1;
   }
 
@@ -2998,6 +3008,7 @@ export class DrvPlayer {
   _readParam(ch, target) {
     if (target === TARGET_ID.MASTER) return this._master;
     if (target === TARGET_ID.LFO_RATE) return this._lfoRate ?? 0;
+    if (target === TARGET_ID.NOISE_RATE) return this._noiseRate;
     if (VAL_TARGET_IDS.has(target)) return this._valSlots[target - TARGET_ID.VAL0];
     {
       const op = this._fm3OpFor(ch);

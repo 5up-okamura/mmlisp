@@ -17,9 +17,12 @@ export const NOISE_MODE_MAP = {
 };
 
 const PSG_LEVEL = { stepDb: 2, steps: 16 }; // the attenuator, 0 loud .. 15 off
+// The song's noise period: tone 3's, which the noise shifts at in white3 /
+// periodic3 — the one register sqr3's notes write, the later write heard.
+const SONG_WORDS = words("NOISE_RATE");
 
 // Its 10-bit period at 3.58 MHz / 32 reaches 109 Hz: A2 (MIDI 45).
-export const snSqr = { name: "sqr", label: "SN76489 tone", unit: "psg", kind: "tone", level: PSG_LEVEL, words: NO_WORDS, lowest: 45 };
+export const snSqr = { name: "sqr", label: "SN76489 tone", unit: "psg", kind: "tone", level: PSG_LEVEL, words: NO_WORDS, songWords: SONG_WORDS, lowest: 45 };
 
 export const snNoise = {
   name: "noise",
@@ -28,6 +31,7 @@ export const snNoise = {
   kind: "noise",
   level: PSG_LEVEL,
   words: words("NOISE_MODE"),
+  songWords: SONG_WORDS,
   modes: Object.fromEntries(Object.entries(NOISE_MODE_MAP).map(([k, v]) => [k, ["NOISE_MODE", v]])),
   modeError: { code: "E_NOISE_MODE_INVALID", message: "noise :mode must be white0-3 or periodic0-3" },
   // Nothing in the score wrote it, so it has no src (a src would light the
@@ -69,6 +73,12 @@ export const sn76489 = {
       [2, 0, 0x80 | ((ch & 0x03) << 5) | (period & 0x0f)],
       [2, 0, (period >> 4) & 0x3f],
     ];
+  },
+  // The song's NOISE_RATE: tone 3's period as written, 1..1023 — a register
+  // sqr3's notes write too (`noiseRateIsTone`, the IR player's order).
+  noiseRateIsTone: true,
+  noiseRate(rate) {
+    return this.tone(2, Math.max(1, Math.min(1023, Math.round(rate))));
   },
   // Noise control (channel 3): FB + NF, the 0–7 NOISE_MODE value.
   noise(mode) {
