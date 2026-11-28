@@ -799,6 +799,61 @@ velocity, lowered by the delay's per-tap step.
 
 ---
 
+## 14b. The Buzz: the SSG's Hardware Envelope
+
+The AY-3-8910 and the YM2608's SSG (`msx`, `pc88`, `fc`'s 5B) have one
+hardware envelope the three channels share: a saw or a triangle the chip
+runs on its own, as fast as a note. Put a channel on it and its level *is*
+that wave — the buzz of chiptune bass. (The language's whole of it is
+`docs/language.md` §19.)
+
+```lisp
+(def-score :target msx)
+(sqr1 :env 8 :env-rate note :mode env :oct 2 :len 8   ; a saw buzzer bass
+  c c g g a a g _)
+```
+
+- **`:env 0–15`** puts the channel on the envelope, the number its shape:
+  `8` and `12` the saws (down, up), `10` and `14` the triangles, `0`/`9` a
+  one-shot decay. `:env none` gives the channel its own level back. A key-on
+  starts the envelope over.
+- **`:env-rate note`** runs the envelope at the note's pitch, so it plays
+  the tune; **`:env-semi -12`** puts it an octave under the tone. A rate in
+  Hz (`:env-rate 40`) holds it still while the notes move.
+- **`:mode env`** turns the tone and the noise off: the envelope alone, the
+  buzzer. **`:mode tone`** keeps the square on top, gated by the envelope —
+  and **`:env-detune 1`**, one register step off, makes the two drift against
+  each other: the classic slowly beating bass.
+
+```lisp
+(sqr1 :env 8 :env-rate note :env-detune 1 :mode tone :oct 2 :len 2 c g)  ; beating
+```
+
+### A frame of envelope
+
+The envelope does not have to last the note. A `(macro :env [...])` puts it
+on or takes it off a frame at a time — the old trackers' favourite tricks:
+
+```lisp
+(def pluck (macro :env [10 none] :vol [31 28 25 22 19 16 13 10 0])) ; one frame of triangle: a bright attack
+(def buzz  (macro :mode [#sus noise tone tone tone tone tone]       ; a click of noise, then the saw buzz,
+                  :env  [#sus none 12 12 12 12 12]))                ; over and over
+(sqr1 pluck :env-rate note :env-semi -12 :oct 4 :len 8 c e g e)
+(sqr2 buzz  :env-rate note :env-semi -12 :oct 2 :len 4 c c g g)
+```
+
+- A step writes the shape only when the chip is running another one — that
+  starts the envelope over. A step back onto the shape already running
+  **rides** it, so the `buzz` loop above keeps one continuous saw under its
+  noise clicks. Change the shape (`[8 10]`) to restart it mid-note.
+- The envelope is the chip's one: a shape or a rate another channel writes
+  is everyone's, and a key-on on the envelope restarts it for all of them.
+  Two buzzers at once share their rate — the later write wins.
+- A Furnace AY song opens with its instruments' envelope macros as these
+  `:env` steps (§23).
+
+---
+
 ## 15. Gate and Hold Notes
 
 The gate family controls how long the note sounds within its slot. The

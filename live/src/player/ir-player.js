@@ -177,10 +177,14 @@ export class IRPlayer {
     // temporary override layered on top. Default white0 (0b1_00) matches the
     // compiler's tick-0 default emission.
     this._psgNoiseMode = 0b1_00;
-    // The SSG's hardware envelope (chips/ssg.js): each lane's shape (-1: its
-    // 4-bit level), and the lane whose notes the period the lanes share
-    // follows (`:env-rate note`), or null.
+    // The SSG's hardware envelope (chips/ssg.js): each lane's shape in force
+    // (-1: its 4-bit level) — the track's `:env` (_psgEnvTrack), or a step
+    // of its note's macro — the shape the chip runs (the last R13 written),
+    // and the lane whose notes the period the lanes share follows
+    // (`:env-rate note`), or null.
     this._psgEnv = new Array(PSG_LANES).fill(-1);
+    this._psgEnvTrack = new Array(PSG_LANES).fill(-1);
+    this._envShapeNow = -1;
     this._envFollow = null;
     this._envRate = 0; // the song's envelope rate (ENV_RATE; 0: following a lane's notes)
     // Each lane's moves on the period it gives (:env-semi semitones,
@@ -468,6 +472,8 @@ export class IRPlayer {
     this._psgSnap.fill(0);
     this._psgNoiseMode = 0b1_00;
     this._psgEnv.fill(-1);
+    this._psgEnvTrack.fill(-1);
+    this._envShapeNow = -1;
     this._envFollow = null;
     this._envRate = 0;
     this._envSemi.fill(0);
@@ -3001,6 +3007,21 @@ export class IRPlayer {
   _psgOff(psgCh) {
     return (this._psgLevel[psgCh]?.steps ?? 16) - 1;
   }
+  // A step of a note's `:env` macro at `t` (the note keyed on at `keyOn`):
+  // the lane on the envelope's `shape` or, -1, on its own level. The shape
+  // is written — the envelope started over — where the chip runs another,
+  // and at the key-on, as every key-on on the envelope starts it (a slur's
+  // goes on).
+  _psgEnvStep(psgCh, v, t, keyOn, legato = false) {
+    const shape = v >= 0 ? Math.min(15, Math.round(v)) : -1;
+    this._psgEnv[psgCh] = shape;
+    if (shape >= 0 && (shape !== this._envShapeNow || (!legato && t <= keyOn + 1e-9))) {
+      this._psgWrites(this._psg((c) => c.envShape?.(shape) ?? [], null, psgCh), t);
+      this._envShapeNow = shape;
+    }
+    if (this._psgSounding[psgCh] && this._psgKeyed(psgCh, t)) this._psgRecompose(psgCh, t);
+  }
+
   _psgSetAtt(psgCh, attReg, when) {
     // A level ahead (a gate's end) is its time's to write: the lane's
     // sounding flag and its encoder see the song in order.
@@ -3280,6 +3301,9 @@ export class IRPlayer {
     if (was?.rate && !rateMacro && this._noiseRateBase != null)
       this._psgWrites(this._psg((c) => c.noiseRate?.(this._noiseRateBase) ?? [], "noiseRate"), when);
     this._ssgMacroed[psgCh] = mixMacro || rateMacro ? { mix: !!mixMacro, rate: !!rateMacro } : null;
+    // The envelope a note is on: its macro's steps (`:env`), else the track's.
+    const envMacro = ev.args?.ssg_env;
+    this._psgEnv[psgCh] = this._psgEnvTrack[psgCh];
     // A note's (macro :pan …) where the channel has a pan of its own; its
     // def-waves a step at a time; a pulse's duty (chips/rp2a03.js); the SSG's
     // mixer and noise period, written where they move.
@@ -3289,10 +3313,18 @@ export class IRPlayer {
     this._noteMacro(ev.args?.duty, n, when, (v, t) => this._psgSetDuty(psgCh, v, t));
     this._noteMacro(mixMacro, n, when, (v, t) => this._psgWrites(this._lane(psgCh, (e, ch) => e.mix?.(ch, v, t) ?? []), t), { moved: true });
     this._noteMacro(rateMacro, n, when, (v, t) => this._psgWrites(this._psg((c) => c.noiseRate?.(v) ?? [], "noiseRate"), t), { moved: true });
-    // A lane on the envelope starts it over at a key-on (a slur's goes on).
+    // Its envelope macro a step a frame: the lane on the envelope or off it,
+    // the shape written only where it is not the one the chip runs (R13
+    // starts the envelope over), so a step back onto the same shape rides
+    // the envelope as it runs. Its first step is the key-on's.
+    this._noteMacro(envMacro, n, when, (v, t) => this._psgEnvStep(psgCh, v, t, when, !!ev.args?.legato), { moved: true });
+    // A lane on the envelope starts it over at a key-on (a slur's goes on);
+    // a note with an envelope macro, at its first step.
     const envShape = this._psgEnv[psgCh];
-    if (envShape >= 0 && !ev.args?.legato)
+    if (envShape >= 0 && !ev.args?.legato && !envMacro) {
       this._psgWrites(this._psg((c) => c.envShape?.(envShape) ?? [], null, psgCh), when);
+      this._envShapeNow = envShape;
+    }
     const velMacro = ev.args?.velMacro ?? null;
     // What closing the note is on its lane (_closeNote): silence —
     // after its level macros' release where it has them (its soft

@@ -2436,6 +2436,13 @@
   "vgm": "b5c9e5eff4f5c0ac",
   "mid": "eeaa5094cdfff441"
  },
+ "tools/tests/msx/env-macro.mmlisp": {
+  "diagnostics": "e3b0c44298fc1c14",
+  "ir": "f6173a840e6f8dbd",
+  "regs": "2dbc2af6375eafc6",
+  "vgm": "7ed08c9e2fc7ff8c",
+  "mid": "9ecdb168b4fc61a2"
+ },
  "tools/tests/msx/env.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "2964df1381fd7816",

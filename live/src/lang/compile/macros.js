@@ -358,6 +358,7 @@ export function parseMacroSpec(
     if (target === "NOISE_MODE" && val in NOISE_MODE_MAP) return NOISE_MODE_MAP[val];
     if (target === "PAN" && val in PAN_MAP) return PAN_MAP[val];
     if (target === "SSG_MIX" && val in TARGET_SYMBOLS.SSG_MIX) return TARGET_SYMBOLS.SSG_MIX[val];
+    if (target === "SSG_ENV" && val in TARGET_SYMBOLS.SSG_ENV) return TARGET_SYMBOLS.SSG_ENV[val];
     const n = parseNumberLike(val);
     return n === null ? null : roundVal(n);
   };

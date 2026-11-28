@@ -37,13 +37,14 @@ export const SUPPORTED_TARGETS = new Set([
 // What a (macro …) may step: the supported targets, the SSG's mixer, which
 // a `:mode` macro on it becomes (its inline :mode is the part's), and a wave
 // channel's wave, stepped through def-wave names (its inline :wave a wave).
-export const MACRO_TARGETS = new Set([...SUPPORTED_TARGETS, "SSG_MIX", "WAVE"]);
+export const MACRO_TARGETS = new Set([...SUPPORTED_TARGETS, "SSG_MIX", "SSG_ENV", "WAVE"]);
 
 // Inline-only targets: sticky channel state with no per-note macro form.
 // SNAP (`:snap`, language.md §5.3) is a pitch-class mask the channel's every
 // pitch write passes through; a mask is set, never swept or stepped.
 // SSG_ENV (`:env`, language.md §19) is the SSG channel's envelope shape, or
-// none: a channel's setting, no level; ENV_SEMI and ENV_DETUNE (`:env-semi`,
+// none: a channel's setting, no level — set or stepped (a note's macro), never
+// swept; ENV_SEMI and ENV_DETUNE (`:env-semi`,
 // `:env-detune`) move the period the channel's notes or rates give it.
 // PROG, BANK and BEND_RANGE (`:prog`, `:bank`, `:bend-range`) are a
 // MIDI channel's settings: an instrument, its bank, its bend's reach.

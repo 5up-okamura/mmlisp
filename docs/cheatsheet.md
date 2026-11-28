@@ -249,7 +249,9 @@ step 6 dB; voices sum and hard-clip. `:fx` effects, baked in order: `gain`
   song-wide `:env-rate` Hz or `note` (the track's pitch), moved by the
   track's `:env-semi` semitones and `:env-detune` register steps (+ lower;
   with `:mode tone` a step off beats the timbre); `:mode env` plays the
-  envelope alone, a buzzer (`(sqr1 :env 8 :env-rate note :mode env c)`),
+  envelope alone, a buzzer (`(sqr1 :env 8 :env-rate note :mode env c)`);
+  a macro steps it a frame (`(macro :env [10 none])`: a frame of envelope as
+  an attack; a step onto the shape running rides it, another restarts it),
   pcm1 the ADPCM-B, `rhythm1`–`rhythm6` the ROM rhythm, built in under the
   kit roles (`(rhythm1 kick c hat c)`, no def; a track per sound for its own
   `:vol`/`:pan`). A word or channel only another target's

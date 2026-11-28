@@ -1441,6 +1441,7 @@ the note dies away, as on a chip's own drivers.
 | `:master`  | `MASTER`     | 0–31         | Song-wide (§5): inline only — a macro is a note's (`E_MACRO_TARGET`); sweep it instead |
 | `:pan`     | `PAN`        | −1–1         | Symbols `left center right`. A chip with a left and a right bit (the OPN, the OPM) snaps it to −1 / 0 / +1; `pce` takes it whole (§19) |
 | `:mode`    | `NOISE_MODE` | 0–7          | Symbols `white0`–`white3` (4–7), `periodic0`–`periodic3` (0–3); on an SSG sqr track (`pc88`, `msx`, `fc`'s 5B) `SSG_MIX`, symbols `tone noise both env`; on `fc`'s and `gb`'s noise `white` (4) and `periodic` (0) (§19) |
+| `:env`     | `SSG_ENV`    | −1–15        | The SSG's hardware envelope a frame (`pc88`, `msx`, `fc`'s 5B): a shape, or `none` for the channel's own level; a step onto the shape the chip runs rides it, another starts it over (§19) |
 | `:duty`    | `DUTY`       | 0–16         | A pulse's duty in sixteenths, on `fc`'s and `gb`'s pulses: the chip takes the nearest it has (2, 4, 8, 12; the VRC6's 1–8) (§19) |
 | `:lfo-rate`| `LFO_RATE`   | 0–8          | Song-wide (§5): inline only, as `:master` |
 | `:noise-rate` | `NOISE_RATE` | 1–31      | Song-wide, but a macro on an SSG track (`pc88`, `msx`, `fc`'s 5B) steps it from the note (the later write wins, §19) |
@@ -2713,6 +2714,25 @@ semitone). **`:mode env`** turns the channel's tone and noise off: what it
 plays is the envelope alone, a saw or a triangle at the rate — the buzzer.
 The shape and the period are the chip's one: a channel's key-on starts
 every channel's envelope over, and the later rate wins.
+
+**A frame of envelope.** `:env` is a macro target too: `(macro :env […])`
+puts the note on the envelope, or `none` back on its own level, a frame at a
+step — the chiptune ways of the envelope as an attack or a flicker. A step
+writes the shape only where the chip runs another (that starts it over), so
+a step back onto the shape it runs rides the envelope as it goes; a note's
+first step is its key-on, and starts it over as any key-on on the envelope
+does. With `:mode` steps beside it, a note can open on a frame of noise and
+buzz after. As every macro it is its note's: the next note without one has
+the track's `:env` back.
+
+```lisp
+(def-score :target msx)
+(def pluck (macro :env [10 none] :vol [31 28 25 22 19 16 13 10 0])) ; a frame of triangle, then its own level
+(def buzz (macro :mode [#sus noise tone tone tone tone tone]         ; a noise frame, then a saw buzz
+                 :env  [#sus none 12 12 12 12 12]))
+(sqr1 pluck :env-rate note :env-semi -12 :oct 4 :len 8 c e g e)
+(sqr2 buzz :env-rate note :env-semi -12 :oct 2 :len 4 c c g g)
+```
 
 ```lisp
 (def-score :target msx)

@@ -362,13 +362,14 @@ export const wordMethods = {
   _psgWord(psgCh, target) {
     const int = (v) => Math.round(Number(v) || 0);
     switch (target) {
-      // The lane's level on the envelope (a shape), or its own (-1): a
-      // sounding note changes over now; the shape starts at its key-on.
+      // The lane's level on the envelope (a shape), or its own (-1): the
+      // track's from here on; a sounding note changes over now, its shape
+      // starting at its key-on.
       case "SSG_ENV": return {
-        read: () => this._psgEnv[psgCh] ?? -1,
+        read: () => this._psgEnvTrack[psgCh] ?? -1,
         write: (v, t) => {
           const shape = Math.round(Number(v));
-          this._psgEnv[psgCh] = !(shape >= 0) ? -1 : Math.min(15, shape);
+          this._psgEnvTrack[psgCh] = this._psgEnv[psgCh] = !(shape >= 0) ? -1 : Math.min(15, shape);
           if (this._psgSounding[psgCh] && this._psgKeyed(psgCh, t)) this._psgRecompose(psgCh, t);
         },
       };
