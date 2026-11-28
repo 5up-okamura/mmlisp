@@ -888,6 +888,9 @@ function fitBank(out, imports) {
   return { ...out, text, said: [...out.said, `${cut.join(", ")} cut to fit a 32 KB bank at ${voices} PCM voice${voices === 1 ? "" : "s"} (:frames): the Mega Drive bakes each note's blob in one bank`] };
 }
 
+// A step vector's values, its marks (`#sus`, `#rel`) and comments left out.
+const stepSymbols = (val) => val.items.filter((x) => x.kind === "atom" && !/^#/.test(x.value)).map((x) => x.value);
+
 class Porter {
   constructor(text, from, to, map, imports, names, s) {
     this.names = names;
@@ -2451,7 +2454,7 @@ class Porter {
     // A snippet's :mode is read where the snippet plays; one no tone or
     // noise part of the machine has (the SSG's mixer on the Mega Drive) goes.
     if (!ctx.head) {
-      const syms = val.kind === "atom" ? [val.value] : val.kind === "list" && val.bracket === "[]" ? val.items.map((x) => x.value) : null;
+      const syms = val.kind === "atom" ? [val.value] : val.kind === "list" && val.bracket === "[]" ? stepSymbols(val) : null;
       if (!syms || syms.some((m) => /^(shot|loop|gate)$/.test(m))) return KEEP; // a sample's
       const parts = [...this.toParts].filter((p) => ["tone", "noise"].includes(p.kind));
       const own = [...parts.flatMap((p) => Object.keys(p.modes ?? {})), ...Object.values(this.to.channels).flatMap((c) => Object.keys(c.modes ?? {}))];
@@ -2467,7 +2470,7 @@ class Porter {
       return DROP;
     }
     if (ctx.srcPart?.kind === "sample" && ctx.destPart?.kind === "sample") return KEEP;
-    const syms = val.kind === "atom" ? [val.value] : val.kind === "list" && val.bracket === "[]" ? val.items.map((x) => x.value) : null;
+    const syms = val.kind === "atom" ? [val.value] : val.kind === "list" && val.bracket === "[]" ? stepSymbols(val) : null;
     if (!syms) return KEEP;
     const modes = { ...(ctx.destPart?.modes ?? {}), ...(ctx.destChannel?.modes ?? {}) };
     if (syms.every((m) => Object.hasOwn(modes, m))) return KEEP;

@@ -406,6 +406,14 @@ const port = (src, to, rows, options) => {
   assert.ok(toneHalf, x68k.text);
   assert.doesNotMatch(toneHalf, /:noise-rate/, x68k.text);
   assert.match(port(src, "x68k", { "sqr2/noise": "drop" }).text, /\(fm\d[^\n]*:noise-rate/, "the noise half dropped: the tone half keeps the rate");
+  // Between the SSGs a mixer macro with its loop mark, and an envelope
+  // macro beside it, stay as written.
+  const buzz = "(def buzz (macro :mode [#sus noise tone tone] :env [#sus none 12 12]))\n(sqr2 buzz :env-rate note :oct 2 c4 c)";
+  for (const [from, to] of [["msx", "pc88"], ["pc88", "msx"]]) {
+    const r = port(`(def-score :target ${from})\n${buzz}`, to);
+    assert.match(r.text, /:mode \[#sus noise tone tone\] :env \[#sus none 12 12\]/, `${from} onto ${to}:\n${r.text}`);
+    assert.ok(!r.said.some((x) => /:mode/.test(x)), r.said.join("\n"));
+  }
 }
 {
   // A machine short of channels keeps the parts with the most notes.
