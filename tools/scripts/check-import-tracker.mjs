@@ -9,6 +9,7 @@ import { compileMMLisp } from "../../live/src/lang/mmlisp2ir.js";
 import { readImportSources } from "../../drv/tools/mmb-build.mjs";
 import { parseDmf } from "../../live/src/import/import-dmf.js";
 import { analyzeTracker, defaultTrackerOptions, trackerToMmlisp, readArp, trackerDests } from "../../live/src/import/import-tracker.js";
+import { IRPlayer } from "../../live/src/player/ir-player.js";
 
 // A DefleMask 0x17 module for the PC Engine (system 0x05): one order of four
 // rows. CH1 plays C-4 with instrument 0 (no wave macro) and 1000 (wave 0),
@@ -530,3 +531,61 @@ function dacDmf() {
 }
 
 console.log("Tracker import checks passed: a PC Engine module as pce and as md, an NES module as fc and as md, a Game Boy module as gb, fixed arpeggios, an old DMF, a DMF's DAC, volume slides, an FDS channel as fc");
+
+{
+  // An AY module as parseFur reads a Furnace one (built here: no third-party
+  // music), 50 Hz: instrument 0 a buzzer — its wave macro a frame of noise,
+  // then tone on the envelope, looping; its shape the saw (ex2 12) on the
+  // auto-envelope at 1:1 (ex3) — and instrument 1 an attack — the envelope
+  // (shape 10) for its first frame, its own level after (wave 4, 1).
+  const m = (values, loop = null) => ({ values, loop, rel: null });
+  const ins = (name, macros) => ({ name, kind: "std", vol: m([]), arp: { ...m([]), fixed: null }, wave: m([]), duty: m([]), ex2: m([]), ex3: m([]), alg: m([]), ...macros });
+  const row = (note, i) => ({ note, vol: -1, ins: i, fx: [] });
+  const rest = { note: null, vol: -1, ins: -1, fx: [] };
+  const t = {
+    format: "Furnace", system: "AY", title: "ay", author: "mmlisp", hz: 50, rowsPerBeat: 4, rowsPerBar: 16, speeds: [6, 6], patLen: 4,
+    orders: [[0, 0, 0]], waves: [], samples: [], grooves: [], dpcmMode: false, fmVolMax: 127, psgVolMax: 15, linearPitch: true, pitchSlideSpeed: 4,
+    properNoiseLayout: false, newVolumeScaling: true, brokenSpeedSel: false, tuning: 440, macroDelays: 0, arpSpeed: 1, rowResetsArpPos: false, resetArpPhaseOnNewNote: false,
+    channels: [
+      { kind: "psg", name: "AY SSG1", chip: "ssg", patterns: new Map([[0, [row(36, 0), rest, row(36, 0), rest]]]) },
+      { kind: "psg", name: "AY SSG2", chip: "ssg", patterns: new Map([[0, [row(60, 1), rest, row(64, 1), rest]]]) },
+      { kind: "psg", name: "AY SSG3", chip: "ssg", patterns: new Map([[0, [rest, rest, rest, rest]]]) },
+    ],
+    instruments: [
+      ins("buzz", { wave: m([2, 5, 5, 5, 5, 5], 0), duty: m([31]), ex2: m([12]), ex3: m([1]) }),
+      ins("pluck", { vol: m([15, 12, 9, 6, 3, 0]), wave: m([4, 1]), ex2: m([10]), ex3: m([1]) }),
+    ],
+  };
+  const a = analyzeTracker(t);
+  const { source } = trackerToMmlisp(t, { ...defaultTrackerOptions(a, "msx"), fileName: "ay.fur" }, a);
+  assert.deepEqual(bad(source), [], `the AY module compiles clean as msx:\n${source}`);
+  // The buzzer: on the envelope but for its noise frame, the loop on frames
+  // at 60 Hz (six 50 Hz ticks, seven frames); the attack: the envelope its
+  // first frame alone (a 50 Hz tick of 1.2 frames, one).
+  assert.match(source, /:env \[#sus none 12 12 12 12 12 12\]/, `the buzzer's envelope steps:\n${source}`);
+  assert.match(source, /:mode \[#sus noise tone tone tone tone tone tone\]/, "its mixer steps on frames");
+  assert.match(source, /:env \[10 none\]/, "the attack: the envelope a frame");
+  // The auto-envelope at 1:1 is a saw's cycle an octave under the tone
+  // (Furnace's period the tone's / 8), a triangle's two.
+  assert.match(source, /env-buzz [^\n]*:env 12 :env-rate note :env-semi -12/, `the saw an octave under:\n${source}`);
+  assert.match(source, /env-pluck [^\n]*:env-rate note :env-semi -24/, "the triangle two");
+  assert.match(source, /:mode \[env tone\] :env \[10 none\]/, "the attack's first frame the envelope alone");
+  // Played: the buzzer's lane goes onto the envelope a frame after its key-on
+  // and stays there through the loop's noise frames' returns (the shape
+  // written once: a step back onto the shape the chip runs rides it); the
+  // attack's lane is on the envelope for one frame, then on its own level.
+  const { ir } = compileMMLisp(source, "t.mmlisp", { imports: readImportSources("t.mmlisp", source) });
+  const log = new IRPlayer(() => {}).loadJSON(ir).captureRegisterLog();
+  const w = (log.writes ?? log).filter((x) => x.sec < 0.5);
+  const frame = (x) => Math.round(x.sec * 60);
+  const shapes = w.filter((x) => x.addr === 13).map((x) => [frame(x), x.data]);
+  // (The attack's key-ons, frames 0 and 14, put the shape the lanes share on
+  // its triangle: the saw comes back the frame after. Between them the loop's
+  // returns to the saw write nothing.)
+  assert.deepEqual(shapes, [[0, 10], [1, 12], [14, 10], [15, 12]], `the saw written where the chip runs another, not at each loop: ${JSON.stringify(shapes)}`);
+  const lane = (n) => w.filter((x) => x.addr === 8 + n).map((x) => [frame(x), x.data & 0x10 ? "env" : x.data]);
+  const pluck = lane(1);
+  assert.equal(pluck.find(([f]) => f === 0)?.[1], "env", `the attack on the envelope at its key-on: ${JSON.stringify(pluck)}`);
+  assert.ok(pluck.some(([f, v]) => f === 1 && v !== "env"), `and off it the next frame: ${JSON.stringify(pluck)}`);
+}
+console.log("Tracker import checks passed: an AY module's envelope macros as :env steps, on 60 Hz frames");

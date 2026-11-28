@@ -627,7 +627,34 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
   // envelope, else that envelope baked (gbEnvLevels), which starts from the
   // column. `level`: the column's top (the module channel's, 15 unless it
   // says) and the part's dB a step where its scale is a log one.
-  const env = (i, nz = null, onWave = false, fc = null, col = null, note = null, pceNoise = false, vm = null, level = { top: 15, stepDb: null }) => {
+  // A macro's steps (ticks at the song's rate) as frames at 60 Hz, with the
+  // step each frame took (`src`) for a map that reads its index. (`frames`:
+  // steps that are frames already.)
+  const onFrames = (m) => {
+    const hz = t.hz || 60;
+    if (m.frames || Math.abs(hz - 60) < 1e-6 || !m.values.length) return m;
+    const at = (step) => Math.round((step * 60) / hz); // the frame a step starts on
+    const n = Math.max(1, at(m.values.length));
+    const src = Array.from({ length: n }, (_, k) => Math.min(m.values.length - 1, Math.floor(((k + 0.5) * hz) / 60)));
+    const loop = m.loop != null && m.loop >= 0 && m.loop < m.values.length ? Math.min(n - 1, at(m.loop)) : m.loop;
+    const rel = m.rel != null && m.rel < m.values.length ? Math.min(n - 1, Math.max(0, at(m.rel + 1) - 1)) : m.rel;
+    return { ...m, values: src.map((k) => m.values[k]), loop, rel, src };
+  };
+  // An SSG instrument's envelope a frame (Furnace's AY): on where its wave
+  // macro's bit 2 is, its shape the ex2 macro's step (else the channel's,
+  // `shape`) — a macro where either moves through the note, else null.
+  const ssgEnvMacro = (ins, shape) => {
+    const wm = ins?.wave, sm = ins?.ex2;
+    if (!wm?.values.some((x) => x & 4)) return null;
+    const moves = (m) => m?.values.length > 1 && m.values.some((x) => x !== m.values[0]);
+    if (!moves(wm) && !(moves(sm) && wm.values.every((x) => x & 4))) return null;
+    const n = Math.max(wm.values.length, sm?.values.length ?? 0);
+    const at = (m, k) => m.values[Math.min(k, m.values.length - 1)];
+    const values = Array.from({ length: n }, (_, k) => (at(wm, k) & 4 ? (sm?.values.length ? at(sm, k) & 15 : shape) : -1));
+    const lead = wm.loop != null && wm.loop >= 0 ? wm : sm?.loop != null && sm.loop >= 0 ? sm : wm;
+    return { values, loop: lead.loop, rel: lead.rel };
+  };
+  const env = (i, nz = null, onWave = false, fc = null, col = null, note = null, pceNoise = false, vm = null, level = { top: 15, stepDb: null }, ssgShape = 0) => {
     const am = t.instruments[i]?.arp;
     const moves = !!am?.fixed || !!am?.values.some((x) => x !== 0);
     if (!moves) nz = null;
@@ -650,14 +677,20 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
     const waves = waveNames?.every((n) => n) ? waveNames : null;
     // (The column's scale tells defs apart only where the volume reads it.)
     const usesLevel = perCol || vm === "lin" || vm === "vrc6" || vm === "log" || vm === "ssg" || pceSong;
-    const key = `env:${i}${nz == null ? "" : `:nz${nz}`}${note == null ? "" : `:n${note}`}${waves ? ":w" : ""}${fc ? `:${fc}` : ""}${col == null ? "" : `:v${col}`}${vm ? `:${vm}` : ""}${usesLevel ? `:t${level.top}:d${level.stepDb}` : ""}`;
+    const envM = vm === "ssg" ? ssgEnvMacro(t.instruments[i], ssgShape) : null;
+    const key = `env:${i}${nz == null ? "" : `:nz${nz}`}${note == null ? "" : `:n${note}`}${waves ? ":w" : ""}${fc ? `:${fc}` : ""}${col == null ? "" : `:v${col}`}${vm ? `:${vm}` : ""}${usesLevel ? `:t${level.top}:d${level.stepDb}` : ""}${envM && !t.instruments[i]?.ex2?.values.length ? `:e${ssgShape}` : ""}`;
     return defs.of(key, () => {
       const ins = t.instruments[i];
       const parts = [];
       // A macro's loop as `#sus`, its release point (Furnace's: held there
       // until the note is let go, then on) as `#rel` after that step.
-      const arr = (m, map) => {
-        const v = m.values.map((x, k) => map(x, k));
+      // An instrument's macro steps a tick at the song's rate (Furnace); a
+      // MMLisp macro a frame. Off 60 Hz the steps are laid on the frames:
+      // each frame takes the step sounding at its middle, the loop and the
+      // release point where their steps fall.
+      const arr = (m0, map) => {
+        const m = onFrames(m0);
+        const v = m.values.map((x, k) => map(x, m.src?.[k] ?? k));
         const marks = [[m.loop, "#sus"], [m.rel != null && m.rel < v.length - 1 ? m.rel + 1 : null, "#rel"]]
           .filter(([at]) => at != null).sort((x, y) => y[0] - x[0]);
         for (const [at, mark] of marks) v.splice(at, 0, mark);
@@ -669,7 +702,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
       if (gbHw) {
         if (col != null) {
           const line = gbEnvLevels(gbEnv, col);
-          const hold = (values) => ({ values, loop: values.length - 1 });
+          const hold = (values) => ({ values, loop: values.length - 1, frames: true }); // (baked a frame at 60 Hz)
           parts.push(`:vel ${arr(hold(line), (x) => (x > 0 ? Math.round((15 + linDb(x) / VEL_DB_PER_STEP) * 8) / 8 : 0))}`);
           if (line.includes(0)) parts.push(`:vol ${arr(hold(line), (x) => (x > 0 ? 31 : 0))}`);
         }
@@ -732,6 +765,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
         parts.push(`:mode ${arr(ins.wave, ssgModeName)}`);
       if (vm === "ssg" && ins.duty?.values.some((x) => x !== ins.duty.values[0]))
         parts.push(`:noise-rate ${arr(ins.duty, (x) => Math.max(1, 31 - (x & 31)))}`);
+      if (envM) parts.push(`:env ${arr(envM, (x) => (x < 0 ? "none" : x))}`);
       const name = uniq(`env-${slug(ins.name) || i}${note == null ? (nz == null ? "" : `-nz${nz}`) : `-${FIX_NAMES[((note % 12) + 12) % 12]}${Math.floor(note / 12)}`}${fc && fc !== "pulse" ? `-${fc}` : ""}${col == null ? "" : `-v${col}`}`);
       return { name, text: `(def ${name} (macro none)${parts.length ? ` (macro ${parts.join(" ")})` : ""})` };
     }).name;
@@ -1175,6 +1209,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
     // and the wave macro) and the noise period (21xx, the duty macro: the
     // register 31 less it). `:mode` is said where the channel ever leaves tone.
     let psgMode = 1, noiseFreq = null, vrc6Pcm = false;
+    let psgAfter = null; // the mixer a note's wave macro leaves the channel on (its last step)
     // The FDS's modulation unit (fds.cpp): its table (32 register steps),
     // speed and depth — an instrument's where the instrument changes, ex1 /
     // ex2 and 11xx-13xx, 15xx a table made of a wavetable — and 16xy's
@@ -1241,7 +1276,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
         return usedMacro ? ["(macro none)"] : [];
       }
       usedMacro = true;
-      const e = env(ins, nz, onWave, fcCh, vol < 0 ? colMax : vol, note, toNoise, vm, level);
+      const e = env(ins, nz, onWave, fcCh, vol < 0 ? colMax : vol, note, toNoise, vm, level, envShape);
       if (onFm) { standIns.add(standIn); return [standIn, e]; }
       return [e];
     };
@@ -1272,20 +1307,26 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
     const flat = (st) => [...st.voice, ...(st.arp ? [st.arp] : []), ...(st.pan ? [st.pan] : []), ...(st.duty ? [st.duty] : []),
       ...(st.mode ? [st.mode] : []), ...(st.rate ? [st.rate] : []), ...(st.tune ? [st.tune] : []),
       ...[st.lfoWave, st.lfoFreq, st.lfoPmd].filter(Boolean),
-      ...(st.env && st.env !== ":env none" ? [st.env, st.envRate, st.envSemi].filter(Boolean) : [])];
+      ...(st.env && st.env !== ":env none" ? [st.env, st.envRate, st.envSemi].filter(Boolean)
+        : st.insEnv ? [st.env, st.envRate, st.envSemi].filter(Boolean) : st.env ? [st.env] : [])];
     // The envelope a note is on: its shape, and its period — the
-    // auto-envelope's the note's own (`:env-rate note`, num/den of its
-    // pitch; a triangle's cycle, which MMLisp halves to the note, an octave
-    // under it), else the period register's rate on the target's clock.
+    // auto-envelope's the note's own (`:env-rate note`): Furnace's period is
+    // the tone's × den / num / 8 (ay.cpp; its VGM: a tone of 887, an
+    // envelope of 110), a saw's cycle an octave under the tone at 1:1 and a
+    // triangle's two, where MMLisp's note is the tone (a triangle's halved)
+    // — else the period register's rate on the target's clock.
     const ssgEnvTokens = () => {
-      if (!ssgCh || !(psgMode & 4)) return { env: cur.env && ":env none", envRate: cur.envRate, envSemi: cur.envSemi };
+      // (An instrument whose envelope a macro turns on and off needs its rate too.)
+      const insEnv = ssgCh && !!ssgEnvMacro(t.instruments[ins], envShape);
+      if (!ssgCh || !(psgMode & 4 || insEnv)) return { env: cur.env && ":env none", envRate: cur.envRate, envSemi: cur.envSemi, insEnv: false };
+      const shapeTok = psgMode & 4 ? `:env ${envShape}` : cur.env ? ":env none" : null;
       const tri = envCycle(envShape) === 512;
       if (autoNum > 0 && autoDen > 0) {
-        const semi = Math.max(-48, Math.min(48, Math.round(12 * Math.log2(autoNum / autoDen)) - (tri ? 12 : 0)));
-        return { env: `:env ${envShape}`, envRate: ":env-rate note", envSemi: `:env-semi ${semi}` };
+        const semi = Math.max(-48, Math.min(48, Math.round(12 * Math.log2(autoNum / autoDen)) - 12 - (tri ? 12 : 0)));
+        return { env: shapeTok, envRate: ":env-rate note", envSemi: `:env-semi ${semi}`, insEnv };
       }
       const hz = ssgClock / (envCycle(envShape) * Math.max(1, envPeriod));
-      return { env: `:env ${envShape}`, envRate: `:env-rate ${+hz.toPrecision(4)}`, envSemi: cur.envSemi };
+      return { env: shapeTok, envRate: `:env-rate ${+hz.toPrecision(4)}`, envSemi: cur.envSemi, insEnv };
     };
 
     const notes = [];
@@ -1498,11 +1539,21 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
         // period are their first steps.
         if (ssgCh && typeof row.note === "number" && t.instruments[ins]?.kind === "std") {
           const { wave: wm, duty, ex2, ex3, alg, ex5 } = t.instruments[ins];
-          // (One that moves is the note's macro too: env. The envelope is
-          // on as the mixer settles — its loop's step, else its last.)
+          // (One that moves is the note's macro too: env — its mixer the
+          // `:mode` steps, its envelope the `:env` steps, ssgEnvMacro. The
+          // track's `:env` is on where any step the mixer settles in has it
+          // — the loop's, else its last — and a first step on the envelope
+          // alone sounds: an attack's. A macro leaves the channel on its
+          // last step (ay.cpp keeps the mode a macro last wrote): an
+          // instrument with none plays there.)
           if (wm?.values.length) {
-            psgMode = wm.values[0] & 3;
-            if (wm.values[wm.loop ?? wm.values.length - 1] & 4) psgMode |= 4;
+            psgMode = wm.values[0] & 7;
+            const settled = wm.loop != null && wm.loop >= 0 && wm.loop < wm.values.length ? wm.values.slice(wm.loop) : wm.values.slice(-1);
+            if (settled.some((x) => x & 4)) psgMode |= 4;
+            psgAfter = wm.values[wm.values.length - 1] & 7;
+          } else if (psgAfter != null) {
+            if (!row.fx.some(([code, val]) => (code === 0x20 || code === 0x22) && val >= 0)) psgMode = psgAfter;
+            psgAfter = null;
           }
           if (duty?.values.length) noiseFreq = 31 - (duty.values[0] & 31);
           if (ex2?.values.length) envShape = ex2.values[0] & 15;
