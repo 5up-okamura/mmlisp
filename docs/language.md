@@ -185,6 +185,10 @@ note keeps its own length, so `~` takes none.
   **without re-keying** — the FM envelope (or the PSG tone) carries over from
   `c`, no new attack. Chains: `c ~ d ~ e` is one attack gliding through all three.
 
+A `~` with nothing to join does nothing and is dropped with `W_TIE_NOTHING`,
+so the note after it strikes: one with no note before it (a track's start, a
+rest — `_ ~ c`) or none after it (a rest — `c ~ _` — or the track's end).
+
 `~` follows the loop's control flow, not the text order. A `~` ending a loop
 body connects to the body's first note on the passes that loop back, and one
 before `(go label)` to the label's first note — when that note is a tie
@@ -326,7 +330,7 @@ keywords at the form's first tick.
 
 | Keyword    | Value                     | Effect                                                   |
 | ---------- | ------------------------- | -------------------------------------------------------- |
-| `:oct`     | integer ≥ 0               | Octave (also `:oct+`, §7); a note it puts past MIDI 127 is `E_NOTE_RANGE` |
+| `:oct`     | integer ≥ 0               | Octave (also `:oct+`, §7); under 0 (`:oct -1`, a `<` or `o-` from 0) and a note it puts past MIDI 127 are `E_NOTE_RANGE` |
 | `:len`     | length token              | Default note length; `0` = hold, the track waits for the key-off (§17) |
 | `:gate`    | length token              | Absolute sounding time per slot; `0` = hold until runtime KEY-OFF |
 | `:gate*`   | ratio `0.0`–`1.0`         | Gate as a fraction of the note length (`1.0` = full; above 0 it keeps at least one tick) |

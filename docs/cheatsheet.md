@@ -64,7 +64,7 @@ and `:vol` too.
 | `>` `<` `o+2` `o-1` | octave up / down / by N — sticky |
 | `v+2` `v-1` | velocity up / down — sticky |
 | `c ~ c` | tie: one attack, held (PCM too) |
-| `c ~ e` | slur: moves pitch without a new attack (FM/PSG) |
+| `c ~ e` | slur: moves pitch without a new attack (FM/PSG); a `~` beside a rest or at a track's end joins nothing (`W_TIE_NOTHING`) |
 | `(t c e g)` | tuplet: the three share one `:len` slot |
 | <code>&#124;</code> | bar marker, end of each bar: checks lengths, plays nothing (§18) |
 
@@ -75,7 +75,7 @@ eighth), `N.` dotted, `N/M` a fraction of a whole note, `Nt` `Nf` `Nms`.
 
 | Keyword | Default | |
 | --- | --- | --- |
-| `:oct` | 4 | octave; a note past MIDI 127 (`:oct 11 c`) is `E_NOTE_RANGE` |
+| `:oct` | 4 | octave, 0 up; under 0 (`:oct -1`, `<` from 0) or a note past MIDI 127 (`:oct 11 c`) is `E_NOTE_RANGE` |
 | `:len` | 8 | default note length; `0` = hold; the track waits for the key-off (§17) |
 | `:gate` `:gate*` `:gate-` | full | sounding part: absolute, a ratio (`0.7`), or length minus (`12t`) |
 | `:vel` | 15 | 0–15, 2 dB a step, in eighths (`14.5`); never mutes |

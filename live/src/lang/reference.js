@@ -329,7 +329,7 @@ export const REFERENCE = [
   {
     name: '~ (tie, slur)', aliases: ['~', 'tie', 'slur', 'legato'], cat: 'notes', section: '§3', tracks: null,
     syntax: 'c ~ c  ·  c ~ e',
-    summary: 'Same pitch: a tie, one attack held (PCM too). Another pitch: a slur, the pitch moves with no new attack (FM / PSG).',
+    summary: 'Same pitch: a tie, one attack held (PCM too). Another pitch: a slur, the pitch moves with no new attack (FM / PSG). Beside a rest or at a track\'s end it joins nothing: a warning, and it is dropped.',
     insert: '~',
     example: '(fm1 :len 4 c ~ c e ~ g c2)',
   },
@@ -352,7 +352,7 @@ export const REFERENCE = [
   {
     name: ':oct', aliases: [':oct+'], cat: 'track', section: '§5', tracks: null,
     syntax: ':oct N  ·  :oct+ N',
-    summary: 'The octave notes are read in. Default 4 (middle C).',
+    summary: 'The octave notes are read in, 0 up. Default 4 (middle C); under 0 is an error.',
     insert: ':oct 4',
     example: '(fm1 :oct 3 :len 8 c e g :oct 5 c e g)',
   },

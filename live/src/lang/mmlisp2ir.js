@@ -25,7 +25,7 @@ import { expandTrackDelays, flattenPriorityLayers, shareChannelLayers, warnSongW
 import { setCompileFrameHz, lengthTokenSeconds, WHOLE_TICKS, isNoteStreamToken, PPQN } from "./compile/length.js";
 import { parseModDef, applyMods, rejectInlineStochasticSweeps, warnInlineSweepWaits } from "./compile/macros.js";
 import { checkPartNotes } from "./compile/notes.js";
-import { compileChannelBody } from "./compile/track.js";
+import { compileChannelBody, danglingTie } from "./compile/track.js";
 import { createInitFmKwMap, resolveVoices, resolveWaves } from "./compile/voices.js";
 
 function buildSourceMap(tracks) {
@@ -590,6 +590,9 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
     const { trackData, trackState, lastSrc } = trackByKey.get(key);
     if (trackState.isCsmTrack && trackState.hasCsmOn && !endsInLoop(trackData.events))
       trackData.events.push({ tick: trackState.tick, cmd: "CSM_OFF", args: {}, src: lastSrc });
+    // A `~` at the channel's end — past every form — joins nothing; one
+    // before a (go …) joins the label's first note.
+    if (trackState.pendingLegato && !endsInLoop(trackData.events)) danglingTie(trackState, diagnostics, key, "the track ends");
   }
 
   // Beside fm3-1..fm3-4 the rate track owns CSM: it turns the mode on at tick
@@ -747,6 +750,8 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
         trackData.events.push({ tick: 0, cmd: "PARAM_SET", args: { ...args }, src: se.src });
       compileChannelBody(node.items.slice(1), trackState, trackData.events, diagnostics,
         `se:${se.name}:${head}`, typedDefs, loopCounter, vals);
+      if (trackState.pendingLegato && !endsInLoop(trackData.events))
+        danglingTie(trackState, diagnostics, `se:${se.name}:${head}`, "the track ends");
       // :master, :lfo-rate and the def-val slots are the song's, not a
       // channel's — the game's fader, the chip's one LFO, the score's values —
       // and an effect's end would leave them as it set them. An effect does

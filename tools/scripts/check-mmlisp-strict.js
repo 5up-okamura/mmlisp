@@ -191,6 +191,16 @@ async function main() {
       expected: ["E_PARAM_VALUE", "E_PARAM_VALUE", "E_PARAM_VALUE", "E_PARAM_VALUE", "E_EVAL_OPERAND", "E_MACRO_TARGET", "E_PCM_NO_PITCH", "E_PCM_SAMPLE_REQUIRED"],
     },
     {
+      label: "~ with nothing to join: no note before it, a rest or the track's end after it; a (break)'s exit joins",
+      src: "(fm1 ~ c d _ ~ e f ~ _ g ~)\n(fm2 (x 2 _8 c d (break) ~ d e _) ~ d e)",
+      expected: ["W_TIE_NOTHING", "W_TIE_NOTHING", "W_TIE_NOTHING", "W_TIE_NOTHING"],
+    },
+    {
+      label: "an octave under 0: :oct, < and o- alike",
+      src: "(fm1 :oct -1 c)\n(fm2 :oct 0 < c)\n(fm3 o-5 c)\n(fm4 :oct 0 c)",
+      expected: ["E_NOTE_RANGE", "E_NOTE_RANGE", "E_NOTE_RANGE"],
+    },
+    {
       label: "echo before any note",
       src: "(fm1 (echo 3 :vel+ -3) c d (echo 2 :vel+ -2))",
       expected: ["W_ECHO_NO_NOTE"],

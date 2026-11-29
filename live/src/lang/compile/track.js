@@ -154,10 +154,8 @@ export function compileChannelBody(
               const raw = compileTimeScalar(
                 items[i], rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs,
               );
-              if (raw !== null && !Number.isNaN(raw)) {
-                const cur = trackState.defaultOct;
-                trackState.defaultOct = Math.max(0, Math.round(op === "+" ? cur + raw : raw));
-              }
+              if (raw !== null && !Number.isNaN(raw))
+                setOctave(trackState, Math.round(op === "+" ? trackState.defaultOct + raw : raw), diagnostics, nodeSrc(node), trackName);
               break;
             }
             case ":len":
@@ -600,7 +598,7 @@ export function compileChannelBody(
       if (val === ">" || val === "<" || isOctShiftAtom(val)) {
         const delta = val === ">" ? 1 : val === "<" ? -1
           : (val[1] === "+" ? 1 : -1) * (val.length > 2 ? parseInt(val.slice(2), 10) : 1);
-        trackState.defaultOct = Math.max(0, trackState.defaultOct + delta);
+        setOctave(trackState, trackState.defaultOct + delta, diagnostics, nodeSrc(node), trackName);
         i++;
         continue;
       }
@@ -616,8 +614,15 @@ export function compileChannelBody(
       // legato NOTE_ON: new pitch, no re-key). The flag attaches to the next
       // real note, skipping state tokens (`c ~ > d`). The connected note keeps
       // its own length, so `~` consumes none.
+      // A `~` with no note before it (the track's start, a rest) joins
+      // nothing: said, and dropped — the next note strikes.
       if (val === "~") {
-        trackState.pendingLegato = true;
+        if (trackState.afterNote) {
+          trackState.pendingLegato = true;
+          trackState.pendingLegatoSrc = nodeSrc(node);
+        } else pushDiag(diagnostics, "warning", "W_TIE_NOTHING",
+          "~ joins two notes, and no note comes before this one (the track's start or a rest): dropped",
+          nodeSrc(node), trackName);
         i++;
         continue;
       }
@@ -647,6 +652,10 @@ export function compileChannelBody(
           ...(trackState.noteAnalysis ? { _edit: editableContext(trackState, nominal) } : {}),
         });
         trackState.tick += ticks;
+        // A `~` before the rest joins nothing: said, and dropped, so the
+        // note after the rest strikes rather than slur from silence.
+        if (trackState.pendingLegato) danglingTie(trackState, diagnostics, trackName, "a rest follows it");
+        trackState.afterNote = false;
         trackState.tiedHead = null; // a rest ends the tied group
         trackState.pcmTiedHead = null;
         i++;
@@ -1441,4 +1450,22 @@ export function compileChannelBody(
     );
     i++;
   }
+}
+
+// The octave a :oct, an o± or a > / < leaves: below 0 there is no note to
+// play (c0 is MIDI 12, the lowest a note names), as past the top a note is
+// out of MIDI's range — E_NOTE_RANGE either way, the octave held at 0.
+function setOctave(trackState, oct, diagnostics, src, trackName) {
+  if (oct < 0) pushDiag(diagnostics, "error", "E_NOTE_RANGE",
+    `octave ${oct} is below 0: c0 is the lowest note`, src, trackName);
+  trackState.defaultOct = Math.max(0, oct);
+}
+
+// A pending `~` that no note takes up (a rest after it, the track's end):
+// said where it was written, and dropped.
+export function danglingTie(trackState, diagnostics, trackName, why) {
+  pushDiag(diagnostics, "warning", "W_TIE_NOTHING",
+    `~ joins two notes, and no note comes after this one (${why}): dropped`,
+    trackState.pendingLegatoSrc, trackName);
+  trackState.pendingLegato = false;
 }

@@ -211,6 +211,7 @@ function emitNoteForTrack(
   src,
   trackName,
 ) {
+  trackState.afterNote = true; // a `~` after it has a note to join from
   // The right side may be a generated (note ...), not an editable token.
   // Its connection still makes the preceding written note unsafe to edit.
   if (trackState.noteAnalysis && trackState.pendingLegato) {
@@ -462,6 +463,8 @@ export function connectionState(ts) {
     lastNotePitch: ts.lastNotePitch,
     glideRamp: ts.glideRamp,
     pendingLegato: ts.pendingLegato,
+    pendingLegatoSrc: ts.pendingLegatoSrc,
+    afterNote: ts.afterNote, // whether a `~` here has a note to join from
     // The head as it stands here: a tie after this point (the body's, past a
     // (break)) extends the copy in force, not this one — else the tie after
     // the loop would count the body's too, and the gate land past the note.
@@ -473,6 +476,8 @@ export function restoreConnectionState(ts, st) {
   ts.lastNotePitch = st.lastNotePitch;
   ts.glideRamp = st.glideRamp;
   ts.pendingLegato = st.pendingLegato;
+  ts.pendingLegatoSrc = st.pendingLegatoSrc;
+  ts.afterNote = st.afterNote;
   ts.tiedHead = st.tiedHead;
 }
 
