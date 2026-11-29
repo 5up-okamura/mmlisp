@@ -954,15 +954,16 @@ function csmTrackPitch(trackState, noteName, diagnostics, src, trackName) {
 }
 
 // A track's notes written outside its channel's range, said once: how many,
-// and the pitch they play (the chip's end).
+// and what they play — the chip's lowest or highest pitch, whichever note
+// was written.
 const PITCH_NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
 const pitchName = (midi) => `${PITCH_NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;
 export function trackReach(trackState, diagnostics, trackName) {
   const f = trackState.pastReach;
   if (!f) return;
   const [lo, hi] = trackState.noteRange;
-  const said = (n, side, end) => (n ? [`${n} note${n === 1 ? "" : "s"} ${side} ${pitchName(end)} play${n === 1 ? "s" : ""} ${pitchName(end)}`] : []);
+  const said = (n, side, end, pitch) => (n ? [`${n} note${n === 1 ? "" : "s"} ${side} ${pitchName(end)} play${n === 1 ? "s" : ""} its ${pitch} pitch`] : []);
   pushDiag(diagnostics, "warning", "W_TARGET",
-    `${trackState.head} (${trackState.part.label}) reaches ${pitchName(lo)}–${pitchName(hi)}: ${[...said(f.low, "under", lo), ...said(f.high, "over", hi)].join(" and ")}, the chip's end`,
+    `${trackState.head} (${trackState.part.label}) reaches ${pitchName(lo)}–${pitchName(hi)}: ${[...said(f.low, "under", lo, "lowest"), ...said(f.high, "over", hi, "highest")].join(" and ")}`,
     f.src, trackName);
 }
