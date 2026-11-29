@@ -124,13 +124,13 @@ Open, in the order worth taking:
   / max within 10 cents of Furnace's 97.9% (Furnace's VGM ends on the loop's
   first note again — one key-on more a channel, not a fault). Levels, a
   frame at a time (carriers' TL summed within 1.5 dB, the SN's attenuation
-  exact, ±3 frames): FM 97.7%, PSG 98.0% (a row that jumps is timed by the
+  exact, ±3 frames): FM 99.1%, PSG 98.0% (a row that jumps is timed by the
   row played next; a column of 0 leaves the note keyed). Not faults in the
   score: TL 127 against :vol's floor (-95 / -83 dB), FM6 keyed under the DAC. A VGM reader must skip the DAC
   stream commands (0x90-0x95: 5 5 6 11 2 5 bytes) or Furnace's times drift.
   Left: a portamento from a note a slide is moving starts from the note's
   pitch, a frame late (MMLisp's glide is from the note written;
-  shovelknight's fm2 48% levels too); E5xx and 04xy in cents where Furnace
+  shovelknight 81% of its pitches); E5xx and 04xy in cents where Furnace
   moves the F-number;
   sonic3clear fm1 93, dkc fm5 66, they_come_from_above fm3 89, organic_spring
   fm4/fm5 ~88. Two speeds a row each (3.5, 7.5 frames a row) drift a few

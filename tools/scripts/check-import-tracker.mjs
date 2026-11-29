@@ -729,6 +729,15 @@ console.log("Tracker import checks passed: a PC Engine module as pce and as md, 
   assert.match(track(import1().source, "fm1"), /:shuffle \[2 5\] c8 ~ :shuffle \[5 2\] c16/, `rows 0 and 1 at 2 and 5, the row that jumps at 5:\n${import1().source}`);
   t.speeds = speeds;
   t.channels[0].patterns = rows(none, none, none, none);
+  // An FM column in a DMF scales what the carrier has under its own TL
+  // (Furnace's product): a carrier at 22 and a column of 104 are TL 42 —
+  // 127 − ⌊105 × 104 / 127⌋ — 20 steps over the voice, :vel 7.5 (the
+  // column alone would be 23 steps, 6.375).
+  const fm0 = t.instruments[0];
+  t.instruments.push({ ...fm0, name: "lead2", fm: { ...fm0.fm, alg: 2, ops: fm0.fm.ops.map((o, k) => ({ ...o, tl: [26, 22, 16, 22][k] })) } });
+  t.channels[0].patterns = rows({ note: 48 - 12, vol: 104, ins: t.instruments.length - 1, fx: [] }, none, none, none);
+  assert.match(track(import1().source, "fm1"), /:vel 7\.5 /, `the column over the carrier's TL:\n${import1().source}`);
+  t.channels[0].patterns = rows(none, none, none, none);
   // An instrument's arpeggio macro steps the period under the note, its
   // duty macro the mode: the note's (macro :noise-rate … :mode …).
   t.instruments.push({ name: "drum", kind: "std", vol: { values: [], loop: null }, arp: { values: [0, -12], loop: null, fixed: null }, wave: { values: [], loop: null }, duty: { values: [3, 2], loop: null } });
@@ -740,5 +749,5 @@ console.log("Tracker import checks passed: a PC Engine module as pce and as md, 
   t.channels[8].patterns = rows(none, none, none, { note: 64 - 36, vol: 12, ins: -1, fx: [] });
   assert.match(track(import1().source, "noise"), /c :noise-rate 8 c :noise-rate 8 c/, `SQ3 playing, the rate at every note:\n${import1().source}`);
 }
-console.log("Tracker import checks passed: a Genesis module's places, its levels (the SN's macro, a fade from 0, a note left at 0, the operators' TL, a slide through 0); the SN's noise mode and its period as :noise-rate, its macros; a column's 0 under a note, a jumping row's speed");
+console.log("Tracker import checks passed: a Genesis module's places, its levels (the SN's macro, a fade from 0, a note left at 0, the operators' TL, a slide through 0); the SN's noise mode and its period as :noise-rate, its macros; a column's 0 under a note, a jumping row's speed, an FM column over the carrier's TL");
 console.log("Tracker import checks passed: an AY module's envelope macros as :env steps, on 60 Hz frames; a DMF's slides on the Mega Drive's chips a tick at a time, a vibrato changed inside a note");

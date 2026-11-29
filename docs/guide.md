@@ -2102,7 +2102,11 @@ phrase with `~`. Untick **One def per pattern** for one long body instead.
   brings it back — one long note gated by its volume. A slide that
   reaches 0 ends its note — and in a DefleMask module (a Furnace one with
   its legacy volume slides) the column is back at its top for the next.
-  An FM column is a TL step, `:vel` in eighths (`:vel 3.375`); on the
+  An FM column is a TL step, `:vel` in eighths (`:vel 3.375`) — in a
+  DefleMask module (an older Furnace one) the column scales what the
+  voice's carrier has left under its own TL, as Furnace's product does, so
+  a quiet note of a voice whose carrier is not at 0 is a step or two
+  louder than the column alone; on the
   SN76489 and the other log chips an instrument's volume macro adds its
   steps to the column's (a DefleMask module's, an older Furnace one's) —
   the SN's 2 dB a step.

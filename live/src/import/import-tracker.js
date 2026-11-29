@@ -1340,16 +1340,28 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
     // The column's top, and a level of it as a velocity, before the clamp
     // to 0-15 (in eighths where the chip's steps are finer than :vel's).
     const colMax = logStep || linCh ? chn.volMax ?? volMax : volMax;
-    const velRaw = (v) => (fcCh ? 15 + linDb(v) / VEL_DB_PER_STEP
+    // An FM column as the TL steps it adds to a carrier: its distance from
+    // the top — or, without newVolumeScaling (a DMF, an older .fur), what
+    // Furnace's product leaves over the voice's own TL: 127 less
+    // (127 − TL) × the column / 127, rounded down. `tl` is the note's
+    // loudest carrier's (a voice's carriers at other levels are a step or
+    // two off: one :vel moves them all alike).
+    const FM_CARRIERS = [[3], [3], [3], [3], [1, 3], [1, 2, 3], [1, 2, 3], [0, 1, 2, 3]]; // by algorithm, operators in slot order
+    const carrierTl = () => {
+      const fm = t.newVolumeScaling === false && onFm ? t.instruments[ins]?.fm : null;
+      return fm?.ops?.length === 4 ? Math.min(...FM_CARRIERS[fm.alg & 7].map((k) => fm.ops[k].tl ?? 0)) : 0;
+    };
+    const fmTlSteps = (v, tl) => (tl > 0 ? 127 - Math.floor(((127 - tl) * Math.max(0, Math.min(127, (v * 127) / volMax))) / 127) - tl : volMax - v);
+    const velRaw = (v, tl = carrierTl()) => (fcCh ? 15 + linDb(v) / VEL_DB_PER_STEP
       : linCh ? (v > 0 ? 15 + (20 * Math.log10(Math.min(colMax, v) / colMax)) / VEL_DB_PER_STEP : -Infinity)
-      : fmVol ? 15 - ((volMax - v) * 0.75) / 2
+      : fmVol ? 15 - (fmTlSteps(v, tl) * 0.75) / 2
       : logStep ? 15 - (colMax - v) * logStep / VEL_DB_PER_STEP
       : (v * 15) / volMax);
-    const velOf = (v0) => {
+    const velOf = (v0, tl = carrierTl()) => {
       if (v0 < 0) return 15;
       const v = gbCh === "wave" ? GB_WAVE_COL[Math.min(15, v0) >> 2] : v0;
       if ((fcCh || linCh) && v <= 0) return 0;
-      const x = velRaw(v);
+      const x = velRaw(v, tl);
       // (An FM column's step is a TL step, 3/8 of :vel's: in eighths too.)
       return Math.max(0, Math.min(15, fcCh || linCh || logStep || fmVol ? Math.round(x * 8) / 8 : Math.round(x)));
     };
@@ -1569,12 +1581,12 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
       if (pts[pts.length - 1].off < n.len) pts.push({ off: n.len, v: pts[pts.length - 1].v });
       const top = Math.max(...pts.map((p) => p.v));
       const onVel = n.lineOn === "vel";
-      if (!onVel) n.vel = velOf(top);
+      if (!onVel) n.vel = velOf(top, n.tl);
       // The level in the line's units, before rounding.
       // (On :vol, from the :vel the note is written at: the line reaches
       // below :vel's floor where the column does.)
-      const level = (v) => (onVel ? (fcCh && v <= 0 ? 0 : velRaw(v)) : VOL_UNITY + ((velRaw(v) - n.vel) * VEL_DB_PER_STEP) / VOL_STEP_DB);
-      const unit = (v) => (onVel ? velOf(v) : Math.max(0, Math.min(VOL_UNITY, Math.round(level(v)))));
+      const level = (v) => (onVel ? (fcCh && v <= 0 ? 0 : velRaw(v, n.tl)) : VOL_UNITY + ((velRaw(v, n.tl) - n.vel) * VEL_DB_PER_STEP) / VOL_STEP_DB);
+      const unit = (v) => (onVel ? velOf(v, n.tl) : Math.max(0, Math.min(VOL_UNITY, Math.round(level(v)))));
       // A slide over many rows is one line: drop a point on the line
       // through its neighbors (in level: a linear column is not one in dB).
       for (let i = pts.length - 2; i > 0; i--) {
@@ -1892,11 +1904,12 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
             : row.note + C0_MIDI(chn);
           if (noiseRow && !rhythmCh && (rp.slide || rp.porta || vib)) noisePitch++;
           if (t.linearPitch === false && !pitchUnit && !noiseRow && ((rp.slide && !rp.slide.stop) || rp.porta)) slidesApprox.add(chn.chip ?? chn.kind);
-          const v = velOf(vol);
+          const noteTl = carrierTl();
+          const v = velOf(vol, noteTl);
           // The level line's target: the one the instrument's envelope
           // leaves free (env's volume macro is a :vol on fc and pce).
           const insVol = t.instruments[ins]?.kind !== "fm" && !!t.instruments[ins]?.vol?.values.length;
-          sounding = { tick: start, frame0: curFrame + delay, end: cut != null ? start + Math.max(1, cut) : null, midi, vel: v, st, state: flat(st),
+          sounding = { tick: start, frame0: curFrame + delay, end: cut != null ? start + Math.max(1, cut) : null, midi, vel: v, tl: noteTl, st, state: flat(st),
             col: vol < 0 ? colMax : vol, lineOn: insVol && (!!fcCh || pceSong || !!vm) && !rhythmCh ? "vel" : "vol",
             insPitch: !noiseRow && t.instruments[ins]?.kind === "std" && t.instruments[ins].pitch?.values.some(Boolean) ? ins : null,
             p: noiseRow ? null : { vib: vib && { ...vib }, porta: legatoFrom != null ? { from: legatoFrom, speed: rp.porta } : null,
