@@ -359,7 +359,13 @@ export function emitSong(song) {
  * }
  */
 export function emitPhrased(song) {
-  song = { ...song, tracks: song.tracks.map((tr) => ({ ...tr, segments: tr.segments.map((sg) => ({ ...sg, notes: inRange(sg.notes) })) })) };
+  // A phrase's notes folded into range, and the octave its head states with
+  // them: taken from a note below c0 (the tracker's own, before the fold) it
+  // would stand under 0, where the compiler has no octave, and every shift
+  // from it land wrong.
+  song = { ...song, tracks: song.tracks.map((tr) => ({ ...tr, segments: tr.segments.map((sg) => ({
+    ...sg, notes: inRange(sg.notes), state: { ...sg.state, oct: Math.max(0, Math.min(9, sg.state.oct)) },
+  })) })) };
   const out = [...song.header];
   const forms = [];
   for (const tr of song.tracks) {
