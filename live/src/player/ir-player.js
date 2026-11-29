@@ -3313,8 +3313,9 @@ export class IRPlayer {
     const was = this._ssgMacroed[psgCh];
     if (was?.mix && !mixMacro && this._ssgMixBase[psgCh] != null)
       this._psgWrites(this._lane(psgCh, (e, ch) => e.mix?.(ch, this._ssgMixBase[psgCh], when) ?? []), when);
-    if (was?.rate && !rateMacro && this._noiseRateBase != null)
-      this._psgWrites(this._psg((c) => c.noiseRate?.(this._noiseRateBase) ?? [], "noiseRate"), when);
+    // (The SN76489's, 9 before the song writes it, as the driver holds it.)
+    if (was?.rate && !rateMacro && (this._noiseRateBase != null || this._psgChip?.noiseRateIsTone))
+      this._psgWrites(this._psg((c) => c.noiseRate?.(this._noiseRateBase ?? 9) ?? [], "noiseRate"), when);
     this._ssgMacroed[psgCh] = mixMacro || rateMacro ? { mix: !!mixMacro, rate: !!rateMacro } : null;
     // The envelope a note is on: its macro's steps (`:env`), else the track's.
     const envMacro = ev.args?.ssg_env;

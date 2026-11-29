@@ -454,6 +454,7 @@ export class DrvPlayer {
     this._sePan = 0; // an effect's pan on the DAC (_b4Of)
     this._noiseMode = 4; // white0 — compiler emits an explicit tick-0 set anyway
     this._noiseRate = 9; // where a sweep with no :from starts before any write
+    this._noiseRateMoved = false;
     this._fm = Array.from({ length: 6 }, freshFmChannel);
     this._psg = Array.from({ length: 4 }, () => ({
       velBase: VEL_FINE_MAX, // score's sticky velocity; vel is the macro-driven live one
@@ -1067,8 +1068,16 @@ export class DrvPlayer {
       const st = this._psg[psgCh];
       st.currentNote = note;
       if (!legato && audible) st.keyed = true; // the note is active
-      if (psgCh === 3) this._writeNoiseCfg();
-      else this._writePsgPitch(psgCh, ...this._onsetPitch(ch, note, st.pitchCents));
+      if (psgCh === 3) {
+        this._writeNoiseCfg();
+        // The song's `:noise-rate` back after a note's macro moved it, where
+        // this note has none.
+        if (this._noiseRateMoved && !this._macroActive[this._macroCh(ch)]?.has(TARGET_ID.NOISE_RATE)) {
+          this._noiseRateMoved = false;
+          this._psgByte(0x80 | (2 << 5) | (this._noiseRate & 0x0f));
+          this._psgByte((this._noiseRate >> 4) & 0x3f);
+        }
+      } else this._writePsgPitch(psgCh, ...this._onsetPitch(ch, note, st.pitchCents));
       // Legato: keep the tone sounding (att = the PSG "key"); just the frequency
       // moved. A non-sounding channel still needs its attenuation to start.
       if (audible && (!legato || !st.sounding))
@@ -1737,9 +1746,18 @@ export class DrvPlayer {
     if (target === TARGET_ID.NOISE_RATE) {
       // Tone 3's period: sqr3's notes write the same register, the later heard.
       const p = value < 1 ? 1 : value > 1023 ? 1023 : value;
-      this._noiseRate = p;
+      // A macro's step is its note's: the song's rate is back at the noise's
+      // next note without one (_noteOn).
+      if (force) this._noiseRateMoved = true;
+      else this._noiseRate = p;
       this._psgByte(0x80 | (2 << 5) | (p & 0x0f));
       this._psgByte((p >> 4) & 0x3f);
+      return;
+    }
+    if (target === TARGET_ID.NOISE_MODE && force) {
+      // A macro's step is its note's, over the channel's mode, which every
+      // noise note re-asserts (language.md §5).
+      if (this._psg[3].sounding) this._psgByte(0x80 | (0x03 << 5) | (value & 0x07));
       return;
     }
     if (target === TARGET_ID.NOISE_MODE) {

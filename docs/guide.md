@@ -2215,8 +2215,10 @@ phrase with `~`. Untick **One def per pattern** for one long body instead.
   song's `:noise-rate` — Furnace's own number, its top notes down to
   period 1 — said again at every note where SQ3 plays too, since its notes
   write the same register. The noise track's notes are all `c`: their
-  pitch is not read. A slide, a vibrato or a moving arpeggio macro on the
-  noise is left out (the log counts them).
+  pitch is not read. An instrument's arpeggio macro and noise-mode macro
+  that move under a note are the note's `(macro :noise-rate … :mode …)`, a
+  drum's fall. A slide or a vibrato on the noise is left out (the log
+  counts them).
 - **The DAC and the legacy sample mode.** A Genesis module's FM6 notes that
   play samples go to `pcm1`, as `md` plays them. FM6's FM notes move to an
   `fm1`–`fm5` no channel takes (the log says which), or else stay on `fm6`,

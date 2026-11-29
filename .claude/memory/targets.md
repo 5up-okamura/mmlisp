@@ -136,12 +136,12 @@ Open, in the order worth taking:
   frames a song from the 8.8 tempo increment (driver.md §3.2), not a fault.
   An FM operator effect (11xx-1Dxx) under a sounding note waits for the next
   note (Furnace writes it at once). The SN noise (sms.cpp) as `:mode` and `:noise-rate`:
-  mode 99.7% of its frames, its period where it follows tone 3 99.3% (±3%,
+  mode 99.7% of its frames, its period where it follows tone 3 99.6% (±3%,
   ±3 frames; over half those frames are periods 1-8, the hi-hat idiom).
   Under snNoLowPeriods (a DMF, a .fur before 108) a noise note from row
-  note 94 up is period 1. Left: a slide / vibrato on the noise, an arpeggio
-  or noise-mode macro that moves under a note (first step kept; `(macro
-  :mode […])` could carry the mode's).
+  note 94 up is period 1; a fixed-mode step writes the register only on a
+  note named C, C# or D. Left: a slide / vibrato on the noise (4 songs; a
+  `:noise-rate` sweep could carry it).
 - **A .fur's rules not measured**: the arpeggio's first tick (the note
   itself) and a slide staying on the channel were read from DMFs and apply
   to every module. Its flags are read by papers/format.md (newVolumeScaling

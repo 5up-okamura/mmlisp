@@ -717,10 +717,16 @@ console.log("Tracker import checks passed: a PC Engine module as pce and as md, 
   // (C4: 3579545 / 32 / 261.63 Hz = 428; 125: 16 − (125 − 117) = 8.)
   assert.match(track(source, "noise"), /#top [^\n]*:mode white3 :noise-rate 428 [^\n]*c :noise-rate 8 c :noise-rate 1 c :mode white1 c/, `white3 and each note's period, white1 at 2001 and C#:\n${source}`);
   assert.ok(!/\(sqr3 /.test(source), `no sqr3 track for the noise:\n${source}`);
+  // An instrument's arpeggio macro steps the period under the note, its
+  // duty macro the mode: the note's (macro :noise-rate … :mode …).
+  t.instruments.push({ name: "drum", kind: "std", vol: { values: [], loop: null }, arp: { values: [0, -12], loop: null, fixed: null }, wave: { values: [], loop: null }, duty: { values: [3, 2], loop: null } });
+  t.channels[9].patterns = rows({ note: 60 - 36, vol: 15, ins: t.instruments.length - 1, fx: [] }, none, none, none);
+  assert.match(import1().source, /\(def env-drum \(macro none\) \(macro :noise-rate \[428 855\] :mode \[white3 periodic3\]\)\)/, `the drum's period and mode a step at a time:\n${import1().source}`);
+  assert.deepEqual(bad(import1().source), [], `compiles clean:\n${import1().source}`);
   t.channels[9].patterns = noiseRows(125);
   assert.match(track(import1().source, "noise"), /c :noise-rate 8 c c :mode/, `the same period is said once:\n${import1().source}`);
   t.channels[8].patterns = rows(none, none, none, { note: 64 - 36, vol: 12, ins: -1, fx: [] });
   assert.match(track(import1().source, "noise"), /c :noise-rate 8 c :noise-rate 8 c/, `SQ3 playing, the rate at every note:\n${import1().source}`);
 }
-console.log("Tracker import checks passed: a Genesis module's places, its levels (the SN's macro, a fade from 0, a note left at 0, the operators' TL, a slide through 0); the SN's noise mode and its period as :noise-rate");
+console.log("Tracker import checks passed: a Genesis module's places, its levels (the SN's macro, a fade from 0, a note left at 0, the operators' TL, a slide through 0); the SN's noise mode and its period as :noise-rate, its macros");
 console.log("Tracker import checks passed: an AY module's envelope macros as :env steps, on 60 Hz frames; a DMF's slides on the Mega Drive's chips a tick at a time, a vibrato changed inside a note");

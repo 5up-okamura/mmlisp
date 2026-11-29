@@ -403,8 +403,11 @@ register `sqr3`'s notes write — so the noise is pitched by `sqr3` (a note at
 (the brightest hiss, above any note's — `sqr3`'s highest, g9, is 9), 1023 the
 slowest; `white0` is what 16 sounds like. It is song-wide as `:lfo-rate` is —
 any track may write it, a value, a sweep (`:noise-rate (linear 1..1017 :len
-2)`), `+` and `*` from where it is (9 before any write) — and it takes no
-macro and no place in a `def-se`. One register has both writers, and the
+2)`), `+` and `*` from where it is (9 before any write) — and has no place
+in a `def-se`. A noise note's `(macro :noise-rate [5 20 300])` steps it
+through the note, a drum's fall; like a `:mode` macro it is the note's, and
+the song's rate is back at the next noise note without one. One register has
+both writers, and the
 later write is the one heard: a `sqr3` note after a `:noise-rate` moves the
 noise, and a sweep's next step takes it back. Of one instant, a track's words
 before its first note come ahead of the notes.
@@ -1462,7 +1465,7 @@ the note dies away, as on a chip's own drivers.
 | `:env`     | `SSG_ENV`    | −1–15        | The SSG's hardware envelope a frame (`pc88`, `msx`, `fc`'s 5B): a shape, or `none` for the channel's own level; a step onto the shape the chip runs rides it, another starts it over (§19) |
 | `:duty`    | `DUTY`       | 0–16         | A pulse's duty in sixteenths, on `fc`'s and `gb`'s pulses: the chip takes the nearest it has (2, 4, 8, 12; the VRC6's 1–8) (§19) |
 | `:lfo-rate`| `LFO_RATE`   | 0–8          | Song-wide (§5): inline only, as `:master` |
-| `:noise-rate` | `NOISE_RATE` | 1–31 (`md`: 1–1023) | Song-wide, but a macro on an SSG track (`pc88`, `msx`, `fc`'s 5B) steps it from the note (the later write wins, §19); on `md` inline only (§5) |
+| `:noise-rate` | `NOISE_RATE` | 1–31 (`md`: 1–1023) | Song-wide, but a macro on an SSG track (`pc88`, `msx`, `fc`'s 5B) steps it from the note (the later write wins, §19), as one on `md`'s `noise` track does (§5) |
 | `:wave`    | `WAVE`       | def-wave names | A wave channel's wave (`msx`, `pce`, `gb`, `fc`'s FDS and N163), a step vector of def-wave names alone; a step naming the wave already playing writes nothing (§19) |
 | `:alg` `:fb` | `FM_ALG` `FM_FB` | 0–7    |                                        |
 | `:ams`     | `FM_AMS`     | 0–3          |                                        |

@@ -855,12 +855,21 @@ static void param_set_ex(MMLSeq *s, int ch, int target, int value, int force) {
   if (target == T_NOISE_RATE) {
     /* Tone 3's period: sqr3's notes write the same register, the later heard. */
     uint16_t p = (uint16_t)clampi(value, 1, 1023);
-    s->noise_rate = p;
+    /* A macro's step is its note's: the song's rate is back at the noise's
+     * next note without one (write_noise_note). */
+    if (force) s->noise_rate_moved = 1;
+    else s->noise_rate = p;
     psg_byte(s, (uint8_t)(0x80 | (2 << 5) | (p & 0x0f)));
     psg_byte(s, (uint8_t)((p >> 4) & 0x3f));
     return;
   }
   if (target == T_NOISE_MODE) {
+    /* A macro's step is its note's, over the channel's mode, which every
+     * noise note re-asserts (language.md §5). */
+    if (force) {
+      if (s->psg[3].sounding) psg_byte(s, (uint8_t)(0x80 | (3 << 5) | (value & 7)));
+      return;
+    }
     s->noise_mode = (uint8_t)(value & 7);
     if (s->psg[3].sounding) write_noise_cfg(s);
     return;
@@ -1397,6 +1406,13 @@ static void macro_unbind(MMLSeq *s, int ch, uint8_t target) {
     s->bind_count[ch]--;
     return;
   }
+}
+static int macro_bound(const MMLSeq *s, int ch, uint8_t target) {
+  ch = macro_ch(ch);
+  if (ch < 0) return 0;
+  for (int i = 0; i < s->bind_count[ch]; i++)
+    if (s->binds[ch][i].target == target) return 1;
+  return 0;
 }
 
 /* NOTE_ON re-instantiates every bind into a fresh slot, in bind order (§13.1).
@@ -2052,8 +2068,16 @@ static void note_on(MMLSeq *s, MMLTrack *t, int note, int32_t dur, int32_t ex_ga
     MMLPsgCh *st = &s->psg[pc];
     st->current_note = (uint8_t)note;
     if (!legato) st->keyed = 1;
-    if (pc == 3) write_noise_cfg(s);
-    else {
+    if (pc == 3) {
+      write_noise_cfg(s);
+      /* The song's `:noise-rate` back after a note's macro moved it, where
+       * this note has none. */
+      if (s->noise_rate_moved && !macro_bound(s, ch, T_NOISE_RATE)) {
+        s->noise_rate_moved = 0;
+        psg_byte(s, (uint8_t)(0x80 | (2 << 5) | (s->noise_rate & 0x0f)));
+        psg_byte(s, (uint8_t)((s->noise_rate >> 4) & 0x3f));
+      }
+    } else {
       int n = note, cents = st->pitch_cents;
       onset_pitch(s, ch, &n, &cents);
       write_psg_pitch(s, pc, n, cents);
@@ -3034,6 +3058,7 @@ int mml_load(MMLSeq *s, const uint8_t *mmb, uint32_t len) {
   s->pcm_sent_master = 0;
   s->noise_mode = 4; /* white0; the compiler emits an explicit tick-0 set */
   s->noise_rate = 9; /* where a sweep with no :from starts before any write */
+  s->noise_rate_moved = 0;
   for (int ch = 0; ch < 6; ch++) {
     MMLFmCh *c = &s->fm[ch];
     c->algorithm = 7;

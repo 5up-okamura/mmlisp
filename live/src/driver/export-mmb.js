@@ -81,6 +81,7 @@ export const MACRO_ARG_KEYS = new Set([
   "keyon",
   "pan",
   "noise_mode",
+  "noise_rate",
   "vol",
   "master",
   "lfo_rate",
@@ -706,7 +707,7 @@ export function encodeMmb(ir, opts = {}) {
     // bit3 = the :step clock is the note's track ticks (driver.md §13.2).
     // bit4 = the release starts from where the macro is (mmb.md §15).
     const flags =
-      (target === "NOTE_PITCH" ? 1 : 0) |
+      (targetWidth(TARGET_ID[target]) === 2 ? 1 : 0) |
       (spec.add ? 2 : 0) |
       (scaleSlot != null ? 4 : 0) |
       (lowered.tick ? 8 : 0) |

@@ -384,9 +384,9 @@ async function main() {
       expected: ["E_TARGET"],
     },
     {
-      // (The SN76489's tone 3 period: song-wide, a value or a sweep, no macro.)
+      // (The SN76489's tone 3 period: song-wide, a value or a sweep; a macro on the noise track alone.)
       label: "Mega Drive's :noise-rate is the song's",
-      src: '(fm1 c :noise-rate 400 c)\n(noise :mode white3 :noise-rate (linear 1..1017 :len 2) c (macro :noise-rate [1 2]) c)',
+      src: '(fm1 c :noise-rate 400 c)\n(noise :mode white3 :noise-rate (linear 1..1017 :len 2) c (macro :noise-rate [1 2]) c)\n(sqr3 (macro :noise-rate [1 2]) c)',
       expected: ["E_MACRO_TARGET"],
     },
     {

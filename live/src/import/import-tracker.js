@@ -617,7 +617,6 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
   // states its rate at every note.
   const snNoise = onMd ? used.find((u) => u.dest === "noise" && u.kind === "noise" && t.channels[u.index].chip === "sn76489") ?? null : null;
   const snShared = used.some((u) => u.dest === "sqr3");
-  let snDutyMoves = 0, snArpMoves = 0;
   // A note's period as Furnace has it (NOTE_SN): the clock over 32 times
   // its pitch, and above the note of period 16 a step a period (16 less
   // the steps over: its "easy noise") — under snNoLowPeriods (a DMF, an
@@ -757,7 +756,15 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
     // (The column's scale tells defs apart only where the volume reads it.)
     const usesLevel = perCol || vm === "lin" || vm === "vrc6" || vm === "log" || vm === "ssg" || pceSong;
     const envM = vm === "ssg" ? ssgEnvMacro(t.instruments[i], ssgShape) : null;
-    const key = `env:${i}${nz == null ? "" : `:nz${nz}`}${note == null ? "" : `:n${note}`}${waves ? ":w" : ""}${fc ? `:${fc}` : ""}${col == null ? "" : `:v${col}`}${vm ? `:${vm}` : ""}${usesLevel ? `:t${level.top}:d${level.stepDb}` : ""}${envM && !t.instruments[i]?.ex2?.values.length ? `:e${ssgShape}` : ""}`;
+    // The SN noise's macros that move under a note (below): a def a note.
+    const varies = (m) => !!m?.values.some((x) => x !== m.values[0]);
+    // (A step on tone 3's period writes the mode; a fixed one only where the
+    // note is named C, C# or D — its rate — else nothing: a hold.)
+    const snModeOf = (x) => (x & 2 ? `${x & 1 ? "white" : "periodic"}3` : level.sn.nf != null ? `${x & 1 ? "white" : "periodic"}${level.sn.nf}` : "_");
+    const snArp = !!level.sn?.follow && varies(am);
+    const snDuty = !!level.sn && varies(t.instruments[i]?.duty) && t.instruments[i].duty.values.slice(1).some((x) => snModeOf(x) !== "_" && snModeOf(x) !== snModeOf(t.instruments[i].duty.values[0]));
+    const snKey = snArp || snDuty ? `:sn${snArp ? level.sn.base : ""}:${level.sn.nf}` : "";
+    const key = snKey + `env:${i}${nz == null ? "" : `:nz${nz}`}${note == null ? "" : `:n${note}`}${waves ? ":w" : ""}${fc ? `:${fc}` : ""}${col == null ? "" : `:v${col}`}${vm ? `:${vm}` : ""}${usesLevel ? `:t${level.top}:d${level.stepDb}` : ""}${envM && !t.instruments[i]?.ex2?.values.length ? `:e${ssgShape}` : ""}`;
     return defs.of(key, () => {
       const ins = t.instruments[i];
       const parts = [];
@@ -834,8 +841,13 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
       const am2 = ins.arp.loop == null && ins.arp.rel == null && ins.arp.values.length
         && semi(ins.arp.values[ins.arp.values.length - 1], ins.arp.values.length - 1) !== 0
         ? { ...ins.arp, loop: ins.arp.values.length - 1 } : ins.arp;
-      if (moves && ins.arp.values.some((x, k) => semi(x, k) !== 0))
+      if (moves && !level.sn && ins.arp.values.some((x, k) => semi(x, k) !== 0))
         parts.push(`:semi+ ${arr(am2, semi)}`);
+      // The SN's noise (sms.cpp): its arpeggio macro steps the period it
+      // takes from tone 3, its duty macro the mode — in a fixed mode the
+      // rate the note's name gave.
+      if (snArp) parts.push(`:noise-rate ${arr(ins.arp, (x, k) => snPeriod(ins.arp.fixed?.[k] ? x + level.sn.base - note : level.sn.base + x))}`);
+      if (snDuty) parts.push(`:mode ${arr(ins.duty, snModeOf)}`);
       if ((fc === "pulse" || vm === "gbpulse") && ins.duty?.values.length)
         parts.push(`:duty ${arr(ins.duty, (x) => FC_DUTIES[x & 3])}`);
       if (vm === "vrc6" && ins.duty?.values.length > 1) parts.push(`:duty ${arr(ins.duty, (x) => (x & 7) + 1)}`);
@@ -1401,6 +1413,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
     // (`snPeriod`); in a fixed one a note named C, C# or D sets rate 2, 1
     // or 0, another leaves it (white 3 at the start).
     let snMode = 3, snReg = 7, snRate = null;
+    let snNote = null; // the note an instrument's macros step from (env's `sn`)
     // The 2A03's duty (12xx, the duty macro: Furnace's 0-3, 0 at the start)
     // — a pulse's shape, the noise's mode.
     let duty = 0;
@@ -1441,7 +1454,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
         return usedMacro ? ["(macro none)"] : [];
       }
       usedMacro = true;
-      const e = env(ins, nz, onWave, fcCh, vol < 0 ? colMax : vol, note, toNoise, vm, level, envShape);
+      const e = env(ins, nz, onWave, fcCh, vol < 0 ? colMax : vol, note, toNoise, vm, snNoiseCh ? { ...level, sn: snNote } : level, envShape);
       if (onFm) { standIns.add(standIn); return [standIn, e]; }
       return [e];
     };
@@ -1819,14 +1832,15 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
           if (dm?.values.length && fcCh !== "tri") duty = dutyOf(dm.values[dm.values.length - 1]);
           if (snNoiseCh) {
             const sm = t.instruments[ins]?.kind === "std" ? t.instruments[ins].duty?.values ?? [] : [];
-            if (sm.length) { snMode = sm[0] & 3; if (sm.some((x) => x !== sm[0])) snDutyMoves++; }
+            if (sm.length) snMode = sm[0] & 3;
             const k = ((row.note % 12) + 12) % 12;
-            // (Its instrument's arpeggio macro moves the period: the first step's.)
+            // (Its instrument's arpeggio macro moves the period: the first
+            // step's here, the rest the instrument's macro, env's `sn`.)
             const am = t.instruments[ins]?.kind === "std" ? t.instruments[ins].arp : null;
-            if (am?.values.some((x) => x !== am.values[0])) snArpMoves++;
             const played = !am?.values.length ? row.note : am.fixed?.[0] ? am.values[0] : row.note + am.values[0];
             if (snMode & 2) { snReg = ((snMode & 1) << 2) | 3; snRate = snPeriod(played + C0_MIDI(chn)); }
             else if (k < 3) snReg = ((snMode & 1) << 2) | (2 - k);
+            snNote = { base: row.note + C0_MIDI(chn), follow: !!(snMode & 2), nf: k < 3 ? 2 - k : null };
             if (sm.length) snMode = sm[sm.length - 1] & 3;
           }
           // The SSG's mixer: tone, noise or both (the envelope's bit read
@@ -2033,8 +2047,6 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
   if (t.macroDelays) warnings.push(`an instrument macro's delay before its first step is not kept (${t.macroDelays}×)`);
   if (fdsMacroMoves) warnings.push(`an FDS modulation depth or speed macro keeps its first step (${fdsMacroMoves}×)`);
   if (vrc6PcmNotes) warnings.push(`a VRC6 pulse's PCM notes are left out (${vrc6PcmNotes}×)`);
-  if (snArpMoves) warnings.push(`an arpeggio macro moving the noise's period under a note keeps its first step (${snArpMoves}×)`);
-  if (snDutyMoves) warnings.push(`a noise mode macro moving under a note keeps its first step (${snDutyMoves}×)`);
   if (noisePitch) warnings.push(`a slide or vibrato on a noise note is dropped: its pitch is its rate (${noisePitch}×)`);
 
   const header = [`; Imported from ${options.fileName ?? "a tracker module"} (${t.format}, ${t.system})`];

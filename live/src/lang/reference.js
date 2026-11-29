@@ -101,7 +101,7 @@ export const REFERENCE = [
   {
     name: ':noise-rate', cat: 'score', section: '§19', tracks: null,
     syntax: ':noise-rate 1–31 (md: 1–1023)',
-    summary: 'pc88, x68k, msx and fc\'s 5B: the chip\'s one noise period, song-wide; lower is higher, 9 to start (8 on msx and the 5B). On pc88 and msx a sqr track hears it with :mode noise or both (on fc a 5b-sqr track), and a note\'s (macro :noise-rate …) steps it through a drum hit; on x68k fm8 with :mode noise, or the noise track. On md it is the PSG\'s tone 3 period, 1–1023, which the noise takes in :mode white3 or periodic3: 1 the fastest, above any note\'s; a value or a sweep, no macro. sqr3\'s notes write the same period, and the later write is heard.',
+    summary: 'pc88, x68k, msx and fc\'s 5B: the chip\'s one noise period, song-wide; lower is higher, 9 to start (8 on msx and the 5B). On pc88 and msx a sqr track hears it with :mode noise or both (on fc a 5b-sqr track), and a note\'s (macro :noise-rate …) steps it through a drum hit; on x68k fm8 with :mode noise, or the noise track. On md it is the PSG\'s tone 3 period, 1–1023, which the noise takes in :mode white3 or periodic3: 1 the fastest, above any note\'s; a value or a sweep, and a noise note\'s (macro :noise-rate …) steps it through a drum hit there too. sqr3\'s notes write the same period, and the later write is heard.',
     insert: ':noise-rate 9',
     example: '(def-score :target pc88)\n(sqr1 :mode both :noise-rate 4 :len 8 c e :noise-rate (linear 4..31 :len 2) g e c e g e)',
   },

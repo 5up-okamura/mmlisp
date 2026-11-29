@@ -1541,6 +1541,12 @@ zero. The slot id rides one byte appended after the value blob. This is the
 frame-tier interactive knob — the game writes a slot (`MMLisp_setVal`) and a
 vibrato/tremolo depth follows in real time, at the host-call latency (§3.4).
 
+A **noise macro** is its note's too: a NOISE_MODE macro's steps write the
+PSG's noise control without changing the channel's mode, which the next noise
+note re-asserts, and a NOISE_RATE macro's steps write tone 3's period without
+changing the song's rate, which the next noise note with no such macro bound
+writes back.
+
 `NOTE_SEMI`/`KEYON` (macro-only targets, opcodes.md §7) resolve here: `NOTE_SEMI`
 adds `value × 100` cents to the note pitch (no retrigger, chiptune arpeggio),
 `KEYON` retriggers key-on when the value crosses ≥ 0.5.

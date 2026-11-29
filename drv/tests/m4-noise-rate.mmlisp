@@ -10,3 +10,9 @@
   :noise-rate (linear 1..1017 :len 4) c c
   :noise-rate (linear :to 30 :len 8) c :noise-rate+ 5 c
   :mode periodic3 :noise-rate 1023 c)
+; A noise note's macros are the note's: `(macro :noise-rate …)` steps the
+; period through it and `(macro :mode …)` the mode, over the song's rate and
+; the channel's mode — both back at the next note without one.
+(def hat (macro :mode [white3 periodic3 white3] :noise-rate [5 20 300 900]))
+(noise :len 4 _1 _2 :mode white3 :vel 15 :noise-rate 100
+  hat c (macro :mode none) c (macro none) c :noise-rate 50 (macro :noise-rate [1 2 3]) c c)
