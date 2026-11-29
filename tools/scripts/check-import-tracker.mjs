@@ -749,5 +749,24 @@ console.log("Tracker import checks passed: a PC Engine module as pce and as md, 
   t.channels[8].patterns = rows(none, none, none, { note: 64 - 36, vol: 12, ins: -1, fx: [] });
   assert.match(track(import1().source, "noise"), /c :noise-rate 8 c :noise-rate 8 c/, `SQ3 playing, the rate at every note:\n${import1().source}`);
 }
-console.log("Tracker import checks passed: a Genesis module's places, its levels (the SN's macro, a fade from 0, a note left at 0, the operators' TL, a slide through 0); the SN's noise mode and its period as :noise-rate, its macros; a column's 0 under a note, a jumping row's speed, an FM column over the carrier's TL");
+{
+  // A note held over the loop point ties into it when the song's end holds
+  // that pitch too (`(go top)` arrives with it sounding, as the first pass
+  // does); another pitch at the end, and the loop strikes it again.
+  const t = await parseDmf(dacDmf());
+  const none = { note: null, vol: -1, ins: -1, fx: [] };
+  const note = (m, fx = []) => ({ note: m - 12, vol: -1, ins: 0, fx });
+  for (let c = 0; c < 10; c++) t.channels[c].patterns = new Map([[0, [none, none, none, none]], [1, [none, none, none, none]]]);
+  t.orders = [t.orders[0].map(() => 0), t.orders[0].map(() => 1)];
+  t.samples = [];
+  const head = (end) => {
+    t.channels[0].patterns = new Map([[0, [none, none, none, note(48)]], [1, [none, none, note(52), note(end, [[0x0b, 1]])]]]);
+    const a = analyzeTracker(t), { source } = trackerToMmlisp(t, { ...defaultTrackerOptions(a, "md"), fileName: "loop.dmf" }, a);
+    assert.deepEqual(bad(source), [], `compiles clean:\n${source}`);
+    return source.slice(source.indexOf("(def fm1-p01")).split("\n").slice(0, 3).join("\n");
+  };
+  assert.match(head(48), /\n {2}~ c8 e c \|\)$/, `held over the loop into the same pitch at the end: tied:\n${head(48)}`);
+  assert.match(head(55), /\n {2}c8 e g \|\)$/, `another pitch at the end: struck again:\n${head(55)}`);
+}
+console.log("Tracker import checks passed: a Genesis module's places, its levels (the SN's macro, a fade from 0, a note left at 0, the operators' TL, a slide through 0); the SN's noise mode and its period as :noise-rate, its macros; a column's 0 under a note, a jumping row's speed, an FM column over the carrier's TL; a note held over the loop point");
 console.log("Tracker import checks passed: an AY module's envelope macros as :env steps, on 60 Hz frames; a DMF's slides on the Mega Drive's chips a tick at a time, a vibrato changed inside a note");

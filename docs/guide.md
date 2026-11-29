@@ -2061,7 +2061,9 @@ other speed). By
 default each pattern of each channel becomes a phrase `(def fm1-p03 …)` that
 restates its voice, octave and velocity, and each track names its phrases in
 order (`(x 2 …)` for a run); a note held into the next pattern starts that
-phrase with `~`. Untick **One def per pattern** for one long body instead.
+phrase with `~` — into the loop's first pattern only when the song's end
+holds that pitch too (as `(go top)` arrives), else it is struck again there.
+Untick **One def per pattern** for one long body instead.
 
 - FM instruments become `def-fm`s; a volume or arpeggio macro becomes a
   `(macro …)` def, its loop a `#sus` and its release point a `#rel` (held

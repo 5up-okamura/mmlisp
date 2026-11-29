@@ -98,7 +98,7 @@ const shots = (channel) => /^(pcm|rhythm)/.test(channel);
 
 // A note over the loop point ties into it only when the song's end holds that
 // pitch too: `(go top)` arrives from there, so both ways in carry the one note.
-const heldOverLoop = (notes, n, endTick) => notes.some((m) => m.tick + m.len >= endTick && m.midi === n.midi);
+export const heldOverLoop = (notes, n, endTick) => notes.some((m) => m.tick + m.len >= endTick && m.midi === n.midi);
 
 /** The first of the sorted `list` above `x` (`list.find((v) => v > x)`). */
 function firstAbove(list, x) {

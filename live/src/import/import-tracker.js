@@ -57,7 +57,7 @@
 // x68k's fm8. Each chip's column in its own steps (3 dB, the SCC's linear).
 // ---------------------------------------------------------------------------
 
-import { PPQN, emitSong, emitPhrased, qstr, octOf, PITCH_NONE, GLIDE_NONE, FM_DESTS, PSG_DESTS, destsFor, onBoard, standInsLoud, standInOn, standInsImported, loudDefs } from "./import-song.js";
+import { PPQN, emitSong, emitPhrased, qstr, octOf, PITCH_NONE, GLIDE_NONE, FM_DESTS, PSG_DESTS, destsFor, onBoard, standInsLoud, standInOn, standInsImported, loudDefs, heldOverLoop } from "./import-song.js";
 import { TARGETS, targetProfile, PORT_TARGETS } from "../machine/targets.js";
 import { OPLL_ROM_NAMES, romVoicesAs4op } from "../machine/chips/ym2413.js";
 import { envCycle } from "../machine/chips/ssg.js";
@@ -2116,8 +2116,9 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
         }
         if (n.tick < s0) {
           state = n;
-          // Carried in from the previous phrase; at the loop it starts over.
-          inSeg.push({ ...n, tick: 0, len: Math.min(e, s1) - s0, pre: undefined, tieIn: si !== loopIndex });
+          // Carried in from the previous phrase; at the loop only when the
+          // song's end holds that pitch too (heldOverLoop), else it starts over.
+          inSeg.push({ ...n, tick: 0, len: Math.min(e, s1) - s0, pre: undefined, tieIn: si !== loopIndex || heldOverLoop(notes, n, endTick) });
         } else {
           inSeg.push({ ...n, tick: n.tick - s0, len: Math.min(e, s1) - n.tick, pre: state ? n.pre : undefined });
           state = n;

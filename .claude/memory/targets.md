@@ -135,12 +135,9 @@ Open, in the order worth taking:
   sonic3clear fm1 93, dkc fm5 66, they_come_from_above fm3 89, organic_spring
   fm4/fm5 ~88. Two speeds a row each (3.5, 7.5 frames a row) drift a few
   frames a song from the 8.8 tempo increment (driver.md §3.2), not a fault.
-  shovelknight's 81% of pitches is mostly the scorer: FM2 has one key-on
-  more than Furnace (frame 896, tick 1344 of its import: a TIE at a bar,
-  where the preview writes key-off, the voice's TLs and key-on — not
-  reproduced in a short score), which shifts every later note's index; and
-  FM6's kick, whose 0280 slide Furnace runs two ticks into the row after
-  its note off while the next voice's burst (voice-hoist) lands there here.
+  shovelknight's pitch score is partly the scorer: FM6's kick, whose 0280
+  slide Furnace runs two ticks into the row after its note off while the
+  next voice's burst (voice-hoist) lands there here.
   An FM operator effect (11xx-1Dxx) under a sounding note waits for the next
   note (Furnace writes it at once). The SN noise (sms.cpp) as `:mode` and `:noise-rate`:
   mode 99.7% of its frames, its period where it follows tone 3 99.6% (±3%,
