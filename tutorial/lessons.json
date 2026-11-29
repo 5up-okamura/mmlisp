@@ -43,6 +43,18 @@
     ]
   },
   {
+    "id": "05-values",
+    "title": "Composing with values",
+    "steps": [
+      {"file": "01-accents", "title": "Accents", "check": {"match": ":vel\\s+\\[\\s*\\d+\\s+\\d+\\s+\\d+\\s+\\d+\\s*\\]"}, "answer": "(fm1 :len 16 :vel [15 9 12 9] c e g e c e g e c e g e c e g e)"},
+      {"file": "02-shapes", "title": "Shapes", "check": {"match": ":vel\\s+\\(", "velsMin": 3}, "answer": "(fm1 :len 8 :vel (linear 8..15 :len 1/1) c d e f g a b > c)"},
+      {"file": "03-chords", "title": "Chords", "check": {"match": "\\[\\s*0\\s+3\\s+7\\s+10\\s*\\]", "notesMin": 8}, "answer": "(fm1 :len 16\n  (for [n (+ 60 [0 4 7 11])] (note n))\n  (for [n (+ 57 [0 3 7 10])] (note n)))"},
+      {"file": "04-lines", "title": "Lines", "check": {"match": "\\(sin\\s"}, "answer": "(sqr1 :len 16 :snap [0 2 4 5 7 9 11]\n  (let [line (sin 0..12 :len 1/1)]\n    (for [i 0..15] (note (round (+ 72 line))))))"},
+      {"file": "05-chance", "title": "Chance", "check": {"match": ":seed\\s+(?!1(?!\\d))\\d"}, "answer": "(sqr1 :len 16 :seed 7 :snap [0 3 5 7 10]\n  (for [i 0..15] (note (+ 72 (noise 0..12)))))"},
+      {"file": "06-echoes", "title": "Echoes", "check": {"match": ":semi\\+\\s+\\["}, "answer": "(fm1 :len 16 (delay :vel+ [-2 -4 -6] :semi+ [4 7 11] :time 16)\n  c _ _ _ _ _ _ _ f _ _ _ _ _ _ _)"}
+    ]
+  },
+  {
     "id": "live",
     "group": "Tools",
     "title": "MMLisp Live",

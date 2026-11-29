@@ -211,7 +211,7 @@ export function collectDefs(roots, diagnostics) {
   const seDefs = new Map();
   const vals = new Map(); // (def-val name init) runtime value slots
   // (def-score :title "…" :composer "…" :author "…" :pcm-voices N) — the score's settings.
-  const fileMeta = { title: null, composer: null, author: null, pcmVoices: null, target: null };
+  const fileMeta = { title: null, composer: null, author: null, pcmVoices: null, target: null, seed: null };
   const imports = []; // (import "path") — [{path, src}]
   const mods = []; // (def-mod …) forms, read once the defs are known (parseModDef)
   const remaining = [];
@@ -543,9 +543,9 @@ function parseScoreDef(root, fileMeta, diagnostics) {
     const key = atomValue(items[k]);
     const v = items[k + 1];
     const field = { ":title": "title", ":composer": "composer", ":author": "author", ":pcm-voices": "pcmVoices",
-      ":target": "target" }[key];
+      ":target": "target", ":seed": "seed" }[key];
     if (!field) {
-      err(`unknown option ${key ?? describeNodeToken(items[k])} (takes :title :composer :author :pcm-voices :target)`, items[k]);
+      err(`unknown option ${key ?? describeNodeToken(items[k])} (takes :title :composer :author :pcm-voices :target :seed)`, items[k]);
       continue;
     }
     if (!v) {
@@ -565,6 +565,14 @@ function parseScoreDef(root, fileMeta, diagnostics) {
         pushDiag(diagnostics, "error", "E_PCM_VOICES",
           `def-score :pcm-voices takes 0-3 (got ${atomValue(v) ?? "a list"})`, nodeSrc(v), "global");
       else fileMeta.pcmVoices = n;
+    } else if (field === "seed") {
+      // The seed every stochastic curve takes when nothing nearer is written
+      // (language.md §11.1).
+      const r = readConstNumber(v, null, diagnostics, "global", nodeSrc(v));
+      if (r === undefined) continue; // the evaluator has said why
+      if (r === null || !Number.isInteger(r) || r < 0 || r > 0xffffffff)
+        err(`:seed takes a whole number 0..4294967295, not ${atomValue(v) ?? "a list"}`, v);
+      else fileMeta.seed = r >>> 0;
     } else if (field === "target") {
       // The machine the score is for (targets.js): a symbol, md or pc88.
       const name = v.kind === "atom" ? v.value : null;

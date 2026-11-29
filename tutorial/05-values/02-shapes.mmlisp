@@ -1,0 +1,5 @@
+; A curve on :vel is read by each note at its own time, so a phrase takes
+; the curve's shape: (linear 8..15 :len 1/1) grows over a bar. :gate* — how
+; much of its length a note sounds, 0 to 1 — takes one the same way.
+; Try: play the scale as a crescendo with a curve on :vel.
+(fm1 :len 8 c d e f g a b > c)

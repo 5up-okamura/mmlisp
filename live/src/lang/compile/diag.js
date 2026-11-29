@@ -12,6 +12,7 @@ export function describeNodeToken(node) {
   const atom = atomValue(node);
   if (atom !== null) return atom;
   if (node?.kind === "list") {
+    if (node.bracket === "[]") return "[...]";
     const head = atomValue(node.items?.[0]);
     return head ? `(${head} ...)` : "(...)";
   }

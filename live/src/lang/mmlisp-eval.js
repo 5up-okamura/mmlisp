@@ -23,7 +23,7 @@ const MAX_DEPTH = 32; // eval nesting guard, independent of def-expansion depth
 // A thrown evaluation failure. Caught at the value-position boundary
 // (evalScalarValue) and turned into one diagnostic; keeps evalNode recursion
 // free of result-plumbing.
-class EvalError extends Error {
+export class EvalError extends Error {
   constructor(code, message) {
     super(message);
     this.code = code;
@@ -37,10 +37,16 @@ export function makeEnv(parent = null) {
 }
 
 function envLookup(env, name) {
+  return envFrame(env, name)?.bindings.get(name);
+}
+
+// The frame that binds `name`: an item-position `let`'s frame carries the
+// tick it is written at (`origin`), where a curve it names starts (§7.2).
+function envFrame(env, name) {
   for (let e = env; e; e = e.parent) {
-    if (e.bindings.has(name)) return e.bindings.get(name);
+    if (e.bindings.has(name)) return e;
   }
-  return undefined;
+  return null;
 }
 
 // ── Value model ──────────────────────────────────────────────────────────
@@ -64,8 +70,27 @@ class Runtime {
   }
 }
 const isRuntime = (v) => v instanceof Runtime;
-const isSignal = (v) => v !== null && typeof v === "object" && !isRuntime(v);
+// A vector — `[15 9 12 9]` — is a JS array of numbers: a value only where the
+// position takes several (ctx.vectors), arithmetic on it elementwise (§7.1).
+const isVector = (v) => Array.isArray(v);
+const isSignal = (v) => v !== null && typeof v === "object" && !isRuntime(v) && !isVector(v);
+const VECTOR_HERE = "a vector goes where a word takes several values — a let, (for [n …]), :vel, a macro — not here";
 
+// A curve read at a moment (ctx.at, §5.4): where a note's word reads its
+// value, a curve is its value at the note's time — counted from where it is
+// written, or from the `let` that names it — and a `noise` curve one draw. A
+// probe (the word's first reading, to tell a value that moves) draws nothing.
+function curveAt(spec, frame, ctx) {
+  const at = ctx.at;
+  at.moved = at.timed = true; // a curve moves with time; a vector only by key-on
+  if (spec.curve === "noise" && !spec.steps && !spec.stages)
+    return at.probe ? Number(spec.from ?? 0) : drawNoise(spec, ctx);
+  // In (note …), a curve with no let of its own in the note stream would
+  // start at the note: refused (per-note.js noteMomentCtx).
+  if (frame?.origin === undefined && at.literalCurve) throw new EvalError("E_EVAL_TYPE", at.literalCurve);
+  const origin = frame?.origin ?? at.origin;
+  return at.sample(spec, Math.max(0, at.tick - origin));
+}
 // ── Affine arithmetic (scalar ⊕ signal stays symbolic) ─────────────────────
 // A running accumulator is either a scalar (spec === null → value = k) or an
 // affine transform of one signal (value = coeff·sample + offset). Only the four
@@ -351,17 +376,28 @@ const BUILTINS = new Map();
 // streams are the compile's (ctx.drawStreams, one Map per compileScore); the
 // other stochastic curves are movement, and stay curves.
 const isDraw = (v) => isSignal(v) && v.curve === "noise";
+// A curve's :seed put there by the track or the score, not written on the
+// curve (curves.js seedOf): its table is that seed's, but a draw comes from
+// the track's own stream. A symbol key: copied with the params, never in the IR.
+export const SEED_DEFAULT = Symbol("seed from the track or the score");
+// The stream a draw advances (ctx.seeds, curves.js): the track's own — its
+// curve's `:seed N` stream N there, else the track's current one — so an
+// edit on one track moves no other track's draws.
 function drawNoise(spec, ctx) {
-  const seed = (spec.params?.seed ?? STOCHASTIC_LUT_SEED) >>> 0;
+  const p = spec.params;
+  const own = p?.seed != null && !p[SEED_DEFAULT];
+  const seed = (own ? p.seed : ctx.seeds?.streamSeed ?? STOCHASTIC_LUT_SEED) >>> 0;
+  const key = own ? `${ctx.seeds?.track ?? "score"}|seed:${seed}` : ctx.seeds?.stream ?? `score|seed:${seed}`;
   const streams = ctx.drawStreams ?? (ctx.drawStreams = new Map());
-  let rng = streams.get(seed);
-  if (!rng) streams.set(seed, (rng = createSeededRng(seed)));
+  let rng = streams.get(key);
+  if (!rng) streams.set(key, (rng = createSeededRng(seed)));
   const from = Number(spec.from ?? 0), to = Number(spec.to ?? 0);
   return from + (to - from) * rng();
 }
 
 const scalarsOnly = (name, args, ctx) =>
   args.map((a) => {
+    if (isVector(a)) throw new EvalError("E_EVAL_TYPE", `(${name} …) takes a number, not a vector`);
     if (isRuntime(a))
       throw NOT_LOWERABLE(`${name} with a runtime value has no param-opcode lowering`);
     if (isSignal(a)) {
@@ -441,16 +477,18 @@ BUILTINS.set("mod", {
 // Comparisons and `not` give 1 or 0 — a number, as every value is — and
 // `if` (§7.6) takes any non-zero as true. They decide at compile time, so a
 // `$` value, known only on the driver, is E_EVAL_TYPE: the driver never branches.
-const decided = (name, args) => {
+const decided = (name, args, ctx) => {
+  args = args.map((a) => (isDraw(a) ? drawNoise(a, ctx) : a)); // (> (noise 0..1) 0.5): a draw
   for (const a of args) {
     if (isRuntime(a))
       throw new EvalError("E_EVAL_TYPE", `(${name} …) decides at compile time; a $value is read at run time`);
     if (isSignal(a)) throw new EvalError("E_EVAL_TYPE", `(${name} …) needs numbers, not a curve`);
+    if (isVector(a)) throw new EvalError("E_EVAL_TYPE", `(${name} …) decides one thing, not a vector`);
   }
   return args;
 };
-const compare = (test) => (a, _c, n) => {
-  decided(n, a);
+const compare = (test) => (a, c, n) => {
+  a = decided(n, a, c);
   for (let k = 1; k < a.length; k++) if (!test(a[k - 1], a[k])) return 0;
   return 1;
 };
@@ -459,7 +497,23 @@ BUILTINS.set("<", { arity: [2, null], apply: compare((x, y) => x < y) });
 BUILTINS.set(">", { arity: [2, null], apply: compare((x, y) => x > y) });
 BUILTINS.set("<=", { arity: [2, null], apply: compare((x, y) => x <= y) });
 BUILTINS.set(">=", { arity: [2, null], apply: compare((x, y) => x >= y) });
-BUILTINS.set("not", { arity: [1, 1], apply: (a, _c, n) => (decided(n, a)[0] === 0 ? 1 : 0) });
+BUILTINS.set("not", { arity: [1, 1], apply: (a, c, n) => (decided(n, a, c)[0] === 0 ? 1 : 0) });
+
+// A builtin over vectors, element by element (§7.1): a number stands for
+// every element, two vectors must be one length. A comparison decides one
+// thing at compile time, so it takes no vector.
+const DECIDING = new Set(["=", "<", ">", "<=", ">=", "not"]);
+function applyElementwise(builtin, args, ctx, head) {
+  args = args.map((a) => (isDraw(a) ? drawNoise(a, ctx) : a)); // (+ chord (noise 0..2)): a number
+  if (DECIDING.has(head)) throw new EvalError("E_EVAL_TYPE", `(${head} …) decides one thing, not a vector`);
+  const lens = [...new Set(args.filter(isVector).map((a) => a.length))];
+  if (lens.length > 1)
+    throw new EvalError("E_EVAL_VECTOR_LEN", `(${head} …) over vectors of ${lens.join(" and ")} values: element by element, they must be one length`);
+  if (args.some((a) => isRuntime(a) || isSignal(a)))
+    throw new EvalError("E_EVAL_TYPE", `(${head} …) over a vector takes numbers: a vector holds numbers, not a ${args.some(isRuntime) ? "$value" : "curve"}`);
+  return Array.from({ length: lens[0] }, (_, k) =>
+    builtin.apply(args.map((a) => (isVector(a) ? a[k] : a)), ctx, head));
+}
 
 // Value-producing heads that dispatch to the evaluator in value positions:
 // the builtins plus the `let` and `if` special forms (§7.2, §7.6).
@@ -525,7 +579,10 @@ function bindLet(items, env, ctx) {
   const child = makeEnv(env);
   for (const pair of letPairs(items[1])) {
     const name = bindName(pair[0], ctx, "let");
-    const value = evalNode(pair[1], child, { ...ctx, depth: ctx.depth + 1 });
+    // A let binds a vector as it binds a number, and a curve as a curve:
+    // where the name is read decides — its value at that moment, a `noise`
+    // one draw a use — whichever position the let itself is written in.
+    const value = evalNode(pair[1], child, { ...ctx, depth: ctx.depth + 1, vectors: true, draws: false, at: undefined });
     child.bindings.set(name, value);
   }
   return child;
@@ -566,7 +623,7 @@ function forValues(node, env, ctx) {
   }
   if (node.kind === "list" && node.bracket === "[]") {
     return node.items.filter((n) => n.kind !== "comment").map((n) => {
-      const v = evalNode(n, env, { ...ctx, depth: ctx.depth + 1 });
+      const v = evalNode(n, env, { ...ctx, depth: ctx.depth + 1, draws: true }); // [60 (noise 60..72)]: a draw
       if (typeof v !== "number") {
         throw new EvalError("E_EVAL_TYPE", isRuntime(v)
           ? "for: a $value is read at run time, so it cannot pick the passes"
@@ -575,7 +632,18 @@ function forValues(node, env, ctx) {
       return v;
     });
   }
-  throw new EvalError("E_FOR_VALUES", "for takes a name's values as A..B (integers) or [v …], e.g. (for [i 0..7] …)");
+  // An expression or a name that yields a vector: `(+ 60 chord)`, `scale`.
+  const named = node.kind === "atom" && envFrame(env, node.value);
+  if (named || (node.kind === "list" && node.bracket === "()")) {
+    const v = evalNode(node, env, { ...ctx, depth: ctx.depth + 1, vectors: true, draws: true });
+    if (isVector(v)) {
+      if (v.length > FOR_MAX) throw new EvalError("E_FOR_COUNT", `for: more than ${FOR_MAX} passes`);
+      return v;
+    }
+    if (isRuntime(v)) throw new EvalError("E_EVAL_TYPE", "for: a $value is read at run time, so it cannot pick the passes");
+    if (isSignal(v)) throw new EvalError("E_EVAL_TYPE", "for: a curve is not a list of numbers");
+  }
+  throw new EvalError("E_FOR_VALUES", "for takes a name's values as A..B (integers), [v …] or an expression that yields a vector, e.g. (for [i 0..7] …)");
 }
 function forEnvs(pairs, env, ctx) {
   if (!pairs.length) return [env];
@@ -617,8 +685,8 @@ export function evalFor(node, env, ctx) {
 
 // An `if`'s test, decided now: true when it is a non-zero number.
 function ifTest(node, env, ctx) {
-  const v = evalNode(node, env, { ...ctx, depth: ctx.depth + 1 });
-  return decided("if", [v])[0] !== 0;
+  const v = evalNode(node, env, { ...ctx, depth: ctx.depth + 1, draws: true });
+  return decided("if", [v], ctx)[0] !== 0;
 }
 
 /**
@@ -686,8 +754,14 @@ function evalNode(node, env, ctx) {
       return new Runtime([{ op: "fromval", ref }], ref);
     }
     // A `let`-bound name.
-    const bound = envLookup(env, v);
-    if (bound !== undefined) return bound;
+    const frame = envFrame(env, v);
+    if (frame) {
+      const bound = frame.bindings.get(v);
+      if (isVector(bound) && ctx.at) ctx.at.moved = true;
+      if (isSignal(bound) && ctx.at) return curveAt(bound, frame, ctx);
+      if (isDraw(bound) && ctx.draws) return drawNoise(bound, ctx); // a let's noise draws at each use
+      return bound;
+    }
     if (looksLikeMusicToken(v)) {
       throw new EvalError(
         "E_EVAL_OPERAND",
@@ -725,13 +799,24 @@ function evalNode(node, env, ctx) {
       return evalNode(pick, env, { ...ctx, depth: ctx.depth + 1 });
     }
 
+    // `[a b c]` → a vector, its elements numbers.
+    if (node.bracket === "[]") {
+      if (ctx.at) ctx.at.moved = true;
+      const out = items.map((n) => evalNode(n, env, { ...ctx, depth: ctx.depth + 1, draws: true }));
+      if (!out.length) throw new EvalError("E_EVAL_TYPE", "a vector holds at least one number");
+      if (!out.every((x) => typeof x === "number" && Number.isFinite(x)))
+        throw new EvalError("E_EVAL_TYPE", "a vector holds numbers");
+      return out;
+    }
+
     // Curve head → a symbolic signal (delegated to parseCurveSpec via ctx).
     if (head && ctx.curveNames && ctx.curveNames.has(head)) {
       const spec = ctx.parseCurve(node, env);
       if (!spec) {
         throw new EvalError("E_EVAL_UNKNOWN_HEAD", `bad curve '${head}'`);
       }
-      return spec;
+      if (ctx.at) return curveAt(spec, null, ctx);
+      return isDraw(spec) && ctx.draws ? drawNoise(spec, ctx) : spec;
     }
 
     const builtin = head && BUILTINS.get(head);
@@ -755,7 +840,11 @@ function evalNode(node, env, ctx) {
     const args = operands.map((n) =>
       evalNode(n, env, { ...ctx, depth: ctx.depth + 1 }),
     );
-    return builtin.apply(args, ctx, head);
+    // `(max chord)`: one vector's greatest element — given several values,
+    // min and max go element by element as the rest do.
+    if ((head === "min" || head === "max") && args.length === 1 && isVector(args[0]))
+      return Math[head](...args[0]);
+    return args.some(isVector) ? applyElementwise(builtin, args, ctx, head) : builtin.apply(args, ctx, head);
   }
 
   throw new EvalError("E_EVAL_OPERAND", "unrecognized node");
@@ -775,7 +864,11 @@ function evalNode(node, env, ctx) {
 export function evalValue(node, env, ctx) {
   try {
     const r = evalNode(node, env ?? makeEnv(null), { ...ctx, depth: 0 });
+    // A vector inside is arithmetic's (`(max chord)` is a number); one that
+    // is the value goes only where the position takes several.
+    if (isVector(r) && !ctx.vectors) throw new EvalError("E_EVAL_TYPE", VECTOR_HERE);
     if (isRuntime(r)) return { kind: "runtime", steps: r.steps };
+    if (isVector(r)) return { kind: "vector", values: r };
     return isSignal(r) ? { kind: "signal", spec: r } : { kind: "scalar", value: r };
   } catch (e) {
     if (e instanceof EvalError) {
@@ -791,11 +884,11 @@ export function evalValue(node, env, ctx) {
  * number, or null after a diagnostic — a signal result is `E_EVAL_TYPE`.
  */
 export function evalScalarValue(node, env, ctx) {
-  const r = evalValue(node, env, ctx);
+  const r = evalValue(node, env, { ...ctx, draws: true });
   if (r === null) return null;
-  if (r.kind === "runtime") {
+  if (r.kind === "runtime" || r.kind === "vector") {
     ctx.pushDiag(ctx.diagnostics, "error", "E_EVAL_TYPE",
-      "expected a number here, got a $value", ctx.src, ctx.trackName);
+      `expected a number here, got a ${r.kind === "vector" ? "vector" : "$value"}`, ctx.src, ctx.trackName);
     return null;
   }
   if (r.kind === "signal") {
@@ -834,7 +927,8 @@ export function evalLengthValue(node, env, ctx) {
     if (items.length !== 2) {
       throw new EvalError("E_EVAL_ARITY", `(${head} expr) takes one argument`);
     }
-    const v = evalNode(items[1], env ?? makeEnv(null), { ...ctx, depth: 0 });
+    const v = evalNode(items[1], env ?? makeEnv(null), { ...ctx, depth: 0, draws: true });
+    if (isVector(v)) throw new EvalError("E_EVAL_TYPE", `(${head} …) needs a number, got a vector`);
     if (isSignal(v) || isRuntime(v)) {
       throw new EvalError("E_EVAL_TYPE", `(${head} …) needs a number, got a ${isRuntime(v) ? "$value" : "signal"}`);
     }

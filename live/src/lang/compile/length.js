@@ -3,8 +3,9 @@
 // a per-note length, an octave or velocity shift) and a MIDI note's name.
 
 import { FRAME_HZ_NTSC } from "../../ir/timing.js";
-import { pushDiag, atomValue, nodeSrc } from "./diag.js";
-import { evalLengthValue, isEvalHead, evalScalarValue } from "../mmlisp-eval.js";
+import { pitchToMidi } from "../../ir/pitch.js";
+import { pushDiag, atomValue, nodeSrc, describeNodeToken } from "./diag.js";
+import { evalLengthValue, isEvalHead, evalScalarValue, lookupBound } from "../mmlisp-eval.js";
 
 // 96 ticks/quarter (384/whole). Divisible by both MMLisp's note fractions and
 // mucom's default 128-clock/whole grid (LCM 384), so imported 128th notes land
@@ -69,7 +70,7 @@ export function lengthTokenSeconds(token, bpm = 120) {
 
 // Inverse of framesToTicks: a tick duration → a frame count at `bpm`, on the
 // clock this compile targets.
-function ticksToFrames(ticks, bpm) {
+export function ticksToFrames(ticks, bpm) {
   if (!ticks) return ticks;
   return Math.max(1, Math.round((ticks * compileFrameHz * 60) / (bpm * PPQN)));
 }
@@ -273,28 +274,52 @@ export function resolveCurveHold(spec, bpm) {
   return spec;
 }
 
-// Resolve a length in a structural position: a plain length-token atom, a
-// `(ticks expr)` / `(frames expr)` unit bridge (§7.4), or a bare eval
-// expression whose numeric result is a note denominator — `(+ 2 2)` ≡ `4` ≡ a
-// quarter note, uniform with a literal number. Frames convert to ticks at the
-// active tempo, as an Nf length does (§4).
-export function resolveLengthNode(node, inherited, trackState, ctx, env) {
-  if (node && node.kind === "list") {
+// A length in a structural position (§7.4), in ticks — or null, with the
+// diagnostic said, when the node is not one. The one reader of every length a
+// track writes (`:len`, `:gate`, `:gate-`, `:shuffle-base`, `(note p len)`,
+// `(delay … :time)`, `(glide …)`), so each takes the same values and refuses
+// the same way: a length token; a `(ticks expr)` / `(frames expr)` bridge; an
+// expression or a `let` name, whose number is a note denominator — `(+ 2 2)` ≡
+// `4` ≡ a quarter note, uniform with a literal number. Frames convert to ticks
+// at the active tempo, as an Nf length does (§4). A length is decided at
+// compile time: a `$value`, a curve or a vector is not one.
+export function resolveLengthNode(node, trackState, ctx, env, what) {
+  const denominator = (n) => {
+    const d = Math.round(n);
+    if (d < 0) {
+      pushDiag(ctx.diagnostics, "error", "E_LENGTH_INVALID",
+        `${what} takes a length, and ${d} is a denominator below 0`, nodeSrc(node) ?? ctx.src, ctx.trackName);
+      return null;
+    }
+    return d === 0 ? 0 : Math.round(WHOLE_TICKS / d); // a denominator, like a literal
+  };
+  const v = atomValue(node);
+  if (node?.kind === "list" && node.bracket === "()") {
     const lv = evalLengthValue(node, env, ctx);
     if (lv) {
-      if (lv.unit === "error") return inherited;
-      return lv.unit === "frame"
-        ? framesToTicks(lv.value, trackState.currentTempo)
-        : lv.value;
+      if (lv.unit === "error") return null; // diagnostic already pushed
+      return lv.unit === "frame" ? framesToTicks(lv.value, trackState.currentTempo) : lv.value;
     }
     if (isEvalHead(atomValue(node.items?.[0]))) {
       const n = evalScalarValue(node, env, ctx);
-      if (n === null) return inherited; // diagnostic already pushed
-      const d = Math.round(n);
-      return d === 0 ? 0 : Math.round(WHOLE_TICKS / d); // denominator, like a literal
+      return n === null ? null : denominator(n); // null: diagnostic already pushed
+    }
+  } else if (v !== null) {
+    const t = parseLengthToken(v, null, trackState.currentTempo);
+    if (t !== null) return t;
+    // A `let` name is never a length token (E_LET_NAME), so the two can't meet.
+    if (lookupBound(env, v) !== undefined) {
+      const n = evalScalarValue(node, env, ctx);
+      return n === null ? null : denominator(n);
     }
   }
-  return parseLengthToken(atomValue(node), inherited, trackState.currentTempo);
+  const why = v?.startsWith("$")
+    ? " — a length is decided at compile time, and a $value is read on the driver"
+    : node?.kind === "list" && node.bracket === "[]" ? " — a vector is not one length" : "";
+  pushDiag(ctx.diagnostics, "error", "E_LENGTH_INVALID",
+    `${what} takes a length (8, 4., 24t, 20f, (ticks …), an expression), not ${describeNodeToken(node)}${why}`,
+    nodeSrc(node) ?? ctx.src, ctx.trackName);
+  return null;
 }
 
 // Positional curve-range sugar: `A..B` → { from: A, to: B }. Endpoints
@@ -316,6 +341,14 @@ export function midiToNoteParts(midi) {
     name: MIDI_NOTE_NAMES[((midi % 12) + 12) % 12],
     octave: Math.floor(midi / 12) - 1,
   };
+}
+
+// A pitch ("c4") moved by `semi` semitones, or null past MIDI's range.
+export function shiftPitch(pitch, semi) {
+  const midi = pitchToMidi(String(pitch)) + semi;
+  if (!(midi >= 0 && midi <= 127)) return null;
+  const { name, octave } = midiToNoteParts(midi);
+  return name + octave;
 }
 
 // A name that would be a note-stream token cannot be a `let` binding name

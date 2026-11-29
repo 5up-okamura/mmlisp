@@ -84,10 +84,100 @@ async function main() {
       src: "(fm1 (macro :vel [15 12 9] :step 0) c)",
       expected: ["W_MACRO_STEP_INVALID"],
     },
+    // Every length position reads one way (language.md §7.4): a length, or
+    // E_LENGTH_INVALID — never the old length kept in silence.
+    // A note's words read note by note (language.md §5.4): a curve at the
+    // note's time, a vector a key-on at a time; a loop that bakes it is said.
     {
-      label: "glide time typo",
-      src: "(fm1 (glide 8x) c e)",
-      expected: ["W_GLIDE_INVALID"],
+      label: "a note's words take a curve or a vector",
+      src: "(fm1 :len 8 :vel [15 9 12 9] c c _ c ~ c :vel+ (linear 0..-4 :len 1) c c " +
+        ":oct [4 5] c c > c :gate* (linear 1..0.5 :len 1/2) c c :vel (noise 8..15) c c " +
+        "(let [line (linear 0..12 :len 1/1) acc [15 9]] (for [i 0..3] (note (+ 60 line))) :vel (+ acc -1) c c))",
+      expected: [],
+    },
+    {
+      label: "a loop over a moving word is said, unless a vector comes round whole",
+      src: "(fm1 :len 8 :vel [15 9] (x 4 c c) :vel [15 9 12] (x 4 c c) (x 4 :vel [1 2 3] c))",
+      expected: ["W_LOOP_BAKES"],
+    },
+    {
+      label: "a curve written in (note …) is refused, a let names it",
+      src: "(fm1 (note (+ 60 (sin 0..12 :len 1/1))))",
+      expected: ["E_EVAL_TYPE"],
+    },
+    {
+      label: "a :gate* vector outside 0..1",
+      src: "(fm1 :gate* [1 1.5] c c)",
+      expected: ["E_GATE_INVALID"],
+    },
+    // Vectors (language.md §7.1): elementwise arithmetic, bound by a let,
+    // read where a word takes several values — refused elsewhere.
+    {
+      label: "vector arithmetic, a let's vector into for",
+      src: "(fm1 :len 8 (let [maj7 [0 4 7 11]] (for [n (+ 60 maj7)] (note n)) (for [n (- 72 maj7)] (note n))))",
+      expected: [],
+    },
+    {
+      label: "vectors refused where a word takes one value, or of two lengths",
+      src: "(fm1 :tl1 [1 2] c (let [v [1 2 3]] :tl1 v c :vel (+ v [1 2]) c (if (= v 1) c) (note v)))",
+      expected: ["E_EVAL_TYPE", "E_EVAL_TYPE", "E_EVAL_VECTOR_LEN", "E_EVAL_TYPE", "E_EVAL_TYPE"],
+    },
+    // `noise` is one draw wherever a number goes (language.md §11.1); the
+    // other stochastic curves still sweep nowhere inline.
+    {
+      label: "noise draws where a number goes",
+      src: "(def-fm vv init-fm :tl1 (noise 10..20)) (fm1 vv :vol (noise 20..30) :tl2 (+ 4 (noise 0..5)) " +
+        ":tl3 (linear :from 0 :to (noise 3..9) :len 1) (if (> (noise 0..1) 0.5) c d) (for [n [60 (noise 60..72)]] (note n)))",
+      expected: [],
+    },
+    {
+      label: "pink, perlin and brown sweep nowhere inline",
+      src: "(fm1 :vol (pink 20..30) c :tl1 (brown 0..9) c)",
+      expected: ["E_CURVE_MACRO_ONLY", "E_CURVE_MACRO_ONLY"],
+    },
+    // A seed from the nearest place written (language.md §11.1).
+    {
+      label: "seeds on the score and on a track",
+      src: "(def-score :seed 3) (fm1 :len 8 (note (+ 60 (noise 0..12))) :seed 7 (note (+ 60 (noise 0..12))) " +
+        "(macro :pitch (noise -9..9 :len 4f)) c)",
+      expected: [],
+    },
+    {
+      label: "a seed is a whole u32",
+      src: "(def-score :seed -1) (fm1 :seed 1.5 c :seed $x c)",
+      expected: ["E_SCORE_OPTION", "E_PARAM_VALUE", "E_PARAM_VALUE"],
+    },
+    // A tap's words (language.md §12): pitch, gate and pan beside vel.
+    {
+      label: "delay and echo taps move pitch, gate and pan",
+      src: "(fm1 :len 16 (delay 3 :vel+ -3 :semi+ 12 :time 16) c _ _ _ (delay :vel+ [-2 -4 -6] :semi+ [4 7 11] :time 16) c _ _ _ " +
+        "(delay 3 :gate* 0.6 :time 16) c _ _ _ :pan left (delay 4 :vel+ -2 :pan [right left right left] :time 16) c _ _ _ _ " +
+        "(delay :pan none) c (delay none) c e (echo 2 :vel+ -2 :semi+ 7))",
+      expected: [],
+    },
+    {
+      label: "tap words that disagree on the count, a word a form does not take",
+      src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +
+        "c (echo 2 :pan left) (delay 2 :tl1+ 3 :time 16) c)",
+      expected: ["E_DELAY_ARGS", "E_DELAY_ARGS", "E_ECHO_TARGET", "E_DELAY_TARGET"],
+    },
+    {
+      label: "a tap's pan is written back, so it must be known, and the channel must have one",
+      src: "(fm1 :len 16 :pan (sin -1..1 :len 1) (delay 2 :pan [left right] :time 16) c _ _) (sqr1 (delay 2 :pan [left right] :time 16) c)",
+      expected: ["E_UNSUPPORTED_TARGET", "E_DELAY_PAN"],
+    },
+    {
+      label: "length positions refuse what is not a length",
+      src: "(def-val s 4) (fm1 :len $s c :len [3 5] c :len (linear 3..9 :len 1) c :len 8x c " +
+        ":gate $s c :gate- [1 2] c :shuffle-base nonsense c (note 60 $s) (glide 8x) c " +
+        "(delay 2 :vel+ -1 :time $s) c)",
+      expected: Array(10).fill("E_LENGTH_INVALID"),
+    },
+    {
+      label: "length positions take a let name and an expression",
+      src: "(fm1 (let [half 2 step 16] :len half c :gate step c :gate- (ticks 12) c (note 60 half) " +
+        "(glide step) c (delay 2 :vel+ -1 :time step) c :shuffle-base step c))",
+      expected: [],
     },
     {
       label: "def-pcm number typo",
@@ -481,6 +571,29 @@ async function main() {
       expected: ["W_SONG_WRITE_RACE"],
     },
     {
+      // A let binds a curve as a curve in either position: a noise it names
+      // draws at each use, so (- n n) is two draws, not 0.
+      label: "a let's noise draws a use, in a value as in the stream",
+      src: "(fm1 :len 8 (note (+ 60 (let [n (noise 0..12)] (- n n)))))",
+      expected: [],
+      pitches: ["d3"],
+    },
+    {
+      // A tap's vector is the evaluator's, as any vector: names, expressions.
+      label: "a tap vector of expressions",
+      src: "(fm1 :len 4 (let [k 4] (delay :vel+ [-2 -4] :semi+ [k (+ k 3)] :time 8) c _ _ _))",
+      expected: [],
+      pitches: ["c4", "g4"],
+    },
+    {
+      // An envelope's :len in frames is ticks at the tempo: 60f is two beats
+      // at 120, four taps an eighth apart (the first under the note).
+      label: "a tap envelope a frame length long",
+      src: "(fm1 :len 4 (delay :vel+ (linear 0..-8 :len 60f) :time 8) c _ _ _)",
+      expected: [],
+      pitches: ["c4", "c4", "c4", "c4"],
+    },
+    {
       // Its body is still read: a :mode there has no part to ask.
       label: "a channel the machine has not, with a :mode",
       src: "(def-score :target pce)\n(noise :mode white1 :len 8 c)",
@@ -496,6 +609,11 @@ async function main() {
       const got = (result.ir?.tracks?.[0]?.events ?? []).filter((e) => e.cmd === "NOTE_ON").map((e) => e.tick);
       if (got.join(" ") !== testCase.onsets.join(" "))
         throw new Error(`${testCase.label}: key-ons expected [${testCase.onsets.join(" ")}], got [${got.join(" ")}]`);
+    }
+    if (testCase.pitches) {
+      const got = (result.ir?.tracks?.[0]?.events ?? []).filter((e) => e.cmd === "NOTE_ON").map((e) => e.args.pitch);
+      if (got.join(" ") !== testCase.pitches.join(" "))
+        throw new Error(`${testCase.label}: pitches expected [${testCase.pitches.join(" ")}], got [${got.join(" ")}]`);
     }
     if (testCase.csmOffs) {
       const got = (result.ir?.tracks ?? []).flatMap((t) => t.events).filter((e) => e.cmd === "CSM_OFF").map((e) => e.tick);

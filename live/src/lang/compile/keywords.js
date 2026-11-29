@@ -238,7 +238,7 @@ export const FRACTIONAL_TARGETS = new Set(["ENV_RATE", "PAN"]);
 // A `:keyword` the language already means something by — a target, a PCM
 // point, or one of the body keywords handled by name — or the `$time` source.
 const BODY_KEYWORDS = new Set(["oct", "len", "gate", "tempo", "shuffle", "shuffle-base",
-  "csm-rate", "mode", "vel", "time", "prio", "pcm-voices", "step"]);
+  "csm-rate", "mode", "vel", "time", "prio", "pcm-voices", "step", "seed"]);
 export function isLanguageKeyword(name) {
   const t = canonicalTarget(":" + name);
   return BODY_KEYWORDS.has(name) || SUPPORTED_TARGETS.has(t) || INLINE_TARGETS.has(t) ||

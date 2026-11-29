@@ -1,0 +1,49 @@
+; Chords and scales: each a vector of semitones from its root, so arithmetic
+; places it — (+ 60 maj7) is the chord on C, (+ 57 m7) on A, (- 72 maj)
+; hangs it down from C5 (language.md §7.1). A plain (def name [ … ]): one goes
+; wherever a word takes several values — for, a :semi arpeggio, :snap, a
+; delay's :semi+. See README.md.
+
+; ── Triads (named as chord symbols are: m is minor, dom7 is C7) ─────────
+
+(def maj [0 4 7])
+(def m [0 3 7])
+(def dim [0 3 6])
+(def aug [0 4 8])
+(def sus2 [0 2 7])
+(def sus4 [0 5 7])
+
+; ── Sixths and sevenths ──────────────────────────────────────────────────
+
+(def maj6 [0 4 7 9])
+(def m6 [0 3 7 9])
+(def maj7 [0 4 7 11])
+(def m7 [0 3 7 10])
+(def dom7 [0 4 7 10])
+(def m7b5 [0 3 6 10])
+(def dim7 [0 3 6 9])
+(def m-maj7 [0 3 7 11])
+(def aug7 [0 4 8 10])
+
+; ── Added tones and ninths ───────────────────────────────────────────────
+
+(def add9 [0 4 7 14])
+(def maj9 [0 4 7 11 14])
+(def m9 [0 3 7 10 14])
+(def dom9 [0 4 7 10 14])
+
+; ── Scales (pitch classes for :snap, steps for a run) ────────────────────
+
+(def major [0 2 4 5 7 9 11])
+(def minor [0 2 3 5 7 8 10])
+(def dorian [0 2 3 5 7 9 10])
+(def phrygian [0 1 3 5 7 8 10])
+(def lydian [0 2 4 6 7 9 11])
+(def mixolydian [0 2 4 5 7 9 10])
+(def locrian [0 1 3 5 6 8 10])
+(def harmonic-minor [0 2 3 5 7 8 11])
+(def melodic-minor [0 2 3 5 7 9 11])
+(def pentatonic [0 2 4 7 9])
+(def minor-pentatonic [0 3 5 7 10])
+(def blues [0 3 5 6 7 10])
+(def whole-tone [0 2 4 6 8 10])

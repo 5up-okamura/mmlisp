@@ -2,10 +2,12 @@
 // folded, the compile's seeded draw streams, a constant read at compile
 // time, a tempo sweep from a curve, a macro's curve as steps.
 
-import { sampleCurveUnit } from "../../ir/curves.js";
+import { sampleCurveUnit, STOCHASTIC_LUT_SEED } from "../../ir/curves.js";
 import { parseNumberLike, atomValue, pushDiag, parseIntLike, nodeSrc } from "./diag.js";
 import { parseRangeToken, parseLengthToken, isFrameToken, resolveCurveHold, isNoteStreamToken, framesToTicks, parseStepToken, resolveMacroLen } from "./length.js";
-import { lookupBound, isEvalHead, evalScalarValue, evalLengthValue, evalValue } from "../mmlisp-eval.js";
+import { lookupBound, isEvalHead, evalScalarValue, evalLengthValue, evalValue, SEED_DEFAULT } from "../mmlisp-eval.js";
+
+const STOCHASTIC_CURVE_NAMES = new Set(["noise", "pink", "perlin", "brown"]);
 
 // Curve function names recognized in inline curve specs (PARAM_SWEEP authoring)
 export const CURVE_NAMES = new Set([
@@ -177,7 +179,7 @@ export function curveParamToken(node, env, kind, key, head, dynOk, diagnostics, 
       const lv = evalLengthValue(node, env, ctx);
       if (lv) return lv.unit === "error" ? undefined : `${lv.value}${lv.unit === "frame" ? "f" : "t"}`;
     }
-    const r = evalValue(node, env, ctx);
+    const r = evalValue(node, env, { ...ctx, draws: true }); // a `noise` there is one draw
     if (!r) return undefined;
     if (r.kind === "runtime") return runtime();
     if (r.kind === "signal")
@@ -257,7 +259,7 @@ export function parseCurveSpec(
     ":leak",
     ":seed",
   ]);
-  const STOCHASTIC_CURVES = new Set(["noise", "pink", "perlin", "brown"]);
+  const STOCHASTIC_CURVES = STOCHASTIC_CURVE_NAMES;
   const LOOP_WAVE_CURVES = new Set([
     "sin",
     "triangle",
@@ -616,6 +618,7 @@ export function parseCurveSpec(
   if (waitTicks !== null) spec.waitTicks = waitTicks;
   if (waitFrames !== null) spec.waitFrames = waitFrames;
   if (waitKeyOff) spec.waitKeyOff = true;
+  if (seedOf(head, params)) hasParams = true;
   if (hasParams) spec.params = params;
   if (hasDyn) spec.dyn = dyn;
   if (holdLen) {
@@ -661,17 +664,64 @@ function foldCurveValues(spec, fn) {
   return { ...spec, from: fn(spec.from ?? 0), to: fn(spec.to ?? 0) };
 }
 
-// The compile's `noise` draw streams, one per seed (mmlisp-eval drawNoise):
-// a score always draws the same, from the top.
+// The compile's `noise` draw streams (mmlisp-eval drawNoise): a score always
+// draws the same, from the top.
 let drawStreams = new Map();
-export function resetDrawStreams() {
+
+// The seeds a curve takes when it writes none (language.md §11.1), the
+// nearest written: the track's `:seed`, else the score's `(def-score :seed)`.
+// That seed is a stochastic curve's table (`lut`, null: the curve's own
+// default) — a table is not a stream, so it is the same however the score is
+// edited, and a seed a channel would bake a table a channel. A draw is a
+// stream in compile order: with no seed written on the track, it is the
+// channel's own (the score's seed and the channel's name), so an edit on one
+// track moves no other's draws; a track's `:seed N` starts stream N over.
+//
+// Every stream is a track's: `track` is its key (`fm1:8`, a :prio layer's
+// own, `se:hit:fm1`), "score" outside the tracks (the voices, the mods).
+let scoreSeed = null;
+let seeds = null;
+function trackSeeds(track) {
+  const base = String(scoreSeed ?? STOCHASTIC_LUT_SEED) + ":" + track;
+  let h = 0x811c9dc5; // FNV-1a
+  for (let k = 0; k < base.length; k++) h = Math.imul(h ^ base.charCodeAt(k), 0x01000193);
+  return { track, lut: scoreSeed, stream: `${track}|default`, streamSeed: h >>> 0 };
+}
+export function resetDrawStreams(seed = null) {
   drawStreams = new Map();
+  scoreSeed = seed;
+  seeds = trackSeeds("score");
+}
+// A track's body compiles from here: its seeds are the ones curves take.
+export function enterTrackSeeds(trackState, track) {
+  seeds = trackState.seeds ??= trackSeeds(track);
+}
+// Out of the tracks again (the def-mods): the score's.
+export function enterScoreSeeds() {
+  seeds = trackSeeds("score");
+}
+// `:seed N` on a track: the seed from here, its stream from its start.
+export function writeTrackSeed(trackState, n) {
+  const seed = n >>> 0, { track } = trackState.seeds;
+  trackState.seeds = { track, lut: seed, stream: `${track}|seed:${seed}`, streamSeed: seed };
+  drawStreams.delete(trackState.seeds.stream);
+  seeds = trackState.seeds;
+}
+// A stochastic curve that writes no :seed takes the track's or the score's.
+function seedOf(head, params) {
+  if (params.seed != null || seeds?.lut == null || !STOCHASTIC_CURVE_NAMES.has(head)) return false;
+  params.seed = seeds.lut;
+  params[SEED_DEFAULT] = true;
+  return true;
 }
 export function makeEvalCtx(diagnostics, trackName, src, typedDefs = null, stepFrames = 1) {
   return {
     pushDiag,
     diagnostics,
-    drawStreams,
+    // Read when used: a context outlives the track it was made in only as
+    // a note's term (per-note.js), which reads in its own track.
+    get drawStreams() { return drawStreams; },
+    get seeds() { return seeds; },
     trackName,
     src,
     curveNames: CURVE_NAMES,

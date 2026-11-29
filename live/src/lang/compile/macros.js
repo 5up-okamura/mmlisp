@@ -48,35 +48,6 @@ export function clearMacroTarget(trackState, irTarget) {
     delete trackState.activeMacros[irTarget];
 }
 
-// Resolve a (delay …) spec into concrete per-tap velocities, RELATIVE to
-// the source note's vel. `param` = a regular ramp from `:by` (additive on :vel /
-// geometric on :vel*); `list` = explicit per-tap deltas/ratios; `curve` = a
-// relative envelope whose tap count is :len ÷ spacing. mode "add"|"mul".
-export function resolveDelayVels(spec, delayTicks, srcVel) {
-  if (!spec || !(delayTicks > 0)) return null;
-  const mul = spec.mode === "mul";
-  const apply = (rel) => clampForTarget("VEL", mul ? srcVel * rel : srcVel + rel);
-  if (spec.type === "param") {
-    const by = spec.by ?? 0;
-    const out = [];
-    for (let k = 1; k <= spec.count; k++) out.push(apply(mul ? Math.pow(by, k) : by * k));
-    return out.length ? out : null;
-  }
-  if (spec.type === "list") {
-    return spec.list.length ? spec.list.map(apply) : null;
-  }
-  if (spec.type === "curve") {
-    const { from = 0, to = 0, frames = 0, curve = "linear", params } = spec;
-    const count = Math.floor(frames / delayTicks);
-    if (count < 1) return null;
-    const out = [];
-    for (let k = 1; k <= count; k++)
-      out.push(apply(from + (to - from) * sampleCurveUnit(curve, k / count, params)));
-    return out;
-  }
-  return null;
-}
-
 // Largest numeric value in a :vel macro — the reference peak for echo scaling.
 export function velMacroPeak(spec) {
   if (!spec) return 0;
@@ -444,7 +415,7 @@ export function parseMacroSpec(
           const r = evalMacroNode(it);
           if (r?.kind === "signal" && !r.spec.steps) spec = r.spec;
           else if (r?.kind === "scalar") spec = stepStage(clampVal(r.value));
-          else if (r) bad(it, "a stage is a curve, a number or (wait …)");
+          else if (r) bad(it, `a stage is a curve, a number or (wait …)${r.kind === "vector" ? " — a vector is several steps: write them into the [ … ]" : ""}`);
         } else {
           const b = boundOf(it);
           const n = typeof b === "number" ? roundVal(b) : tokenValue(val);
@@ -536,6 +507,7 @@ export function parseMacroSpec(
   function evalMacroNode(n) {
     return evalValue(n, env ?? makeEnv(null), {
       ...makeEvalCtx(diagnostics, trackName, nodeSrc(n), null, macroStepFramesForEval(step)),
+      vectors: true, // `(+ 12 maj7)`: a step a value, as a written [ … ]
       // A slot's name, in its FROM_VAL form; an unknown one degrades the
       // scaled macro to a plain one at export.
       macro: true,
@@ -547,6 +519,9 @@ export function parseMacroSpec(
   // float step vector; a symbolic (affine-folded) curve stays a curve; a number
   // is a constant, held.
   function macroSpecOf(r) {
+    // A vector is the steps written out: no #sus, so it plays once and holds.
+    if (r.kind === "vector")
+      return { type: "steps", steps: r.values.map(clampVal), loopIndex: null, releaseIndex: null };
     if (r.kind === "signal") requireCurveFrom(r.spec, diagnostics, trackName, "a macro");
     if (r.kind === "scalar")
       return { type: "steps", steps: [clampVal(r.value)], loopIndex: 0, releaseIndex: null };

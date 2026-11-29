@@ -6,7 +6,7 @@ import { parseCurveSpec, requireCurveFrom, makeEvalCtx } from "./curves.js";
 import { pushDiag, atomValue, parseNumberLike, nodeSrc } from "./diag.js";
 import { targetDiag, canonicalTarget, TARGET_SYMBOLS, SET_ONLY_TARGETS, FRACTIONAL_TARGETS, opSuffix, velSensSixteenths } from "./keywords.js";
 import { lengthTokenSeconds } from "./length.js";
-import { lookupBound, evalValue, evalScalarValue } from "../mmlisp-eval.js";
+import { lookupBound, evalValue } from "../mmlisp-eval.js";
 
 // A PCM point (`:pcm-start` …, inline or in a (param-set …)) is a length
 // everywhere: the literal, and both ends of a curve. The IR carries SECONDS;
@@ -131,7 +131,9 @@ export function readValue(node, env, ctx) {
     )
       return { kind: "symbol", value: v };
   }
-  const r = evalValue(node, env, ctx);
+  // A `noise` curve in a word written inline is one draw (§11.1): an inline
+  // sweep could not carry random values, and a number is what the word reads.
+  const r = evalValue(node, env, { ...ctx, draws: true });
   if (r?.kind === "runtime") r.node = node;
   return r;
 }
@@ -238,20 +240,17 @@ export function warnEnvLevel(trackState, sym, diagnostics, src, trackName) {
 export function writeSnap(sym, op, valueNode, env, vals, push, diagnostics, src, trackName, typedDefs) {
   const err = (msg) => pushDiag(diagnostics, "error", "E_PARAM_VALUE", msg, src, trackName);
   if (op) return err(`${sym} is a mask; it has no '${op}' form`);
-  if (valueNode?.kind === "list" && valueNode.bracket === "[]") {
+  // The pitch classes are a vector: written, named, or computed — `(+ 2 major)`.
+  const v = readValue(valueNode, env, { ...valueCtx("SNAP", vals, diagnostics, trackName, src, typedDefs), vectors: true });
+  if (!v) return;
+  if (v.kind === "vector") {
     let mask = 0;
-    for (const item of valueNode.items.filter((n) => n.kind !== "comment")) {
-      const v = evalScalarValue(item, env, makeEvalCtx(diagnostics, trackName, src, typedDefs));
-      if (v === null) return;
-      if (!Number.isInteger(v)) return err(`:snap takes whole pitch classes, not ${v}`);
-      mask |= 1 << (((v % 12) + 12) % 12);
+    for (const pc of v.values) {
+      if (!Number.isInteger(pc)) return err(`:snap takes whole pitch classes, not ${pc}`);
+      mask |= 1 << (((pc % 12) + 12) % 12);
     }
     push("PARAM_SET", { target: "SNAP", value: mask });
-    return;
-  }
-  const v = readValue(valueNode, env, valueCtx("SNAP", vals, diagnostics, trackName, src, typedDefs));
-  if (!v) return;
-  if (v.kind === "none") push("PARAM_SET", { target: "SNAP", value: 0 });
+  } else if (v.kind === "none") push("PARAM_SET", { target: "SNAP", value: 0 });
   else if (v.kind === "scalar") push("PARAM_SET", { target: "SNAP", value: Math.round(v.value) });
   else if (v.kind === "runtime") emitRuntime(v.steps, "SNAP", push, diagnostics, trackName, src);
   else err(`:snap takes pitch classes [0 4 7], a mask, a $value or none, not a ${v.kind === "signal" ? "curve" : `'${v.value}'`}`);

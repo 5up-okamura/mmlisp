@@ -1,0 +1,7 @@
+; A curve can be the melody. let names one where it is written, and each
+; (note …) after reads it at its own time; :snap keeps the notes on the
+; pitch classes it lists — here C major.
+; Try: make the line rise and come back — sin in place of linear.
+(sqr1 :len 16 :snap [0 2 4 5 7 9 11]
+  (let [line (linear 0..12 :len 1/1)]
+    (for [i 0..15] (note (round (+ 72 line))))))

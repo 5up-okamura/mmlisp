@@ -1,0 +1,6 @@
+; (noise A..B) where a number goes is one draw between A and B — and the
+; same score always draws the same, so a phrase found by chance stays.
+; :seed picks which roll the track plays.
+; Try: roll another phrase — change the seed, and keep one you like.
+(sqr1 :len 16 :seed 1 :snap [0 3 5 7 10]
+  (for [i 0..15] (note (+ 72 (noise 0..12)))))

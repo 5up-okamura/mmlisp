@@ -3,12 +3,14 @@
 // replays and taps, the shuffle, the delay stamp.
 
 import { csmTimerHz, csmTimerPeriod, pitchToMidi, midiToHz } from "../../ir/pitch.js";
-import { makeEvalCtx, isConstNumberNode, readConstNumber, requireCurveFrom } from "./curves.js";
-import { parseNumberLike, pushDiag, nodeSrc, atomValue } from "./diag.js";
+import { makeEvalCtx } from "./curves.js";
+import { parseNumberLike, pushDiag, nodeSrc } from "./diag.js";
 import { targetDiag, PITCHED_PCM_MACRO_ARG_KEYS, PCM_MACRO_ARG_KEYS } from "./keywords.js";
-import { resolveGateTicks, resolveMacroLen, midiToNoteParts, resolveLengthNode } from "./length.js";
-import { scaleMacroValues, addMacroValues, resolveDelayVels } from "./macros.js";
-import { evalScalarValue, evalValue } from "../mmlisp-eval.js";
+import { resolveGateTicks, resolveMacroLen, midiToNoteParts, resolveLengthNode, shiftPitch } from "./length.js";
+import { keyOnWords, noteMomentCtx } from "./per-note.js";
+import { scaleMacroValues, addMacroValues } from "./macros.js";
+import { resolveTaps } from "./taps.js";
+import { evalScalarValue } from "../mmlisp-eval.js";
 
 // Offset macros (pitch/semi) keep their absolute values but record whether the
 // operator was `+` (additive: compose with the channel's live pitch offset at
@@ -181,6 +183,9 @@ export function editableContext(state, length, note = null) {
 }
 
 export function emitEditableNote(state, name, nominal, events, diagnostics, src, trackName) {
+  // A key-on reads the words that move note by note; a tie's or a slur's
+  // second half keeps what the struck note read (per-note.js).
+  if (!state.pendingLegato) keyOnWords(state, diagnostics, src, trackName);
   const context = state.noteAnalysis ? editableContext(state, nominal, name) : null;
   if (context && state.pendingLegato) context.tied = true;
   const start = events.length;
@@ -443,7 +448,9 @@ export function emitEvalNote(node, trackState, events, diagnostics, trackName, t
     pushDiag(diagnostics, "error", "E_NOTE_ARGS", "(note expr [len]) takes a pitch and optional length", nodeSrc(node), trackName);
     return;
   }
-  const scalar = evalScalarValue(items[1], env, ctx);
+  if (!trackState.pendingLegato) keyOnWords(trackState, diagnostics, nodeSrc(node), trackName);
+  // The pitch is read at this note: a curve a `let` names, at the note's time.
+  const scalar = evalScalarValue(items[1], env, noteMomentCtx(trackState, ctx));
   if (scalar === null) return; // diagnostic already pushed
   const midi = Math.round(scalar);
   if (midi < 0 || midi > 127) {
@@ -452,8 +459,9 @@ export function emitEvalNote(node, trackState, events, diagnostics, trackName, t
   }
   const hasLen = items.length === 3;
   const lengthTicks = hasLen
-    ? resolveLengthNode(items[2], trackState.defaultLength, trackState, ctx, env)
+    ? resolveLengthNode(items[2], trackState, ctx, env, "(note …)'s length")
     : trackState.defaultLength;
+  if (lengthTicks === null) return; // the length's diagnostic is said
   // The shuffle warps the written length (§5.2).
   const ticks = resolveShuffleTicks(lengthTicks, trackState, diagnostics, nodeSrc(node), trackName);
   const { name, octave } = midiToNoteParts(midi);
@@ -728,63 +736,6 @@ function pushRecentNote(trackState, pitch, length, gateSpec, vel, pcm = null) {
   if (hist.length > 9) hist.shift();
 }
 
-// The shared arguments of (echo …) and (delay …): `[N] :vel+|:vel* V`, then
-// `:key value` options. `:vel+` adds per tap and `:vel*` multiplies, relative
-// to the source note (§12). V is the per-tap step — a number, with N taps
-// (tap k is vel + k·V, or vel · V^k); the taps themselves — `[a b c]`, each
-// relative to the source; or an envelope — a curve whose taps are its :len ÷
-// the spacing. Returns { spec, opts } (spec as resolveDelayVels reads it) or
-// null after a diagnostic.
-export function readTapArgs(form, items, env, ctx, diagnostics, trackName, src) {
-  const code = form === "echo" ? "E_ECHO" : "E_DELAY";
-  const fail = (suffix, msg) => {
-    pushDiag(diagnostics, "error", `${code}_${suffix}`, msg, src, trackName);
-    return null;
-  };
-  let j = 1;
-  const countValue = isConstNumberNode(items[j], env)
-    ? readConstNumber(items[j], env, diagnostics, trackName, src, ctx.typedDefs ?? null)
-    : null;
-  if (countValue === undefined) return null; // the evaluator has said why
-  const count = countValue === null ? null : Math.round(countValue);
-  if (count !== null) j++;
-  const kw = atomValue(items[j]);
-  if (kw !== ":vel+" && kw !== ":vel*")
-    return fail("TARGET", `(${form} …) writes :vel+ (add per tap) or :vel* (multiply per tap), not ${kw ?? "nothing"}`);
-  const mode = kw === ":vel*" ? "mul" : "add";
-  const vNode = items[j + 1];
-  const opts = {}, optNodes = {};
-  for (let k = j + 2; k + 1 < items.length; k += 2) {
-    opts[atomValue(items[k])] = atomValue(items[k + 1]);
-    optNodes[atomValue(items[k])] = items[k + 1];
-  }
-  let spec;
-  if (vNode?.kind === "list" && vNode.bracket === "[]") {
-    if (count !== null)
-      return fail("ARGS", `(${form} …): a vector gives the taps itself — drop the count ${count}`);
-    const list = vNode.items.filter((n) => n.kind !== "comment").map((n) => parseNumberLike(atomValue(n)));
-    if (!list.length || list.some((v) => v === null))
-      return fail("ARGS", `(${form} …): a tap vector holds numbers`);
-    spec = { mode, type: "list", list };
-  } else {
-    const r = vNode ? evalValue(vNode, env, ctx) : null;
-    if (!r) return vNode ? null : fail("ARGS", `(${form} …) needs a value after ${kw}`);
-    if (r.kind === "signal") {
-      if (r.spec.steps || r.spec.stages)
-        return fail("ARGS", `(${form} …): the envelope is one curve`);
-      if (count !== null)
-        return fail("ARGS", `(${form} …): a curve gives the taps by its :len — drop the count ${count}`);
-      requireCurveFrom(r.spec, diagnostics, trackName, `(${form} …)`, src);
-      spec = { mode, type: "curve", ...r.spec };
-    } else {
-      if (count === null)
-        return fail("ARGS", `(${form} …): a per-tap step needs the tap count first — (${form} 3 ${kw} ${r.value}…)`);
-      spec = { mode, type: "param", count: Math.max(1, count), by: r.value };
-    }
-  }
-  return { spec, opts, optNodes };
-}
-
 // (echo …): replay the single note `back` positions back (back=1 = the last
 // note), once per tap (1..count), each modulating `target` relative to that
 // note's own value. Advances trackState.tick so the phrase lengthens. This
@@ -801,27 +752,32 @@ export function emitEchoReplay(trackState, events, spec, back, src) {
   // length, which is also what an envelope's tap count divides by.
   const nominal = trackState.defaultLength;
   const gate = trackState.defaultGate;
-  for (const vel of resolveDelayVels(spec, nominal, note.vel ?? 15) ?? []) {
+  for (const tap of resolveTaps(spec, nominal, note.vel ?? 15)) {
     const len = resolveShuffleTicks(nominal, trackState); // a tap is a slot of the grid (§5.2)
+    const vel = tap.vel ?? note.vel ?? 15;
+    const pitch = tap.semi ? shiftPitch(note.pitch, tap.semi) : note.pitch;
+    // `:gate*` a ratio of the slot's sounding length, as the current gate gives it.
+    const tapGate = tap.gate == null ? gate : { type: "ticks", value: Math.max(1, Math.round(resolveGateTicks(gate, len) * tap.gate)) };
+    if (pitch === null) { trackState.tick += len; continue; } // past MIDI's range: a rest
     if (note.pcm) {
       pushPcmNote(trackState, events, {
-        ...note.pcm, pitch: note.pitch, length: len, gateSpec: gate, vel, macros: null,
+        ...note.pcm, pitch, length: len, gateSpec: tapGate, vel, macros: null,
       }, src);
       trackState.tick += len;
       continue;
     }
-    startWithoutGlide(trackState, note.pitch, events, src);
+    startWithoutGlide(trackState, pitch, events, src);
     // An FM3 operator's note is its own pitch write plus an operator-keyed
     // NOTE_ON, as a written one is.
     const op = trackState.isFm3OpTrack ? trackState.fm3OpIndex : null;
     if (op !== null)
-      events.push({ tick: trackState.tick, cmd: "FM3_OP_PITCH", args: { op, pitch: note.pitch }, src });
+      events.push({ tick: trackState.tick, cmd: "FM3_OP_PITCH", args: { op, pitch }, src });
     const ev = {
       tick: trackState.tick,
       cmd: "NOTE_ON",
       args: op !== null
-        ? makeFm3OpNoteArgs(note.pitch, len, gate, vel, op, null)
-        : makeNoteArgs(note.pitch, len, gate, vel, null),
+        ? makeFm3OpNoteArgs(pitch, len, tapGate, vel, op, null)
+        : makeNoteArgs(pitch, len, tapGate, vel, null),
       src,
     };
     // The voice the tap plays, for a def-mod :voice, as a written note's.
@@ -835,12 +791,8 @@ export function emitEchoReplay(trackState, events, spec, back, src) {
 // post-pass (expandTrackDelays) can generate echoes from it.
 function stampDelay(ev, trackState) {
   if (!(trackState.delayTicks > 0) || !trackState.delaySpec) return;
-  const vels = resolveDelayVels(
-    trackState.delaySpec,
-    trackState.delayTicks,
-    ev.args?.vel ?? 15,
-  );
-  if (vels && vels.length) ev._delay = { ticks: trackState.delayTicks, vels };
+  const taps = resolveTaps(trackState.delaySpec, trackState.delayTicks, ev.args?.vel ?? 15);
+  if (taps.length) ev._delay = { ticks: trackState.delayTicks, taps };
 }
 
 // How many passes of a loop body it takes to come back to the same place in

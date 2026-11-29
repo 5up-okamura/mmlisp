@@ -114,7 +114,7 @@ export function resolveWaves(waveDefs, typedDefs, defs, paramDefs, diagnostics) 
         const items = at.items.filter((n) => n.kind !== "comment");
         const vals = items.map((n) => {
           const e = expanded(n);
-          const v = e && !exprHasValRef(e) ? evalValue(e, makeEnv(null), ctx) : null;
+          const v = e && !exprHasValRef(e) ? evalValue(e, makeEnv(null), { ...ctx, draws: true }) : null;
           if (v?.kind !== "scalar") err(`a :wave value is a number, not ${atomValue(n) ?? "a list"}`, nodeSrc(n));
           return v?.kind === "scalar" ? Math.round(v.value) : 0;
         });
@@ -313,7 +313,7 @@ export function resolveVoices(typedDefs, defs, paramDefs, diagnostics, velSens =
       // A snippet constant (`(def lvl 40)`) expands to its one node first.
       const expanded = expandNode(td.items[k + 1], defs, paramDefs, 0, diagnostics);
       const v = expanded.length === 1 && !exprHasValRef(expanded[0])
-        ? evalValue(expanded[0], makeEnv(null), ctx)
+        ? evalValue(expanded[0], makeEnv(null), { ...ctx, draws: true })
         : null;
       if (v?.kind === "scalar" && target === VOICE_KEY &&
           (Math.round(v.value) < 0 || Math.round(v.value) > 127))

@@ -1,0 +1,6 @@
+; (delay …) answers every note with taps, :time apart: :vel+ [-2 -4 -6] is
+; three, each softer than the note. A tap can move as well — :semi+ its
+; pitch in semitones, :pan its side.
+; Try: make the taps climb a chord with :semi+ [4 7 11].
+(fm1 :len 16 (delay :vel+ [-2 -4 -6] :time 16)
+  c _ _ _ _ _ _ _ f _ _ _ _ _ _ _)

@@ -1,0 +1,9 @@
+; A chord is a vector of semitones from its root. Arithmetic on a vector
+; goes element by element, so (+ 60 [0 4 7 11]) is C major seventh on
+; middle C (note 60); (for [n …] …) writes its body once for each value,
+; and (note n) plays a note by its number.
+; Try: follow it with A minor seventh — [0 3 7 10] on 57.
+; Tip: (import "presets/chords/set.mmlisp") names the chords and the
+; scales — (+ 60 maj7), (+ 57 m7), :snap dorian.
+(fm1 :len 16
+  (for [n (+ 60 [0 4 7 11])] (note n)))

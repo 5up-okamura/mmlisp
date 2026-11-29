@@ -408,6 +408,88 @@ written another way (a `$` in the value itself, §7.1.2 of the reference).
 
 ---
 
+## 7c. Composing with Values
+
+The forms above combine. A few ways they work together, each a value the
+compiler reads somewhere a word takes one — a chord is a vector, a phrase's
+shape a curve, a random choice a seed.
+
+**Chords and scales are vectors.** `[0 4 7 11]` is a chord as semitones from
+its root, and arithmetic on a vector goes element by element, so adding the
+root places it. `presets/chords` names the common ones:
+
+```lisp
+(import "presets/chords/set.mmlisp")   ; maj m dim … maj7 m7 dom7 … major dorian blues …
+
+(fm1 :len 16 (for [n (+ 60 maj7)] (note n)) (for [n (+ 57 m7)] (note n)))  ; Cmaj7, Am7
+(fm2 :len 2 (macro :step 16 :semi maj7 :keyon 1) c a)                     ; the same chords as an arpeggio
+(fm3 :len 8 :snap dorian c d e f g a b > c)                                 ; a run kept in C dorian
+```
+
+**A note's own words move note by note.** Write a curve or a vector on
+`:vel`, `:oct` or `:gate*` and each note reads it as it strikes — a curve at
+the note's time, a vector one element a note. Inside a `(macro …)` a value
+moves within a note; on the word it moves from note to note:
+
+```lisp
+(fm1 :len 16 :vel [15 9 12 9] c c c c c c c c)                 ; an accent pattern
+(fm2 :len 8 :vel (linear 8..15 :len 2/1) c d e f g a b > c)    ; a crescendo over two bars
+(fm3 :len 8 :gate* (linear 1..0.3 :len 1/1) c d e f g a b > c) ; legato into staccato
+```
+
+A loop's body is written once, so `(x 4 …)` plays the first pass's values
+four times and says so (`W_LOOP_BAKES`) — but a vector that comes round
+whole each pass, like the accent above over four notes, plays as written.
+
+**A line from a curve.** A curve a `let` names starts where the `let` is, and
+a `(note …)` inside reads it at its own time — the curve is the melody's
+contour:
+
+```lisp
+(sqr1 :len 16 :snap major
+  (let [line (sin 0..12 :len 1/1)]
+    (for [i 0..15] (note (round (+ 72 line))))))   ; up and back down over a bar, in C major
+```
+
+**Random, then chosen.** A `noise` where a number goes is one draw, and the
+same score always draws the same — randomness as a way to compose, not a
+different song each play. `:seed` picks the roll: on a track it holds the
+phrase after it whatever is written before, and `(def-score :seed N)` rolls
+the whole score again. `brown` walks rather than jumps:
+
+```lisp
+(sqr2 :len 16 :seed 7 :snap minor-pentatonic
+  (for [i 0..15] (note (+ 72 (noise 0..12)))))           ; sixteen draws in C minor pentatonic, held by seed 7
+(sqr3 :len 16 :vel (noise 10..15)                        ; a hand's unevenness, one draw a note
+  (let [walk (brown -7..7 :len 2/1 :seed 3)]
+    (for [i 0..15] (note (round (+ 60 walk))))))          ; a melody that wanders
+```
+
+Listen, change the seed, keep the one you like.
+
+**A riff that moves each pass, at run time.** A value of the score's own
+(`def-val`, §18b) changes while the song plays, so one bar of data can climb
+through a progression without being written out — and a game can write the
+same slot:
+
+```lisp
+(def-val root 0)
+(def riff c e g > c < b g e d)
+(fm1 :len 8 #top :pitch $root riff :root+ 500 (go top 4))  ; up a fourth each pass
+```
+
+**Echoes that change.** A `(delay …)` tap can move its pitch (`:semi+`),
+its length (`:gate*`) and its pan (`:pan`) as well as its level, each read
+the way `:vel+` is; and a voice whose modulator takes the velocity
+(`:vel1`–`:vel4`, language.md §6) returns duller as each tap returns quieter:
+
+```lisp
+(fm1 :len 16 (delay :vel+ [-2 -4 -6] :semi+ [4 7 11] :time 16) c _ _ _ _ _ _ _)     ; one note returns as a maj7
+(fm2 :len 16 (delay 4 :vel+ -2 :pan [right left right left] :time 16) g _ _ _ _ _ _ _) ; ping-pong
+```
+
+---
+
 ## 8. FM Voice Definitions
 
 An FM voice is a `def-fm`: a keyword map of the YM2612 algorithm/operator

@@ -24,5 +24,41 @@
   Live ≡ hardware is reached by growing the driver's reads, not shrinking
   the preview.
 
+## Value kinds × positions (built 2026-11-30; language.md §5.4, §7.1, §11.1, §12)
+
+The aim: what a composer tries should work — a value kind is refused in a
+position only where the driver's shape refuses it. Rulings from the talk:
+
+- **A loop bakes, never unrolls on its own** (W_LOOP_BAKES): the ROM is the
+  composer's; `for` or a slot make passes differ.
+- **`let` stays immutable.** `:p+ s` on a let name would spell a slot's
+  `:swell+ 1` and do the opposite in a loop.
+- **A vector on a note's word steps by key-on**, not on a `:len` grid: a
+  vector has no time of its own. A curve reads time — both "note by note".
+- **Randomness is chosen, not rolled each play**: every draw is
+  deterministic; `:seed` is how a composer picks.
+- **Draw streams are per track; a macro's table seed is not.** The
+  channel-derived default seed applies to draws only — a table is not a
+  stream (edits never move it), and a seed a channel would bake a table a
+  channel, ROM the composer did not ask for. Agreed as "macros too" in the
+  talk; narrowed on implementing — confirm with the user.
+- **No chip word on a delay tap** (`:tl1+` …): undoing it drifts at a clamp
+  or needs a value unknown mid-sweep. A darker echo is `:vel1`–`:vel4`.
+- **Not built: a running sum (`reductions`)** — nobody has a use yet; the one
+  thing elementwise arithmetic does not give (a melody from intervals).
+- **Not built: a run-time table read (`(pick $slot […])`)** until a
+  game-driven score needs it. A reader, not an evaluator: one opcode beside
+  `PARAM_FROM_VAL` in `mmlispseq.c`, the table a MACRO_TABLE entry, no RAM.
+- **`:shuffle` takes no curve**: its vector already means step weights.
+
+Open:
+
+- The encoder's sharing of a transposed repeat: `:pitch 500 riff` per pass
+  measured 166 B for a 16-note riff once, 240 B four times, 364 B eight —
+  ~31 B a pass where a CALL and the write would be under 10.
+- A delay on an FM3 operator track (`fm3-1` …) parts preview from driver at
+  a tap's key-off (`ab-compare`: `$28` ch2 one frame set apart by ~15
+  frames), before and after the tap words; not looked into.
+
 Known: an override looping curve on a pitch macro skews the ir↔drv A/B by
 ±8 in the F-number at note boundaries.

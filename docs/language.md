@@ -59,6 +59,9 @@ optional; several `def-score` forms combine, a key given twice is
   highest `pcmN` track the score uses; a `pcmM` track above the stated number
   is `E_PCM_VOICES`, and a value outside 0–3 is the same error. See §16 and
   driver.md §5.
+- **`:seed N`** — the seed of every stochastic curve nothing nearer seeds,
+  0–4294967295 (§11.1): another `:seed` is another roll of the score's
+  random choices.
 - **`:target md|pc88|x68k|msx|pce|gb|fc`** — the machine the score is for
   (§19). Default `md`, the Mega Drive; the others are the PC-8801 with Sound
   Board II, the X68000, the MSX, the PC Engine, the Game Boy and the Famicom.
@@ -343,13 +346,14 @@ keywords at the form's first tick.
 
 | Keyword    | Value                     | Effect                                                   |
 | ---------- | ------------------------- | -------------------------------------------------------- |
-| `:oct`     | integer ≥ 0               | Octave (also `:oct+`, §7); under 0 (`:oct -1`, a `<` or `o-` from 0) and a note it puts past MIDI 127 are `E_NOTE_RANGE` |
+| `:oct`     | integer ≥ 0               | Octave (also `:oct+`, §7; a curve or a vector moves it note by note, §5.4); under 0 (`:oct -1`, a `<` or `o-` from 0) and a note it puts past MIDI 127 are `E_NOTE_RANGE` |
 | `:len`     | length token              | Default note length; `0` = hold, the track waits for the key-off (§17) |
 | `:gate`    | length token              | Absolute sounding time per slot; `0` = hold until runtime KEY-OFF |
-| `:gate*`   | ratio `0.0`–`1.0`         | Gate as a fraction of the note length (`1.0` = full; above 0 it keeps at least one tick) |
-| `:gate-`   | length token              | Gate = note length minus this time; a note no longer than it is not cut (full gate). A gate value that is not a length (or a ratio outside 0–1) is `E_GATE_INVALID` |
-| `:vel`     | 0–15                      | Note-on velocity (also `:vel+` / `:vel*`)                |
+| `:gate*`   | ratio `0.0`–`1.0`         | Gate as a fraction of the note length (`1.0` = full; above 0 it keeps at least one tick); a curve or a vector moves it note by note (§5.4) |
+| `:gate-`   | length token              | Gate = note length minus this time; a note no longer than it is not cut (full gate). A `:gate` / `:gate-` value that is not a length is `E_LENGTH_INVALID` (§7.4), a `:gate*` ratio outside 0–1 `E_GATE_INVALID` |
+| `:vel`     | 0–15                      | Note-on velocity (also `:vel+` / `:vel*`); a curve or a vector moves it note by note (§5.4) |
 | `:vel1`–`:vel4` | ratio `0`–`1`        | An FM operator's velocity sensitivity (§6); a voice param, also in a `def-fm` |
+| `:seed`    | 0–4294967295              | The seed of the stochastic curves after it that write none; their draws start that sequence over here (§11.1) |
 | `:vol`     | 0–31 or curve             | Channel fader → `PARAM_SET` / `PARAM_SWEEP`              |
 | `:master`  | 0–31 or curve             | Global fader → `PARAM_SET` / `PARAM_SWEEP`               |
 | `:tempo`   | number > 0 or curve       | Global: `TEMPO_SET` / `TEMPO_SWEEP` at this tick (0 or less: `E_TEMPO_INVALID`) |
@@ -545,6 +549,52 @@ target (`E_MACRO_TARGET`), and a pitch class that is not a whole number is
 `$slot` is read where the `:snap` is written, as any slot-fed parameter is
 (§8); a host changes the mode under a held note by writing the slot and the
 channel's `SNAP` parameter (driver.md §8).
+
+### 5.4 A note's words, note by note
+
+`:vel`, `:oct` and `:gate*` are each note's own: a note takes the value in
+force when it strikes. Written a **curve** or a **vector**, they move from
+note to note, read again at every key-on:
+
+- a **curve** gives its value at the note's time, counted from where it is
+  written — or from the `let` that names it (§7.2). A one-shot holds its end,
+  a loop wave goes round;
+- a **vector** gives one element a key-on, in turn, and starts over;
+- a **`noise`** curve is one draw a key-on (§11.1).
+
+```lisp
+(fm1 :len 8 :vel (linear 8..15 :len 2/1) c d e f g a b > c)  ; a crescendo over two bars
+(fm2 :len 16 :vel [15 9 12 9] c c c c c c c c)               ; an accent on every fourth
+(fm3 :len 8 :gate* (linear 1..0.3 :len 4/1) (x 1 c d e f))    ; legato into staccato
+(sqr1 :len 16 :oct [4 5] c c c c)                            ; octaves leaping
+(sqr2 :len 8 :vel (noise 11..15) c c c c)                    ; a hand's unevenness
+```
+
+The two reading points are told apart by where the value is written: inside
+`(macro …)` a value moves **within** a note, frame by frame (§10); on the word
+it moves **from note to note**.
+
+- **A key-on** is `:lfo-sync`'s (§5): a written note — a literal one, one a
+  tuplet shares, a `(note …)`. A tie's or a slur's second half takes no new
+  value, nor does a rest, nor an echo or delay tap (a tap is its note's copy,
+  §12). An element a `(note …)` reads is used up by it, octave or not.
+- **`+` and `*` lay over it.** `:vel+ -2`, `:vel* 0.5`, `v+`, `>` and `o+1`
+  written while the word moves shift every value it reads from there on;
+  `:vel+ (linear 0..-4 :len 1)` moves relative to the value now. A number
+  written absolute — `:vel 10`, `:oct 5` — ends the movement, as `:gate` and
+  `:gate-` end a moving `:gate*`.
+- **Where a value lands** it is held to the word's range: `:vel` to 0–15 on its
+  eighths, `:oct` rounded (below 0 is `E_NOTE_RANGE`), `:gate*` to 0–1 (a value
+  outside it is `E_GATE_INVALID`).
+- **The clock is the written stream.** `(x N …)` compiles its body once and
+  the driver plays it N times, so every pass reads the first pass's values; a
+  word written before the loop and read in its body says so, `W_LOOP_BAKES` —
+  but for a vector that comes round whole each pass (`:vel [15 9 12 9]` over
+  four notes a pass), which plays as written. To make the passes differ,
+  write them out (`for`, §7.5: the ROM pays for each) or move a slot (§8: the
+  driver reads it each pass). Nothing is unrolled on its own.
+- Everything is decided when the score compiles: each note carries its value,
+  and the driver reads nothing new. A `$value` is not one (`E_VALUE_COMPILE_TIME`).
 
 ---
 
@@ -747,6 +797,27 @@ note; `(note …)` computes one).
 Track-header options are not evaluated (write the expression in the body, not
 the head).
 
+**Vectors.** `[a b c]` is a vector of numbers, and arithmetic takes it
+**element by element**: a number stands for every element, two vectors must
+be one length (`E_EVAL_VECTOR_LEN`).
+
+```lisp
+(def maj7 [0 4 7 11])
+(+ 60 maj7)          ; [60 64 67 71] — the chord on C
+(- 72 maj7)          ; [72 68 65 61] — inverted, down from C5
+(+ maj7 [12 0 0 0])  ; [12 4 7 11]   — the root up an octave
+(round (* 1.5 [1 2])) ; [2 3]
+```
+
+`min`, `max`, `abs`, `round`, `floor`, `mod` and `/` go element by element
+as `+` does — but `min` and `max` of one vector alone are its least and
+greatest element, `(max chord)` its top note. A comparison decides one
+thing, so it takes no vector, nor does `hz` (`E_EVAL_TYPE`); an empty `[]`
+is not a vector. A vector is a value where a word takes several: a `let`
+binds one (§7.2), `for` walks one (§7.5), `:vel` / `:oct` / `:gate*` step
+through one (§5.4), as a macro (§10) and `(delay …)` (§12) do. Where a word
+takes one number it is `E_EVAL_TYPE`.
+
 ### 7.1.1 Arithmetic on curves
 
 A curve (§11) is a value too, so arithmetic composes with it:
@@ -833,8 +904,10 @@ chip within the same frame; a later batched flush collapses them).
   `(def do let [])`, then `(do > c <)`.
 - **Value position**: the body is one expression (`:tl1 (let [x 30] (+ x 5))`);
   a bare bound name is also a value (`:vel v`).
-- **Bindable**: numbers, curves and `$` expressions (a phrase/stream cannot be
-  bound — use a `def`, §9). A `$` expression stays a runtime value, lowered
+- **Bindable**: numbers, vectors (§7.1), curves and `$` expressions (a
+  phrase/stream cannot be bound — use a `def`, §9). A curve a `let` in the
+  note stream names starts where the `let` is: a note's word or a
+  `(note …)` reads it at its own time from there (§5.4, §7.3). A `$` expression stays a runtime value, lowered
   where it is written (§7.1.2): `(let [lvl (* $a 2)] :tl1 lvl …)`. A
   self-read `$<param>` needs the parameter, so it binds only in a value-position
   `let` (`:tl1 (let [x $tl1] (+ x 3))`).
@@ -862,7 +935,17 @@ range 0–127 → `E_NOTE_RANGE`; no pitch, or more than a pitch and a length, i
 (fm1 :len 8 (note 60) (note (+ 60 7)) (note (* 12 6)))   ; c4 g4 c6
 ```
 
-A `noise` curve in the pitch is one draw from its range — the computer's
+A curve a `let` names is read at the note's time (§5.4), counted from the
+`let` — so a curve draws a line the notes follow:
+
+```lisp
+(fm1 :len 8 (let [line (sin 0..12 :len 2/1)]
+  (for [i 0..15] (note (round (+ 60 line))))))   ; sixteen notes along a sine, two bars round
+```
+
+A curve written in the `(note …)` itself would start at each note and give
+its first value every time, so it is `E_EVAL_TYPE`, saying to name it. A
+`noise` curve in the pitch is one draw from its range — the computer's
 pick, fixed by the score (§11.1): every written `(note …)` draws anew, so a
 run of them is a run of different keys, and a `let` gives the root.
 
@@ -885,6 +968,11 @@ duration wrap the unit explicitly:
   authoring tempo, §4). For a literal count the `Nt` / `Nf` suffix is shorter
   (`24t`, `20f`); the form is for computed counts (`(frames (* base 2))`).
 
+A `let` name is a number like an expression's: `(let [half 2] :len half)` is
+a half note. Every length position reads this one way, and refuses one way:
+a length is decided at compile time, so a `$value`, a curve, a vector or a
+word that is not a length is `E_LENGTH_INVALID` — never the old length kept.
+
 ### 7.5 `for` — notes generated from values
 
 `(for [name values …] body…)` compiles its body once for each value, in
@@ -899,7 +987,8 @@ place, with `name` bound to it — as if every pass were written out.
 ```
 
 - **Values** are `A..B` — integers, both ends included, either direction
-  (`7..0` counts down) — or a `[…]` of numbers, `let` names and expressions.
+  (`7..0` counts down) — a `[…]` of numbers, `let` names and expressions, or
+  an expression or a name that yields a vector (`(for [n (+ 60 maj7)] …)`, §7.1).
   Notes are written as MIDI numbers (`[60 64 67]`, or offsets from a `let`
   root as above): a note name is not a number (`E_EVAL_OPERAND`, §7.1). A
   step is arithmetic in the body (`(* 2 i)`). Anything else is
@@ -1006,8 +1095,8 @@ host write ends the score's sweep of that slot.
 
 - `$name` references a slot in a value or operator-operand position of a
   runtime parameter write (§5.1). `vel`/`oct` resolve at compile time — a
-  number, a `let` name or an expression — so a `$` there, or a curve, is
-  `E_VALUE_COMPILE_TIME`.
+  number, a `let` name, an expression, or a curve or a vector read note by
+  note (§5.4) — so a `$` there is `E_VALUE_COMPILE_TIME`.
 - `$time` is built in: elapsed 60 Hz frames since playback started, read-only.
 - An undefined `$name` raises `E_VAL_UNDEFINED`.
 - A slot is a signed 16-bit integer, and that is its only bound: a host
@@ -1628,7 +1717,8 @@ off a step after the release's last step (its last tap, where it ends on one). W
 ## 11. Curves
 
 Curve forms appear in macros, inline parameter sweeps, `:tempo`, `:csm-rate`,
-and `(delay …)` — except the stochastic curves, which are macro-only (below):
+`(delay …)` and a note's words (`:vel` `:oct` `:gate*`, read at each note,
+§5.4) — but a stochastic curve sweeps nowhere inline (below):
 
 ```text
 (curve-name :from A :to B :len L …optional-params)
@@ -1654,12 +1744,14 @@ Combining it with an explicit `:from`/`:to`, or two ranges, is
 | Loop waves  | `sin`, `triangle`, `square`, `saw`, `ramp`                            | yes              |
 | Stochastic  | `noise`, `pink`, `perlin`, `brown`                                    | yes              |
 
-**The stochastic curves are macro-only.** A macro samples a curve into the
-table the driver steps, so noise arrives as its values; an inline sweep
+**The stochastic curves do not sweep inline.** A macro samples a curve into
+the table the driver steps, so noise arrives as its values; an inline sweep
 (`:tl1 (brown …)`, `:tempo`, `:csm-rate`) carries only a curve id, and the
-driver has no random source to evaluate one with. One written there is
-`E_CURVE_MACRO_ONLY` rather than noise in the preview and a straight ramp on
-the driver. `(delay …)` takes them: its envelope is sampled at compile time.
+driver has no random source to evaluate one with. `pink`, `perlin` and
+`brown` written there are `E_CURVE_MACRO_ONLY` rather than noise in the
+preview and a straight ramp on the driver; `noise` there is a number — one
+draw (§11.1). `(delay …)` and a note's words take them all: they are read
+at compile time.
 
 Loop-wave and stochastic curves cycle until key-off; `:mode loop` makes any
 other curve cycle (a looping sustain stage), and `:mode shot` plays a looping
@@ -1726,7 +1818,7 @@ length nor `key-off` is `W_WAIT_INVALID`, and the curve does not wait.
 | --------- | -------------- | --------- | ------- | -------------------------------- |
 | all four  | `:hold`        | length    | none    | Sample-and-hold: each value is held this long (`8`, `16.`, `3f`), whatever `:len` and `:rate` are; needs a literal `:len` (`E_CURVE_HOLD`, as is a `:hold` that is not a length) |
 | all four  | `:jitter`      | 0.0–1.0   | `0.0`   | High-frequency randomness mix    |
-| all four  | `:seed`        | u32       | `0xDEAD`| RNG seed — a distinct sequence per seed (§11.1) |
+| all four  | `:seed`        | u32       | the track's or the score's (§11.1) | RNG seed — a distinct sequence per seed |
 | `pink`    | `:beta`        | > 0       | `1.0`   | Spectral tilt                    |
 | `perlin`  | `:octaves`     | 1–8       | `3`     | Fractal octave count             |
 | `perlin`  | `:lacunarity`  | > 0       | `2.0`   | Frequency ratio per octave       |
@@ -1753,24 +1845,50 @@ A curve is a first-class value: arithmetic composes with it — a scalar shift o
 scale stays a symbolic curve, two curves multiply/add into a baked step vector.
 See §7.1.1.
 
-Stochastic curves (`noise`/`pink`/`perlin`/`brown`) default to seed `0xDEAD`, so
-a seedless source is always byte-identical. `:seed N` (any u32) regenerates a
-**statistically independent** sequence, adjacent seeds included — unlike `:phase`, which shifts the same
-table. The seed is compile-time only (the driver replays the sampled values);
-distinct seeds bake distinct data. A seed picks a character of movement, not
-a different run each playback: the same score always moves the same way.
+`:seed N` (any u32) on a stochastic curve (`noise`/`pink`/`perlin`/`brown`)
+regenerates a **statistically independent** sequence, adjacent seeds included
+— unlike `:phase`, which shifts the same table. The seed is compile-time only
+(the driver replays the sampled values); distinct seeds bake distinct data. A
+seed picks a character of movement, not a different run each playback: the
+same score always moves the same way.
 
 ```lisp
 (sqr1 (macro :pitch (noise :from -60 :to 60 :len 4f :seed 1))  c c c c)
 ```
 
-**A draw.** Where a number is needed — a `(note …)` pitch, a length
-(`(ticks …)`, `(frames …)`), an inline value, `round` / `floor` / `min` /
+**The seed comes from the nearest place written**, the curve's own first:
+
+| Written | Where | |
+| --- | --- | --- |
+| `(noise 0..12 :seed 7)` | on the curve | that curve's sequence |
+| `:seed 7` | on a track, sticky | the curves after it that write none; their draws start sequence 7 over there |
+| `(def-score :seed 3)` | once a score | every curve nothing nearer seeds |
+| — | | a table: `0xDEAD`; draws: the track's own stream |
+
+A curve's table (a macro's, a delay's) is its seed's, wherever it stands, so a
+score that writes no seed bakes the one table `0xDEAD` gives, on any number of
+channels. A draw (below) is a **stream**, read in the score's order, and every
+stream is a track's own — a `:prio` layer's and a `def-se` part's too: with no
+seed written it comes from the score's seed and the track's name, and a
+curve's `:seed N` is stream N on that track — so an edit on one track moves no
+other track's draws. To hold a phrase's draws whatever is written before it,
+start it with `:seed N`; to try the whole score's draws again, change
+`(def-score :seed)` — what a nearer seed holds stays.
+
+```lisp
+(def-score :seed 3)                                    ; another roll of the whole score
+(sqr1 :len 16 :seed 12 (for [i 0..7] (note (+ 72 (noise 0..12)))))  ; this phrase, held
+```
+
+**A draw.** Wherever a number goes — a `(note …)` pitch, a length
+(`(ticks …)`, `(frames …)`), a word written inline (`:vol (noise 20..30)`,
+`:tl1`, a slot), a curve's parameter (`:to (noise 3..9)`), a `def-fm`
+value, an `if` test, a value `for` lists, `round` / `floor` / `min` /
 `max` / `abs` — a `noise` curve is not a movement but one draw from its
-range: `(+ 60 (noise 0..12))` is a number between 60 and 72. Every draw
-advances the seed's stream, in the score's order, so written notes draw
-different values and the same score always draws the same; `:seed` is another
-stream. `(for …)` draws on every pass, `(x N …)` plays its one draw N times
+range: `(+ 60 (noise 0..12))` is a number between 60 and 72. A note's word
+(§5.4) reads a number at every key-on, so there it is one draw a note. Every draw
+advances its stream (above), in the score's order, so written notes draw
+different values and the same score always draws the same. `(for …)` draws on every pass, `(x N …)` plays its one draw N times
 (the driver repeats it), and a `let` name bound to the curve draws at each
 use — bind `(round (noise …))` to hold one draw. `pink`, `perlin` and
 `brown` are movement and stay curves there (`E_EVAL_TYPE`).
@@ -1794,19 +1912,40 @@ way, so each shows the one in hand.
 ## 12. Echo and delay
 
 Both replay written notes relative to each note's own value and read their
-arguments the same way: `[N] :vel+|:vel* V`. As everywhere (§7.0), the value
-after `:vel+` is what is added and after `:vel*` what multiplies — here per
-tap:
+arguments the same way: `[N]`, then one or more `:word V`. A tap is its
+note's copy, and each word changes one thing of it:
+
+| Word | Tap k | |
+| --- | --- | --- |
+| `:vel+` / `:vel*` | the note's velocity, plus / times V | clamped to 0–15 |
+| `:semi+` | the note's pitch, plus V semitones | a tap past MIDI's range is left out |
+| `:gate*` | the note's sounding length, times V | — |
+| `:pan` | the channel's pan, V (`left` `center` `right`, −1..1) | `(delay …)` only, written back after the tap (below) |
+
+As everywhere (§7.0), the value after a `+` is what is added and after a `*`
+what multiplies — here per tap — and each word reads its V one way:
 
 | `V`              | Taps                                  | Tap k                          |
 | ---------------- | ------------------------------------- | ------------------------------ |
-| a number `step`  | `N` (required)                        | `vel + k·step` / `vel · step^k` |
-| `[d1 d2 …]`      | one per element (no `N`)              | `vel + dk` / `vel · dk`        |
-| `(curve …)`      | its `:len ÷` the spacing (no `N`)     | `vel + c(t)` / `vel · c(t)`    |
+| a number `step`  | `N` (required)                        | `x + k·step` / `x · step^k` (`:pan`: `step` on every tap) |
+| `[d1 d2 …]`      | one per element                       | `x + dk` / `x · dk` / `dk`     |
+| `(curve …)`      | its `:len ÷` the spacing              | `x + c(t)` / `x · c(t)` / `c(t)` |
 
-The keyword is `:vel+` or `:vel*` (`E_ECHO_TARGET` / `E_DELAY_TARGET`); a
-number without `N`, or an `N` with a vector or a curve, is `E_ECHO_ARGS` /
-`E_DELAY_ARGS`. A curve needs its `:from` (§11).
+Every word must give one count of taps — `N`, a vector's length, a curve's
+`:len ÷` the spacing — else `E_ECHO_ARGS` / `E_DELAY_ARGS`, as is a number
+without `N`. A word the form does not take is `E_ECHO_TARGET` /
+`E_DELAY_TARGET`. A curve needs its `:from` (§11).
+
+```lisp
+(fm1 :len 16 (delay 3 :vel+ -3 :semi+ 12 :time 16) c _ _ _)          ; each return an octave up
+(fm2 :len 16 (delay :vel+ [-2 -4 -6] :semi+ [4 7 11] :time 16) c _ _ _) ; one note returns as a maj7
+(fm3 :len 8 (delay 3 :vel+ -3 :gate* 0.6 :time 8) c _ _ _)          ; shorter each time
+(fm4 :len 16 (delay 4 :vel+ -2 :pan [right left right left] :time 16) c _ _ _ _) ; ping-pong
+```
+
+A darker echo needs no word of its own: a tap is a quieter note, so a voice
+whose modulator takes the velocity (`:vel1`–`:vel4`, §6) returns duller as it
+returns quieter.
 
 ### `(echo …)` — phrase-lengthening replay
 
@@ -1854,6 +1993,16 @@ the phrase.
 - Echo taps inherit the source note's articulation macros (`:keyon`, `:semi`,
   `:pitch`, operator macros, each with its own `:step`); the inherited `:vel`
   macro is rescaled so its peak matches the tap's velocity.
+- **A tap's `:pan`** is the channel's: set just before the tap, and the
+  track's own written back just before the next note that sounds after it
+  (the tap's release keeps its pan), or at the tap's end when none follows.
+  What is written back is the track's pan there, so the compiler must know
+  it: a pan last written as a sweep, a `+` or a `$value`, a `:pan` macro on
+  the note, or a channel written in `:prio` layers is `E_DELAY_PAN`, and a
+  channel with no pan is `E_UNSUPPORTED_TARGET`. A loop's end between the
+  tap and the next note takes the write-back, so every pass starts with the
+  track's pan.
+- `(delay :semi+ none)` clears one word, `(delay none)` all of them.
 - Echoes are generated from the original note only — no feedback recursion.
   Cross-channel delay is out of scope: `def` the phrase and replay it on
   another channel.
@@ -1899,6 +2048,10 @@ the phrase.
 - A loop resumes **at** the label: what is written before it plays once, even
   on the same tick — a leading `:tempo`, `:lfo-rate`, voice or `:vel` ahead of
   `#label` is not re-applied on the passes that loop back.
+- **A loop's body is written once** and played N times: what the compiler
+  decides in it — a note's word moving note by note (§5.4) — is the first
+  pass's on every pass. `(x N …)` over such a word says so (`W_LOOP_BAKES`);
+  `for` writes passes that differ (§7.5), a slot differs at run time (§8).
 - `(break)` binds to the innermost counted loop, also from inside an infinite
   loop nested in it. With no counted loop around it there is no final pass to
   exit, so it does nothing and is dropped with `W_BREAK_OUTSIDE_LOOP`. It takes
@@ -1946,8 +2099,8 @@ the phrase.
 | `(glide from T)`   | One-shot override: next glide starts from absolute pitch `from` (note + octave, e.g. `f5`) |
 | `(glide none)`     | Disable                                                     |
 
-A `T` that is neither a length nor `none` leaves the glide as it was, with
-`W_GLIDE_INVALID`.
+`T` is a length as everywhere (§7.4); one that is neither a length nor
+`none` is `E_LENGTH_INVALID`.
 
 Glide emits a bounded `NOTE_PITCH` sweep before the `NOTE_ON`: a cent offset
 from the pitch sounding at the key-on to the note's own pitch over `T`, then

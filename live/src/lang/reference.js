@@ -378,6 +378,13 @@ export const REFERENCE = [
     example: '(fm1 :len 8 :vel 15 c :vel 11 c :vel 7 c :vel 3 c)',
   },
   {
+    name: 'note by note', aliases: ['accent', 'crescendo', 'humanize', 'pattern'], cat: 'track', section: '§5.4', tracks: null,
+    syntax: ':vel (curve …)  ·  :vel [v …]  ·  :oct …  ·  :gate* …',
+    summary: 'A curve or a vector on :vel, :oct or :gate* moves it from note to note: a curve gives its value at each note\'s time, a vector one element a key-on, a noise curve one draw. Ties, rests and echo taps take none; a loop plays its first pass\'s values.',
+    insert: ':vel [15 9 12 9]',
+    example: '(fm1 :len 8 :vel (linear 8..15 :len 1/1) c d e f g a b > c)\n(fm2 :len 16 :vel [15 9 12 9] c c c c c c c c)',
+  },
+  {
     name: ':vol', aliases: ['volume', 'fader'], cat: 'track', section: '§6', tracks: null,
     syntax: ':vol 0–31  ·  :vol (curve …)',
     summary: 'The channel fader, unity at 31; 0 is a hard mute. A curve fades it.',
@@ -555,6 +562,13 @@ export const REFERENCE = [
     example: '(fm1 :len 16 (for [i 0..15] (if (= (mod i 4) 0) (note 72) (note 60))))',
   },
   {
+    name: 'vector', aliases: ['[ ]', 'chord', 'list', 'elementwise'], cat: 'defs', section: '§7.1', tracks: null,
+    syntax: '[a b c]  ·  (+ 60 [0 4 7])',
+    summary: 'Several numbers as one value. Arithmetic goes element by element, so (+ 60 maj7) is the chord on C; a let names one, for walks one, :vel steps through one.',
+    insert: '(let [maj7 [0 4 7 11]] (for [n (+ 60 maj7)] (note n)))',
+    example: '(fm1 :len 8 (let [maj7 [0 4 7 11]]\n  (for [n (+ 60 maj7)] (note n))\n  (for [n (+ 57 maj7)] (note n))))',
+  },
+  {
     name: '(note …)', aliases: ['midi'], cat: 'defs', section: '§7.3', tracks: null,
     syntax: '(note expr [len])',
     summary: 'A note at a computed MIDI number (60 = middle C); a noise curve in it is one draw — a random key, fixed by the score.',
@@ -648,7 +662,7 @@ export const REFERENCE = [
     aliases: ['noise', 'pink', 'perlin', 'brown', 'random', ':seed', ':hold', ':jitter', ':beta',
       ':octaves', ':lacunarity', ':persistence', ':leak'], cat: 'curves', section: '§11', tracks: null,
     syntax: '(noise A..B :len L [:seed N] [:hold L])  ·  pink  ·  perlin  ·  brown',
-    summary: 'Random curves, macro only (the driver has no random source for an inline sweep). :seed picks the sequence; :hold L keeps each value for the length L. Where a number is needed, noise is one draw from its range.',
+    summary: 'Random curves: in a macro, a delay or a note\'s word (an inline sweep has no random source on the driver). :seed picks the sequence — the curve\'s, else the track\'s :seed, else (def-score :seed); :hold L keeps each value for the length L. Where a number is needed, noise is one draw from its range.',
     insert: '(macro :pitch (perlin -30..30 :len 8))',
     example: '(sqr1 :oct 5 :len 2 (macro :pitch (brown -40..40 :len 16f :seed 7)) c e)',
   },
@@ -669,11 +683,12 @@ export const REFERENCE = [
     example: '(fm1 :len 8 c (echo 3 :vel+ -3) e (echo 2 :vel* 0.6))',
   },
   {
-    name: '(delay …)', aliases: [':time'], cat: 'effects', section: '§12', tracks: null,
-    syntax: '(delay N :vel+ step | :vel* ratio :time T)  ·  (delay none)',
-    summary: 'Sticky: every following note echoes at +k·T into the gaps the part leaves, cut at the next written note; the dry note\'s :gate lets them in.',
+    name: '(delay …)', cat: 'effects', section: '§12', tracks: null,
+    aliases: [':time', ':semi+', 'ping-pong'],
+    syntax: '(delay N :vel+ step | :vel* ratio [:semi+ … :gate* … :pan …] :time T)  ·  (delay none)',
+    summary: 'Sticky: every following note echoes at +k·T into the gaps the part leaves, cut at the next written note; the dry note\'s :gate lets them in. Each tap may move its pitch (:semi+), length (:gate*) and pan (:pan, written back after it), each read as :vel+ is.',
     insert: '(delay 3 :vel+ -4 :time 1/8)',
-    example: '(fm1 (delay 3 :vel+ -4 :time 1/8) :len 4 :gate 8 c _ e _)',
+    example: '(fm1 (delay 3 :vel+ -4 :time 1/8) :len 4 :gate 8 c _ e _)\n(fm2 :len 16 (delay 4 :vel+ -2 :semi+ 12 :pan [right left right left] :time 16) g _ _ _ _)',
   },
   {
     name: '(glide …)', aliases: ['portamento'], cat: 'effects', section: '§14', tracks: FM_PSG,

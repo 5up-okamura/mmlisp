@@ -5,7 +5,8 @@
 import { expandLoops } from "../../ir/timing.js";
 import { pushDiag } from "./diag.js";
 import { isSongTarget } from "./keywords.js";
-import { WHOLE_TICKS, PPQN } from "./length.js";
+import { WHOLE_TICKS, PPQN, shiftPitch } from "./length.js";
+import { pitchToMidi } from "../../ir/pitch.js";
 import { velMacroPeak, scaleMacroValues } from "./macros.js";
 
 // Where a score's writes outrun what the driver keeps, or two channels race
@@ -124,12 +125,13 @@ function intervalIndex(intervals) {
 }
 
 // Compile-time delay expansion (§12). Each note stamped with _delay
-// emits echo copies at +k·spacing with the tap velocities. Written (source)
-// notes outrank echoes (monophonic priority): a tap starting while a written
-// note sounds (its gate) is dropped, and one starting in a gap is cut short at
-// the next written note. Among taps the newer cuts the older; two on one tick
-// keep the louder.
-export function expandTrackDelays(track) {
+// emits echo copies at +k·spacing, each as its tap says (taps.js): its
+// velocity, its pitch moved, its gate a ratio of the note's, the channel's
+// pan. Written (source) notes outrank echoes (monophonic priority): a tap
+// starting while a written note sounds (its gate) is dropped, and one
+// starting in a gap is cut short at the next written note. Among taps the
+// newer cuts the older; two on one tick keep the louder.
+export function expandTrackDelays(track, diagnostics = [], layered = false) {
   const events = track.events;
   const NOTE_CMDS = new Set(["NOTE_ON", "PCM_NOTE_ON"]);
   const sources = events.filter((e) => e._delay && NOTE_CMDS.has(e.cmd));
@@ -143,27 +145,46 @@ export function expandTrackDelays(track) {
 
   const echoes = [];
   for (const ev of sources) {
-    const { ticks, vels } = ev._delay;
-    const span = prioNoteSpan(ev);
-    for (let k = 0; k < vels.length; k++) {
+    const { ticks, taps: per } = ev._delay;
+    for (let k = 0; k < per.length; k++) {
       const tick = ev.tick + (k + 1) * ticks;
       if (sounding(tick)) continue;
+      const tap = per[k];
       // Echoes inherit the source's articulation macros (keyon / semi / pitch /
       // op, each with its own :step). The vel macro is inherited but scaled so
-      // this echo's tail peaks at its :delay-vels level; the dry note is left
+      // this echo's tail peaks at its tap's level; the dry note is left
       // untouched.
       const args = { ...ev.args };
-      const dv = vels[k];
-      if (args.velMacro) {
-        const peak = velMacroPeak(args.velMacro);
-        const ratio = peak > 0 ? dv / peak : 0;
-        args.velMacro = scaleMacroValues(args.velMacro, ratio, "VEL");
+      if (tap.vel != null) {
+        const dv = tap.vel;
+        if (args.velMacro) {
+          const peak = velMacroPeak(args.velMacro);
+          args.velMacro = scaleMacroValues(args.velMacro, peak > 0 ? dv / peak : 0, "VEL");
+        }
+        if (dv === 15) delete args.vel;
+        else args.vel = dv;
       }
-      if (dv === 15) delete args.vel;
-      else args.vel = dv;
+      let opPitch = null;
+      if (tap.semi) {
+        const pitch = shiftPitch(args.pitch, tap.semi);
+        if (pitch === null) continue; // past MIDI's range: no tap
+        args.pitch = pitch;
+        // A sample's rate is its pitch's (notes.js pushPcmNote); an FM3
+        // operator's pitch is the write before its key-on.
+        if (ev.cmd === "PCM_NOTE_ON") args.rate = Math.pow(2, (pitchToMidi(pitch) - 60) / 12);
+        if (args.fm3Op != null) opPitch = { tick, cmd: "FM3_OP_PITCH", args: { op: args.fm3Op, pitch }, src: ev.src };
+      }
+      if (tap.gate != null) {
+        const span = prioNoteSpan(ev);
+        if (Number.isFinite(span)) {
+          const g = Math.max(1, Math.round(span * tap.gate));
+          if (g < args.length) args.gate = g;
+          else delete args.gate;
+        }
+      }
       echoes.push({
-        tick, cmd: ev.cmd, args, src: ev.src, _voice: ev._voice,
-        _end: Math.min(tick + span, nextWritten(tick)),
+        tick, cmd: ev.cmd, args, src: ev.src, _voice: ev._voice, _pan: tap.pan, _opPitch: opPitch,
+        _source: ev, _end: Math.min(tick + prioNoteSpan({ args }), nextWritten(tick)),
       });
     }
   }
@@ -176,9 +197,74 @@ export function expandTrackDelays(track) {
     if (end - e.tick < prioNoteSpan(e)) e.args.gate = end - e.tick;
     delete e._end;
   });
-  if (taps.length) {
-    events.push(...taps);
-    events.sort((a, b) => a.tick - b.tick);
+  if (!taps.length) return;
+  // Each event's place: a tap after what is written on its tick, a pan
+  // written back just before the note it comes back for.
+  const placed = events.map((e, i) => [e, e.tick, i]);
+  for (const t of taps) {
+    if (t._opPitch) placed.push([t._opPitch, t.tick, events.length - 0.25]);
+    placed.push([t, t.tick, events.length]);
+  }
+  placePans(events, taps, placed, NOTE_CMDS, track, diagnostics, layered);
+  for (const t of taps) { delete t._pan; delete t._source; delete t._opPitch; }
+  placed.sort((a, b) => a[1] - b[1] || a[2] - b[2]);
+  track.events = placed.map(([e]) => e);
+}
+
+// A tap's `:pan` (§12): the channel's pan set just before the tap, and the
+// track's own written back just before the next note that sounds after it —
+// its release keeps the tap's pan — or where its slot ends when no note
+// follows: the stream has no place inside a note's length (an encoder would
+// move a write there to the slot's end, and the preview would not). What
+// is written back is the track's pan there, so it must be a value the
+// compiler knows: a pan last written as a sweep, a `+` or a $value, or a
+// :pan macro on the note, is E_DELAY_PAN, as is a `:prio`-layered channel,
+// whose pan is the layers' together (flattenPriorityLayers). A loop's end
+// (LOOP_END, JUMP, a break) between the tap and its note takes the write-back
+// itself: the pass that loops round starts with the track's pan.
+const LOOP_EXITS = new Set(["LOOP_END", "JUMP", "LOOP_BREAK"]);
+function placePans(events, taps, placed, NOTE_CMDS, track, diagnostics, layered) {
+  if (!taps.some((t) => t._pan != null)) return;
+  const writes = events.filter((e) => e.args?.target === "PAN" && /^PARAM_/.test(e.cmd));
+  const panAt = (tick) => {
+    let v = 0; // center, until the track writes one
+    for (const w of writes) {
+      if (w.tick > tick) break;
+      v = w.cmd === "PARAM_SET" && typeof w.args.value === "number" ? w.args.value : null;
+    }
+    return v;
+  };
+  const notes = [...events.map((e, i) => [e, i]).filter(([e]) => NOTE_CMDS.has(e.cmd)), ...taps.map((t) => [t, null])]
+    .sort((a, b) => a[0].tick - b[0].tick || (a[1] ?? Infinity) - (b[1] ?? Infinity));
+  const where = new Map(notes.map(([e], k) => [e, k]));
+  const exits = events.map((e, i) => [e, i]).filter(([e]) => LOOP_EXITS.has(e.cmd));
+  let said = false;
+  const refuse = (t, why) => {
+    if (said) return;
+    said = true;
+    pushDiag(diagnostics, "error", "E_DELAY_PAN",
+      `(delay … :pan) writes the track's pan back after its tap, and ${why}`, t.src, track.scoreChannel);
+  };
+  for (const t of taps) {
+    if (t._pan == null) continue;
+    if (layered) { refuse(t, "the channel is :prio-layered: its pan is the layers' together"); continue; }
+    if (t._source.args.pan) { refuse(t, "a :pan macro moves it on the note"); continue; }
+    placed.push([{ tick: t.tick, cmd: "PARAM_SET", args: { target: "PAN", value: t._pan }, src: t.src }, t.tick, events.length - 0.5]);
+    // The next note after the tap: a tap of its own pan takes the channel itself.
+    let at = where.get(t) + 1;
+    while (at < notes.length && notes[at][0].tick <= t.tick) at++;
+    const next = notes[at];
+    if (next && next[0]._pan != null) continue;
+    let back = next ? next[0].tick : t.tick + (t.args.length || Infinity);
+    let key = next?.[1] != null ? next[1] - 0.5 : next ? events.length - 0.75 : events.length + 0.5;
+    // A loop's end on the way: the write-back goes just before it.
+    const exit = exits.find(([e, i]) => e.tick > t.tick && e.tick <= back &&
+      (e.tick < back || next?.[1] == null || i < next[1]));
+    if (exit) { back = exit[0].tick; key = exit[1] - 0.5; }
+    if (!Number.isFinite(back)) continue; // a hold: nothing after it to come back for
+    const v = panAt(back);
+    if (v === null) { refuse(t, "the track's pan there was last written as a sweep, a + or a $value, which the compiler does not know"); continue; }
+    placed.push([{ tick: back, cmd: "PARAM_SET", args: { target: "PAN", value: v }, src: t.src }, back, key]);
   }
 }
 

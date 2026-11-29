@@ -15,7 +15,7 @@ import { opllRomVoices } from "../machine/chips/ym2413.js";
 import { parse } from "./mmlisp-parser.js";
 import { WAVE } from "../ir/ranges.js";
 import { expandLoops, FRAME_HZ_NTSC, FRAME_HZ_PAL } from "../ir/timing.js";
-import { resetDrawStreams, buildTempoSweepFromCurve } from "./compile/curves.js";
+import { resetDrawStreams, enterScoreSeeds, buildTempoSweepFromCurve } from "./compile/curves.js";
 import { collectDefs, resolveSampleExtends, parseSampleDef, resolveSampleEffects, SE_FORBIDDEN_TARGETS } from "./compile/defs.js";
 import { nodeSrc, atomValue, parseNumberLike, pushDiag, parseIntLike } from "./compile/diag.js";
 import { expandRoots } from "./compile/expand.js";
@@ -139,6 +139,9 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
     mods: modForms,
     remaining,
   } = collectDefs(parsed, diagnostics);
+  // The score's seed (def-score :seed), before anything draws: the voices,
+  // the waves and the tracks (curves.js).
+  resetDrawStreams(fileMeta.seed);
   // Fold imported defs in *under* this file's own — imports are
   // overridable defaults (local wins); two imports defining the same name is
   // E_IMPORT_CONFLICT. def-val slots and tracks are not imported (defs only).
@@ -633,12 +636,17 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
   // Expand :delay echoes per prio-layer (each layer is its own linear timeline),
   // then merge layers that share a physical channel (same head) into one track.
   // def-mod: after the echoes exist, before the layers merge (applyMods).
+  // Out of the tracks: a mod draws from the score's stream (curves.js).
+  enterScoreSeeds();
   const mods = expandRoots(modForms, defs, paramDefs, diagnostics)
     .map((root) => parseModDef(root, CHANNEL_NAMES, typedDefs, sampleDefs, diagnostics))
     .filter(Boolean);
+  // A channel written in several :prio layers: a tap's :pan is refused there.
+  const layered = new Set(trackOrder.map((k) => trackByKey.get(k).head)
+    .filter((h, i, all) => all.indexOf(h) !== i));
   for (const key of trackOrder) {
     const { trackData, head } = trackByKey.get(key);
-    expandTrackDelays(trackData);
+    expandTrackDelays(trackData, diagnostics, layered.has(head));
     if (mods.length) trackData.events = applyMods(trackData.events, head, mods);
   }
 
@@ -777,7 +785,7 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
       }
       if (trackState.isCsmTrack && trackState.hasCsmOn)
         trackData.events.push({ tick: trackState.tick, cmd: "CSM_OFF", args: {}, src: se.src });
-      expandTrackDelays(trackData);
+      expandTrackDelays(trackData, diagnostics);
       tracks.push(trackData);
     }
     seIndex++;

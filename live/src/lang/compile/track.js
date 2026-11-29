@@ -3,15 +3,17 @@
 
 import { VEL_FINE } from "../../ir/levels.js";
 import { waveSteps } from "../../ir/ranges.js";
-import { compileTimeScalar, makeEvalCtx, readConstNumber, CURVE_NAMES, parseCurveSpec, buildTempoSweepFromCurve, isConstNumberNode } from "./curves.js";
+import { compileTimeScalar, makeEvalCtx, readConstNumber, CURVE_NAMES, parseCurveSpec, buildTempoSweepFromCurve, isConstNumberNode, enterTrackSeeds, writeTrackSeed } from "./curves.js";
 import { pushDiag, nodeSrc, atomValue, parseNumberLike, describeNodeToken, pushUnknownDiag, parseIntLike } from "./diag.js";
 import { opSuffix, targetDiag, canonicalTarget, SUPPORTED_TARGETS, INLINE_TARGETS, PCM_POINT_TARGETS, namedCc, PCM_PITCH_TARGETS, pcmRejectsPitch, targetLacks, trackLacks, PARAM_SET_TARGETS, VEL_SENS_TARGETS, TARGET_SYMBOLS, macroKeyword, MACRO_TARGETS, SONG_TARGETS } from "./keywords.js";
 import { isPerNoteLengthAtom, isRestAtom, isNoteAtom, resolveLengthNode, parseGateFamily, gateInvalid, framesToTicks, isOctShiftAtom, isVelShiftAtom, parseRestLength, parsePerNoteLength, parseLengthToken } from "./length.js";
 import { extractMacroStep, macroTargetGroup, clearMacroTarget, parseMacroSpec, macroOpOk, applyMacroEntryToState } from "./macros.js";
-import { makeShuffle, emitCsmRateEvent, isPcmModeSymbol, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, readTapArgs, emitEchoReplay, emitEvalNote } from "./notes.js";
+import { makeShuffle, emitCsmRateEvent, isPcmModeSymbol, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote } from "./notes.js";
+import { readTapArgs, resolveTaps } from "./taps.js";
 import { warnEnvLevel, readValue, valueCtx, writeSnap, writeVelSens, writeLfoTable, writePcmPoint, writeParam } from "./params.js";
 import { emitWave, waveExpr, warnWaveLen, waveIndexOf, emitVoice } from "./voices.js";
 import { makeEnv, evalScalarValue, isEvalHead, lookupBound, evalLet, evalFor, evalIf } from "../mmlisp-eval.js";
+import { movingValue, startMoving, writeNumber, endMoving, setOctave, loopOverWords } from "./per-note.js";
 import { ALL_CHANNEL_NAMES } from "../../machine/targets.js";
 
 // A tuplet's next share of its slot.
@@ -74,6 +76,9 @@ export function compileChannelBody(
   // Lexical env for compile-time eval: each `let` (§7.2) extends it for the
   // body it wraps.
   const evalEnv = env ?? makeEnv(null);
+  enterTrackSeeds(trackState, trackName); // the seeds a curve here takes (curves.js)
+  // A diagnostic at `src`, for the readers that say their own (per-note.js).
+  const say = (src) => (code, msg) => pushDiag(diagnostics, "error", code, msg, src, trackName);
   const labelsHere = new Map(); // #label id -> its index in these items
   let i = 0;
   while (i < items.length) {
@@ -149,52 +154,62 @@ export function compileChannelBody(
           switch (val) {
             case ":oct":
             case ":oct+": {
-              // absolute / +add against the running octave base
+              // absolute / +add against the running octave base; a curve or a
+              // vector moves it note by note (§5.4)
               const { op } = opSuffix(val);
+              const ctx = makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs);
+              const moving = movingValue(items[i], evalEnv, trackState, ctx);
+              if (moving) { startMoving(trackState, "oct", op, moving); break; }
               const raw = compileTimeScalar(
                 items[i], rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs,
               );
-              if (raw !== null && !Number.isNaN(raw))
-                setOctave(trackState, Math.round(op === "+" ? trackState.defaultOct + raw : raw), diagnostics, nodeSrc(node), trackName);
+              if (raw !== null && !Number.isNaN(raw)) {
+                writeNumber(trackState, "oct", op, raw);
+                setOctave(trackState, Math.round(op === "+" ? trackState.defaultOct + raw : raw), say(nodeSrc(node)));
+              }
               break;
             }
-            case ":len":
-              trackState.defaultLength = resolveLengthNode(
-                items[i],
-                trackState.defaultLength,
-                trackState,
-                makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs),
-                evalEnv,
-              );
+            case ":seed": {
+              // The seed a stochastic curve here takes when it writes none,
+              // its draws a stream from here (language.md §11.1).
+              const n = readConstNumber(items[i], evalEnv, diagnostics, trackName, nodeSrc(node), typedDefs);
+              if (n === undefined) break;
+              if (n === null || !Number.isInteger(n) || n < 0 || n > 0xffffffff)
+                pushDiag(diagnostics, "error", "E_PARAM_VALUE",
+                  `:seed takes a whole number 0..4294967295, not ${rawVal ?? "that"}`, nodeSrc(node), trackName);
+              else writeTrackSeed(trackState, n);
               break;
+            }
+            case ":len": {
+              const t = resolveLengthNode(items[i], trackState,
+                makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs), evalEnv, val);
+              if (t !== null) trackState.defaultLength = t;
+              break;
+            }
             case ":gate":
             case ":gate*":
             case ":gate-": {
-              // `(ticks/frames …)` are absolute times → only meaningful for
-              // `:gate`; ratios/cuts (`:gate*`/`:gate-`) keep the token parser.
-              if (val === ":gate" && items[i]?.kind === "list") {
-                const t = resolveLengthNode(
-                  items[i],
-                  0,
-                  trackState,
-                  makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs),
-                  evalEnv,
-                );
-                trackState.defaultGate = { type: "ticks", value: t };
+              // `:gate` and `:gate-` take a length (§7.4); `:gate*` a ratio,
+              // or a curve or a vector of them, read note by note (§5.4).
+              if (val !== ":gate*") {
+                const t = resolveLengthNode(items[i], trackState,
+                  makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs), evalEnv, val);
+                if (t !== null) {
+                  endMoving(trackState, "gate");
+                  trackState.defaultGate = { type: val === ":gate-" ? "cut" : "ticks", value: t };
+                }
                 break;
               }
+              const moving = movingValue(items[i], evalEnv, trackState,
+                makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs));
+              if (moving) { startMoving(trackState, "gate", null, moving); break; }
               let g;
-              if (items[i]?.kind === "list" && val === ":gate-") {
-                // a length expression: `(ticks 12)`, `(* 2 8)` (§7.4)
-                const t = resolveLengthNode(items[i], 0, trackState,
-                  makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs), evalEnv);
-                g = t > 0 ? { type: "cut", value: t } : null;
-              } else if (items[i]?.kind === "list") {
+              if (items[i]?.kind === "list" || lookupBound(evalEnv, rawVal) !== undefined) {
                 const f = readConstNumber(items[i], evalEnv, diagnostics, trackName, nodeSrc(node), typedDefs);
                 if (f === undefined) break;
                 g = f !== null && f >= 0 && f <= 1 ? { type: "ratio", value: f } : null;
               } else g = parseGateFamily(val, rawVal, trackState.currentTempo);
-              if (g !== null) trackState.defaultGate = g;
+              if (g !== null) { endMoving(trackState, "gate"); trackState.defaultGate = g; }
               else gateInvalid(diagnostics, val, rawVal ?? "an expression out of range", nodeSrc(node), trackName);
               break;
             }
@@ -229,13 +244,9 @@ export function compileChannelBody(
                 }
                 trackState.shuffleSteps = steps && steps.some((w) => w !== steps[0]) ? steps : null;
               } else {
-                const b = resolveLengthNode(
-                  items[i],
-                  trackState.shuffleBase,
-                  trackState,
-                  makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs),
-                  evalEnv,
-                );
+                const b = resolveLengthNode(items[i], trackState,
+                  makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs), evalEnv, val);
+                if (b === null) break;
                 if (!(b > 0)) {
                   pushDiag(diagnostics, "error", "E_SHUFFLE_INVALID",
                     `:shuffle-base takes a length above 0, not ${rawVal ?? "that"}`, nodeSrc(node), trackName);
@@ -255,11 +266,16 @@ export function compileChannelBody(
               // per-note velocity (KEY-ON scoped, sticky): absolute / +add /
               // *multiply against the running vel base (default 15).
               const { op } = opSuffix(val);
+              warnEnvLevel(trackState, val, diagnostics, nodeSrc(node), trackName);
+              // a curve or a vector moves it note by note (§5.4)
+              const moving = movingValue(items[i], evalEnv, trackState,
+                makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs));
+              if (moving) { startMoving(trackState, "vel", op, moving); break; }
               const raw = compileTimeScalar(
                 items[i], rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs, true,
               );
-              warnEnvLevel(trackState, val, diagnostics, nodeSrc(node), trackName);
               if (raw !== null && !Number.isNaN(raw)) {
+                writeNumber(trackState, "vel", op, raw);
                 const cur = trackState.defaultVel ?? 15;
                 const next =
                   op === "+" ? cur + raw : op === "*" ? cur * raw : raw;
@@ -598,12 +614,14 @@ export function compileChannelBody(
       if (val === ">" || val === "<" || isOctShiftAtom(val)) {
         const delta = val === ">" ? 1 : val === "<" ? -1
           : (val[1] === "+" ? 1 : -1) * (val.length > 2 ? parseInt(val.slice(2), 10) : 1);
-        setOctave(trackState, trackState.defaultOct + delta, diagnostics, nodeSrc(node), trackName);
+        writeNumber(trackState, "oct", "+", delta);
+        setOctave(trackState, trackState.defaultOct + delta, say(nodeSrc(node)));
         i++;
         continue;
       }
       if (isVelShiftAtom(val)) {
         const delta = (val[1] === "+" ? 1 : -1) * (val.length > 2 ? parseInt(val.slice(2), 10) : 1);
+        writeNumber(trackState, "vel", "+", delta);
         trackState.defaultVel = Math.max(0, Math.min(15, trackState.defaultVel + delta));
         i++;
         continue;
@@ -810,6 +828,7 @@ export function compileChannelBody(
             vals,
             evalEnv,
           );
+        const wordsOver = loopOverWords(trackState);
         if (maybeCount !== null) {
           const phaseIn = trackState.shufflePhase;
           const shuffleIn = trackState.shuffle;
@@ -837,6 +856,7 @@ export function compileChannelBody(
               compileBody();
               passEnds.push(events.length);
             }
+            wordsOver.body(); // the turn the driver repeats
             const keepInFirst = turns === 0 || left === 0;
             dropLoopBreaks(events, bodyIdx, keepInFirst ? passEnds.at(-2) ?? bodyIdx : events.length, loopId);
             if (!keepInFirst) {
@@ -868,7 +888,10 @@ export function compileChannelBody(
               events.push({ tick: trackState.tick, cmd: "LOOP_END", args: { id: lastId, repeat: 1 }, src: loopSrc });
             }
             diagnostics.length = diagLen; // the copies repeat the first pass's
+            wordsOver.say(turns > 0 ? turns : 1, diagnostics, loopSrc, trackName);
           } else {
+            wordsOver.body();
+            wordsOver.say(maybeCount, diagnostics, loopSrc, trackName);
             // A `~` ending the body also connects it to the body's head on the
             // passes that loop back.
             connectAcrossJump(trackState, events, bodyIdx);
@@ -918,6 +941,8 @@ export function compileChannelBody(
             for (let n = 1; n < k; n++) compileBody();
             diagnostics.length = diagLen;
           }
+          wordsOver.body();
+          wordsOver.say(null, diagnostics, loopSrc, trackName);
           trackState.currentLoopId = savedLoopId;
           events.push({ tick: trackState.tick, cmd: "JUMP", args: { to: loopId }, src: loopSrc });
         }
@@ -1090,29 +1115,62 @@ export function compileChannelBody(
       if (head === "echo" || head === "delay") {
         const items = node.items.filter((n) => n.kind !== "comment");
         const isDelay = head === "delay";
-        if (isDelay && (atomValue(items[1]) === "none" ||
-          (/^:vel[+*]?$/.test(atomValue(items[1]) ?? "") && atomValue(items[2]) === "none"))) {
-          trackState.delaySpec = null;
-          trackState.delayTicks = 0;
+        // (delay none) ends it; (delay :semi+ none) one word of it.
+        const clearWord = /^:(vel[+*]?|semi\+?|gate\*?|pan)$/.exec(atomValue(items[1]) ?? "");
+        if (isDelay && (atomValue(items[1]) === "none" || (clearWord && atomValue(items[2]) === "none"))) {
+          // A spec is a value: the word is left out of a new one.
+          let words = trackState.delaySpec?.words;
+          if (clearWord && words) {
+            words = { ...words };
+            delete words[clearWord[1].replace(/[+*]$/, "")];
+            trackState.delaySpec = { ...trackState.delaySpec, words };
+          }
+          // A :pan left alone has no count of its own: the delay ends, said.
+          const countless = words && trackState.delaySpec.count == null && Object.keys(words).length &&
+            Object.values(words).every((w) => w.needsCount);
+          if (countless)
+            pushDiag(diagnostics, "error", "E_DELAY_ARGS",
+              "(delay …): the :pan left has no count of taps — the delay ends here; write (delay N :pan …)", nodeSrc(node), trackName);
+          if (!clearWord || !words || !Object.keys(words).length || countless) {
+            trackState.delaySpec = null;
+            trackState.delayTicks = 0;
+          }
           i++;
           continue;
         }
         const tap = readTapArgs(head, items, evalEnv,
-          makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs), diagnostics, trackName, nodeSrc(node));
+          makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs), diagnostics, trackName, nodeSrc(node), trackState.currentTempo);
+        // The words must give one count of taps at the spacing: a delay's
+        // :time, an echo's :len.
+        const oneCount = (spacing) => {
+          // A tap's :pan is the channel's, so the channel must have one.
+          const lacks = tap.spec.words.pan &&
+            (targetLacks("PAN", ":pan", trackState.target) ?? trackLacks("PAN", ":pan", trackState));
+          if (lacks) {
+            pushDiag(diagnostics, "error", "E_UNSUPPORTED_TARGET", `(delay …): ${lacks}`, nodeSrc(node), trackName);
+            return false;
+          }
+          const r = resolveTaps(tap.spec, spacing, 15);
+          if (!r.error) return true;
+          pushDiag(diagnostics, "error", isDelay ? "E_DELAY_ARGS" : "E_ECHO_ARGS", `(${head} …): ${r.error}`, nodeSrc(node), trackName);
+          return false;
+        };
         if (tap && isDelay) {
-          const time = tap.opts[":time"], timeNode = tap.optNodes[":time"];
-          // a length token, or a length expression — `(ticks 48)`, `(* 2 8)` (§7.4)
-          const ticks = timeNode?.kind === "list"
-            ? resolveLengthNode(timeNode, 0, trackState, makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs), evalEnv)
-            : time == null ? null : parseLengthToken(time, null, trackState.currentTempo);
+          const timeNode = tap.optNodes[":time"];
+          const ticks = timeNode
+            ? resolveLengthNode(timeNode, trackState,
+              makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs), evalEnv, "(delay …)'s :time")
+            : undefined;
           if (ticks > 0) {
-            trackState.delaySpec = tap.spec;
-            trackState.delayTicks = ticks;
-          } else {
+            if (oneCount(ticks)) {
+              trackState.delaySpec = tap.spec;
+              trackState.delayTicks = ticks;
+            }
+          } else if (ticks !== null) { // null: the length's diagnostic is said
             pushDiag(diagnostics, "error", "E_DELAY_ARGS",
               "(delay …) needs :time T, the spacing of its taps", nodeSrc(items[0]), trackName);
           }
-        } else if (tap) {
+        } else if (tap && oneCount(trackState.defaultLength)) {
           const back = Math.max(1, parseIntLike(tap.opts[":back"]) ?? 1);
           // Echo replays a note already written; before the first one it has
           // nothing to play — likely meant as (delay …), which is sticky.
@@ -1142,20 +1200,20 @@ export function compileChannelBody(
           i++;
           continue;
         }
-        const items = node.items;
+        const items = node.items.filter((n) => n.kind !== "comment");
         const has2 = items.length >= 3;
-        if (has2) trackState.glideFrom = atomValue(items[1]);
-        const tv = atomValue(items[has2 ? 2 : 1]);
+        const timeNode = items[has2 ? 2 : 1];
         // `none` disables glide (off-unification: none = clear a feature).
-        const t =
-          tv === "none"
-            ? 0
-            : parseLengthToken(tv, null, trackState.currentTempo);
-        if (t !== null) trackState.glide = Math.max(0, t);
-        else
-          pushDiag(diagnostics, "warning", "W_GLIDE_INVALID",
-            `(glide …) takes a length or none, not ${tv ?? "nothing"}; the glide is unchanged`,
-            nodeSrc(items[has2 ? 2 : 1] ?? node), trackName);
+        const t = !timeNode ? null : atomValue(timeNode) === "none" ? 0 : resolveLengthNode(timeNode, trackState,
+          makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs), evalEnv, "(glide …) (or none)");
+        if (!timeNode)
+          pushDiag(diagnostics, "error", "E_LENGTH_INVALID",
+            "(glide …) takes a length or none", nodeSrc(node), trackName);
+        // A refused form changes nothing: its start pitch too.
+        if (t !== null) {
+          if (has2) trackState.glideFrom = atomValue(items[1]);
+          trackState.glide = t;
+        }
         i++;
         continue;
       }
@@ -1348,6 +1406,7 @@ export function compileChannelBody(
           valueCtx(null, vals, diagnostics, trackName, nodeSrc(node), typedDefs),
         );
         if (childEnv) {
+          childEnv.origin = trackState.tick; // where a curve it names starts (§5.4)
           compileChannelBody(
             node.items.slice(2).filter((n) => n.kind !== "comment"),
             trackState,
@@ -1452,14 +1511,6 @@ export function compileChannelBody(
   }
 }
 
-// The octave a :oct, an o± or a > / < leaves: below 0 there is no note to
-// play (c0 is MIDI 12, the lowest a note names), as past the top a note is
-// out of MIDI's range — E_NOTE_RANGE either way, the octave held at 0.
-function setOctave(trackState, oct, diagnostics, src, trackName) {
-  if (oct < 0) pushDiag(diagnostics, "error", "E_NOTE_RANGE",
-    `octave ${oct} is below 0: c0 is the lowest note`, src, trackName);
-  trackState.defaultOct = Math.max(0, oct);
-}
 
 // A pending `~` that no note takes up (a rest after it, the track's end):
 // said where it was written, and dropped.

@@ -79,12 +79,14 @@ eighth), `N.` dotted, `N/M` a fraction of a whole note, `Nt` `Nf` `Nms`.
 | `:len` | 8 | default note length; `0` = hold; the track waits for the key-off (§17) |
 | `:gate` `:gate*` `:gate-` | full | sounding part: absolute, a ratio (`0.7`), or length minus (`12t`) |
 | `:vel` | 15 | 0–15, 2 dB a step, in eighths (`14.5`); never mutes |
+| `:vel` `:oct` `:gate*` + a curve or vector | | note by note: a curve at each note's time, `[15 9 12 9]` one a key-on (§5.4) |
 | `:vel1`–`:vel4` | role | an FM operator's velocity sensitivity, 0–1: carriers 1, modulators 0 unless set (§6) |
 | `:vol` / `:master` | 31 | 0–31 fader, `0` mutes; `:master` is song-wide |
 | `:tempo` | 120 | BPM, song-wide, from any track; a curve sweeps it |
 | `:pan` | center | `left` `center` `right`, −1..1, a curve, `none`; a chip with pan bits snaps it (§19) |
 | `:lfo-rate` | 0 | the chip's one LFO, 0–8, song-wide; `:noise-rate` 1–31 the SSG's / OPM's noise period (§19), on `md` 1–1023 the SN76489's tone 3 period (§5); `:csm-rate` Hz on `fm3-csm` (§15) |
 | `:lfo-sync` | off | `on`: the track's key-ons (not a tie or slur) start the song's LFO over, as MXDRV's MH sync; on FM, pce and the FDS (§5) |
+| `:seed` | the track's | the seed of the random curves after it; their draws start over here — `(def-score :seed N)` rolls the score (§11.1) |
 | `:snap` | none | pitch classes every note snaps down onto: `[0 2 4 5 7 9 11]`, a `$slot`, `none` (§5.3) |
 | `:shuffle` | none | warps the sixteenth grid: `66` swings a pair 66:34, `[7 6 3 4]` a 4-step groove; `:shuffle-base 8` makes the step an eighth (§5.2) |
 | `:mode` | | `noise`: noise mode; `pcm`: `shot` / `loop` / `gate` |
@@ -124,7 +126,8 @@ early when there is no rest between them (language §9). Preset sets:
 acid-saw, …), `presets/tr808`, `tr909`, `cr78`, `dr220`, `dx`, `rx5`,
 `hiphop`, `drumnbass` and `gm-drums` (PCM kits: kick, snare, hat, …), `presets/orch` (PCM
 orchestral sounds: orch-hit, timpani, …), `presets/sfx` (PCM voices and
-effects: hey, glass, zap, …), `presets/band` (PCM guitar and bass:
+effects: hey, glass, zap, …), `presets/chords` (chords and scales as vectors: maj, m7,
+dom7, …, major, dorian, blues, …), `presets/band` (PCM guitar and bass:
 guitar, guitar-down, bass-finger, …), and `presets/fm-drums` (FM drums
 on an fm track: fm-kick, fm-snare, fm-hat, … and fm-analog-kick, fm-elec-tom1,
 fm-symph-snare, … — `:key` voices: at `:oct 4`, `c` is the drum as tuned, and
@@ -171,13 +174,14 @@ a macro). `:step` is frames (`2f`) or a note length (`16`, on the beat).
 
 `(name A..B :len L …)` — `linear`, `ease-in` / `ease-out` / `ease-inout` (and
 `-sine -cubic -expo -back -bounce …`), the loop waves `sin triangle square saw
-ramp`, and the random `noise pink perlin brown` (macro only). Options: `:rate`,
+ramp`, and the random `noise pink perlin brown` (not inline sweeps; `noise` there is one draw). Options: `:rate`,
 `:phase`, `:mode loop|shot`, `:wait`, `:duty` (square), `:seed`. A param takes
 a number, a `let` name or an expression (`:to (* 2 top)`); `:from :to :len
 :rate` also a bare `$slot`, never an expression with a `$`.
 
 Where a curve goes: a macro (per note), an inline sweep (`:tl1 (linear 40..0
-:len 2)`, `:vol`, `:pan`), `:tempo`, `(delay …)`. A macro curve needs its
+:len 2)`, `:vol`, `:pan`), `:tempo`, `(delay …)`, a note's word (`:vel`
+`:oct` `:gate*`, read at each note). A macro curve needs its
 start written (`40..0`, not `:to 0` alone) — but the release's curve, right
 after `#rel` / `(wait key-off)`: without `:from` it falls from where the macro
 is at the key-off. Where a number is needed,
@@ -190,9 +194,12 @@ same on every build (§11.1); `(midi c+4)` is 61 and `(hz a4)` 440 (§7.1).
 | --- | --- |
 | `(echo 3 :vel+ -2)` | replay the last note 3 times, quieter; takes time — the mucom import's `\=`; for an echo effect write `(delay …)` (§12) |
 | `(delay 2 :vel* 0.6 :time 1/8)` | echo copies of every following note in the gaps (§12) |
+| `(delay 3 :vel+ -3 :semi+ 12 :pan [left right left] :time 16)` | a tap's pitch (`:semi+`), length (`:gate*`) and pan move too, each word read as `:vel+` is (§12) |
 | `(glide 8)` … `(glide none)` | portamento into each note (§14) |
 | `(let [root 60] (note root) (note (+ root 7)))` | computed pitches, MIDI numbers (§7.2, §7.3) |
 | `(for [i 0..7] (note (+ 60 i)))`, `(for [n [0 4 7]] (note (+ 48 n)))` | notes generated from values, written out once a pass (§7.5) |
+| `(+ 60 [0 4 7])`, `(let [maj7 [0 4 7 11]] (for [n (+ 48 maj7)] (note n)))` | a vector's arithmetic, element by element (§7.1) |
+| `(let [line (sin 0..12 :len 1/1)] … (note (round (+ 60 line))))` | a `let`'s curve read at each note's time, from the `let` (§7.3) |
 | `(if (= (mod i 4) 0) (note 72) (note 60))` | a branch chosen at compile time; compare with `= < > <= >= not` (1/0); else optional in the note stream (§7.6) |
 | `:tl1 (+ 20 10)`, `(min 7 5)`, `(mod i 4)` | compile-time arithmetic (§7.1) |
 | `:tl1 (+ 40 (* $bright 2))` | runtime expression over a slot (§7.1.2) |
@@ -225,7 +232,8 @@ step 6 dB; voices sum and hard-clip. `:fx` effects, baked in order: `gain`
 ## Mistakes the compiler catches — and the ones it can't
 
 - A loop bakes its state: `(x 4 c >)` plays `c c c c` and leaves the octave
-  up. Rebalance, `(x 4 c > c <)`.
+  up. Rebalance, `(x 4 c > c <)`. A word moving note by note plays the first
+  pass's values every pass (`W_LOOP_BAKES`): `for` for passes that differ.
 - `(e g a)` is not a tuplet — write `(t e g a)`.
 - A tuplet's body is a channel body whose notes each take an equal share: `:vel`, `:tl1`, voices, `~` all go in. Refused: lengths (`c8`, `:len`, `:shuffle`, `(note …)`, `(echo …)`), `(x …)`, `(t …)`, jumps, `(for …)`, `(if …)`, `(let …)` — set `:len` before it.
 - A def named like a note or length (`a`–`g`, `e8`) is `E_DEF_NAME`, as a
