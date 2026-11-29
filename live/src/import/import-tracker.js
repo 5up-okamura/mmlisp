@@ -1070,8 +1070,8 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
   // speeds take turns a row each (a swing, a groove); 09xx picks a groove
   // where the song has them (from its first speed), else sets speed 1, as
   // 0Fxx sets speed 2 of two (playback.cpp). Under DefleMask's speed select
-  // the two go by the row's parity instead, the other way round in an odd
-  // order of an odd pattern length. Each row's frames, as played, are
+  // the two go by the parity of the row played next instead, the other way
+  // round in an odd order of an odd pattern length. Each row's frames, as played, are
   // `rowFrames`; the turns are each track's `:shuffle` over a row's
   // `:shuffle-base`, restated where the speeds or their turn change.
   const speedMarks = [];
@@ -1118,7 +1118,12 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
         let at;
         if (t.brokenSpeedSel) {
           turn = [sp[0], sp[1] ?? sp[0]];
-          at = (r + (t.patLen & 1 && order & 1 ? 1 : 0)) & 1;
+          // (By the row played next, Furnace's: the one after, or where a
+          // pattern's end or a 0Bxx / 0Dxx takes it — row 0 of the next
+          // order, so a row that jumps takes the other speed.)
+          const last = r === rows - 1;
+          const next = last ? (a.seq[si + 1] ?? a.seq[a.loopIndex])?.order ?? order : order;
+          at = ((last ? 0 : r + 1) + 1 + (t.patLen & 1 && next & 1 ? 1 : 0)) & 1;
         } else {
           at = cur;
           cur = (cur + 1) % sp.length;
@@ -1776,15 +1781,16 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
         if (row.vol >= 0 || jump != null) {
           const cur = colF < 0 ? colMax : colF;
           const nv = Math.max(0, Math.min(colMax, (row.vol >= 0 ? row.vol : Math.floor(cur)) + (jump ?? 0)));
-          // A volume written under a sounding note (no note on the row): 0
-          // silences it (FM's carriers at TL 127, a wave or a PSG channel
-          // off); another moves it there.
+          // A volume written under a sounding note (no note on the row)
+          // moves it there: 0 silences it (FM's carriers at TL 127, a wave
+          // or a PSG channel off) and leaves it keyed, so a volume after
+          // it brings it back — a column gating one long note.
           if (typeof row.note !== "number" && sounding && nv !== cur) {
             // (The triangle has no level: only a 0 its volume macro reads stops it.)
             const triLevel = fcCh !== "tri" || !!t.instruments[ins]?.vol?.values.length;
             // (After an EDxx delay: Furnace runs the whole row then.)
             const when = at + Math.min(delay, rowTicks - 1);
-            if (nv === 0 && triLevel) { sounding.end = Math.min(sounding.end ?? Infinity, when); sounding = null; }
+            if (nv === 0 && triLevel && fcCh === "tri") { sounding.end = Math.min(sounding.end ?? Infinity, when); sounding = null; }
             else if (fcCh !== "tri") { levelTo(sounding, when, cur); levelTo(sounding, when, nv); sounding.silent = false; }
           }
           vol = colF = nv;

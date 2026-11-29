@@ -2055,7 +2055,9 @@ module plays its order list as the tracker does
 — `0Bxx` jumps, `0Dxx` breaks, looping where it jumps back to (or to the
 start) — with a row a fixed number of ticks and the speed as `:tempo`
 (speeds that take turns a row each — a swing, a Furnace groove `09xx`
-picks — at their average; the log names them). By
+picks — at their average; the log names them; in a DefleMask module the
+two go by the parity of the row played next, so a row that jumps takes the
+other speed). By
 default each pattern of each channel becomes a phrase `(def fm1-p03 …)` that
 restates its voice, octave and velocity, and each track names its phrases in
 order (`(x 2 …)` for a run); a note held into the next pattern starts that
@@ -2095,7 +2097,9 @@ phrase with `~`. Untick **One def per pattern** for one long body instead.
   (`07xy`) stops it; `05xy` and `06xy` also bring back the last vibrato and
   portamento. A volume of 0 is silent on every chip, FM's too: a note
   there keys on silent and the column or slide after it brings it in (a
-  fade from nothing); one nothing brings in is left out. A slide that
+  fade from nothing); one nothing brings in is left out. A column of 0
+  under a note silences it and leaves it keyed, so the column after it
+  brings it back — one long note gated by its volume. A slide that
   reaches 0 ends its note — and in a DefleMask module (a Furnace one with
   its legacy volume slides) the column is back at its top for the next.
   An FM column is a TL step, `:vel` in eighths (`:vel 3.375`); on the
