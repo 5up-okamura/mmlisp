@@ -130,6 +130,7 @@ const ARP_STOPS_AT_NOTE = new Set(["nes", "vrc6", "fds", "pce", "gb", "sn76489",
 //   one that would leave the block takes that tick to change block instead
 //   (the block under, from its top; the one over, from its bottom).
 //   The SN76489: the period, `speed` a tick (up is a shorter one).
+const NOISE_RATE_NONE = "(macro :noise-rate none)";
 const OPN_FNUM = (hz, block) => (hz * 144 * 2 ** (21 - block)) / YM2612_MASTER_CLOCK;
 const OPN_BOTTOM = Math.round(OPN_FNUM(midiToHz(12), 0)), OPN_TOP = Math.round(OPN_FNUM(midiToHz(24), 0));
 const CHIP_UNITS = {
@@ -620,9 +621,17 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
   // A note's period as Furnace has it (NOTE_SN): the clock over 32 times
   // its pitch, and above the note of period 16 a step a period (16 less
   // the steps over: its "easy noise") — under snNoLowPeriods (a DMF, an
-  // older .fur) period 1 from A#7 up (Furnace's note 154).
-  const snEasy = Math.round(12 * Math.log2(PSG_MASTER_CLOCK / (32 * 16) / (t.tuning || 440))) + 69;
-  const snPeriod = (m) => (t.snNoLowPeriods !== false && m > 129 ? 1 : Math.max(1, Math.min(1023, m > snEasy ? 16 - (m - snEasy)
+  // older .fur) period 1 from A#7 up (Furnace's note 154). `m` may lie
+  // between notes (a slide's, a vibrato's: a period a semitone up there,
+  // rounded down as Furnace's 1/128ths are); the low periods' rule goes by
+  // the note played, `note`. A chip without easy noise (noEasyNoise: a
+  // Master System DMF, a .fur's flag) takes every note's period from its
+  // pitch.
+  const snEasy = t.snEasyNoise === false ? Infinity : Math.round(12 * Math.log2(PSG_MASTER_CLOCK / (32 * 16) / (t.tuning || 440))) + 69;
+  // (Without it a note an arpeggio macro takes over A#8 is played an
+  // octave down, and again — sms.cpp's arp step.)
+  const snArpNote = (m) => { if (t.snEasyNoise === false) while (m > 132) m -= 12; return m; };
+  const snPeriod = (m, note = m) => (t.snNoLowPeriods !== false && note > 129 ? 1 : Math.max(1, Math.min(1023, m > snEasy ? Math.floor(16 - (m - snEasy) + 1e-9)
     : Math.round(PSG_MASTER_CLOCK / (32 * (t.tuning || 440) * 2 ** ((m - 69) / 12))))));
 
   // Segments in song ticks.
@@ -846,7 +855,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
       // The SN's noise (sms.cpp): its arpeggio macro steps the period it
       // takes from tone 3, its duty macro the mode — in a fixed mode the
       // rate the note's name gave.
-      if (snArp) parts.push(`:noise-rate ${arr(ins.arp, (x, k) => snPeriod(ins.arp.fixed?.[k] ? x + level.sn.base - note : level.sn.base + x))}`);
+      if (snArp) parts.push(`:noise-rate ${arr(ins.arp, (x, k) => snPeriod(snArpNote(ins.arp.fixed?.[k] ? x + level.sn.base - note : level.sn.base + x)))}`);
       if (snDuty) parts.push(`:mode ${arr(ins.duty, snModeOf)}`);
       if ((fc === "pulse" || vm === "gbpulse") && ins.duty?.values.length)
         parts.push(`:duty ${arr(ins.duty, (x) => FC_DUTIES[x & 3])}`);
@@ -976,18 +985,20 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
   // inside the note — as a def of frames: every slide `speed` chip units (or
   // linear cents) a tick from its tick on, held where it stops; the vibrato
   // in force added; then the vibrato's cycle looped, or the last value held.
+  // On the SN's noise in follow mode the walk is its period's (`sn`: the
+  // note it was played as), a `:noise-rate` of frames.
   const PATH_CAP_SECS = 4;
-  const pitchPath = (n) => {
-    const p = n.p, u = p.unit;
+  const pitchPath = (n, sn = null) => {
+    const p = n.p, u = p.unit, midi = sn ? sn.base : n.midi;
     const ticks = Math.max(1, Math.round(((n.len / ticksPerFrame))));
     const cap = Math.min(ticks, Math.round(PATH_CAP_SECS * t.hz));
     const vibs = [...(p.vib ? [{ ...p.vib, at: 0 }] : []), ...p.vibs.map((v) => ({ ...v, at: v.offF ?? Math.round(v.off / ticksPerFrame) }))];
     const slides = p.slides.map((sl) => ({ ...sl, at: sl.offF ?? Math.round((sl.off ?? 0) / ticksPerFrame), stop: sl.end != null ? Math.round(sl.end / ticksPerFrame) : Infinity }));
     const lastChange = Math.max(0, ...vibs.map((v) => v.at), ...slides.map((sl) => (sl.semis || sl.stop === Infinity ? sl.at : sl.stop)));
-    const st = u ? u.start(n.midi) : null, noteHz = midiToHz(n.midi);
+    const st = u ? u.start(midi) : null, noteHz = midiToHz(midi);
     const out = [];
     let cents = 0, vib = null, pos = 0;
-    const centsOf = () => cents + (u ? 1200 * Math.log2(u.hz(st) / noteHz) - 1200 * Math.log2(u.hz(u.start(n.midi)) / noteHz) : 0);
+    const centsOf = () => cents + (u ? 1200 * Math.log2(u.hz(st) / noteHz) - 1200 * Math.log2(u.hz(u.start(midi)) / noteHz) : 0);
     const step = (k) => {
       for (const v of vibs) if (v.at === k) vib = v.none ? null : v;
       for (const sl of slides) {
@@ -1000,7 +1011,8 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
         else cents += sl.dir * slideCents(sl.speed);
       }
       if (vib) pos += vib.x;
-      return Math.round(centsOf() + (vib ? ((vib.y * 127 * 100) / (16 * 128)) * Math.sin((2 * Math.PI * pos) / 64) : 0));
+      const c = Math.round(centsOf() + (vib ? ((vib.y * 127 * 100) / (16 * 128)) * Math.sin((2 * Math.PI * pos) / 64) : 0));
+      return sn ? snPeriod(midi + c / 100, midi) : c;
     };
     // (The cap is a running slide's; a change late in a long note is still its.)
     const until = Math.min(ticks, lastChange + 1);
@@ -1022,12 +1034,16 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
     // Ticks onto 60 Hz frames (each frame the tick sounding at its middle).
     const onto = (values) => (Math.abs(t.hz - 60) < 1e-6 ? values
       : Array.from({ length: Math.max(1, Math.round((values.length * 60) / t.hz)) }, (_, f) => values[Math.min(values.length - 1, Math.floor(((f + 0.5) * t.hz) / 60))]));
+    // (A period that never leaves the note's: no path.)
+    if (sn && !out.length && !cycles && tail[0] === snPeriod(midi)) return null;
     const text = `[${[...onto(out), ...(cycles ? ["#sus"] : []), ...onto(tail)].join(" ")}]`;
-    return defs.of(`path:${text}`, () => { const name = uniq("bend"); return { name, text: `(def ${name} (macro :pitch+ ${text}))` }; }).name;
+    const word = sn ? ":noise-rate" : ":pitch+";
+    return defs.of(`path${word}:${text}`, () => { const name = uniq(sn ? "noise-bend" : "bend"); return { name, text: `(def ${name} (macro ${word} ${text}))` }; }).name;
   };
   const pitchToken = (n) => {
     const p = n.p;
     if (!p) return null;
+    if (n.sn) return !n.sn.arp && (p.slides.length || p.vib || p.vibs.some((v) => !v.none)) ? pitchPath(n, n.sn) : null;
     // The instrument's pitch macro: the note's, unless a slide or a vibrato
     // of its row takes the one pitch macro a note has.
     if (n.insPitch != null) {
@@ -1848,6 +1864,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
           // silent note's too.
           const noteDuty = dutyToken();
           if (dm?.values.length && fcCh !== "tri") duty = dutyOf(dm.values[dm.values.length - 1]);
+          let snFollow = null;
           if (snNoiseCh) {
             const sm = t.instruments[ins]?.kind === "std" ? t.instruments[ins].duty?.values ?? [] : [];
             if (sm.length) snMode = sm[0] & 3;
@@ -1856,8 +1873,13 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
             // step's here, the rest the instrument's macro, env's `sn`.)
             const am = t.instruments[ins]?.kind === "std" ? t.instruments[ins].arp : null;
             const played = !am?.values.length ? row.note : am.fixed?.[0] ? am.values[0] : row.note + am.values[0];
-            if (snMode & 2) { snReg = ((snMode & 1) << 2) | 3; snRate = snPeriod(played + C0_MIDI(chn)); }
+            const m = am?.values.length ? snArpNote(played + C0_MIDI(chn)) : played + C0_MIDI(chn);
+            if (snMode & 2) { snReg = ((snMode & 1) << 2) | 3; snRate = snPeriod(m); }
             else if (k < 3) snReg = ((snMode & 1) << 2) | (2 - k);
+            // (In follow mode its slides and vibrato move the period: the
+            // note's path as `:noise-rate`, unless its instrument's
+            // arpeggio macro has that macro.)
+            snFollow = snMode & 2 ? { base: m, arp: !!am?.values.some((x) => x !== am.values[0]) } : null;
             snNote = { base: row.note + C0_MIDI(chn), follow: !!(snMode & 2), nf: k < 3 ? 2 - k : null };
             if (sm.length) snMode = sm[sm.length - 1] & 3;
           }
@@ -1902,7 +1924,8 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
             : toNoise ? PCE_NOISE_BASE + (t.properNoiseLayout ? row.note & 31 : PCE_NOISE_TABLE[((row.note % 12) + 12) % 12])
             : rhythmCh || snNoiseCh ? 60 // a rhythm sound at its own tuning (c4); the SN's noise, whose note is not read
             : row.note + C0_MIDI(chn);
-          if (noiseRow && !rhythmCh && (rp.slide || rp.porta || vib)) noisePitch++;
+          // (The SN's noise in a fixed mode writes no period: nothing to drop.)
+          if (noiseRow && !rhythmCh && (snNoiseCh ? !!snFollow && (!!rp.porta || (snFollow.arp && !!(rp.slide || vib))) : rp.slide || rp.porta || vib)) noisePitch++;
           if (t.linearPitch === false && !pitchUnit && !noiseRow && ((rp.slide && !rp.slide.stop) || rp.porta)) slidesApprox.add(chn.chip ?? chn.kind);
           const noteTl = carrierTl();
           const v = velOf(vol, noteTl);
@@ -1912,7 +1935,8 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
           sounding = { tick: start, frame0: curFrame + delay, end: cut != null ? start + Math.max(1, cut) : null, midi, vel: v, tl: noteTl, st, state: flat(st),
             col: vol < 0 ? colMax : vol, lineOn: insVol && (!!fcCh || pceSong || !!vm) && !rhythmCh ? "vel" : "vol",
             insPitch: !noiseRow && t.instruments[ins]?.kind === "std" && t.instruments[ins].pitch?.values.some(Boolean) ? ins : null,
-            p: noiseRow ? null : { vib: vib && { ...vib }, porta: legatoFrom != null ? { from: legatoFrom, speed: rp.porta } : null,
+            ...(snFollow ? { sn: snFollow } : {}),
+            p: noiseRow && !snFollow ? null : { vib: vib && { ...vib }, porta: legatoFrom != null && !noiseRow ? { from: legatoFrom, speed: rp.porta } : null,
               slides: rp.slide && !rp.slide.stop ? [{ ...rp.slide, off: 0, offF: 0 }] : runSlide && !rp.slide?.stop ? [{ ...runSlide, off: 0, offF: 0 }] : [],
               vibLater: null, vibs: [], unit: pitchUnit } };
           if (legatoFrom != null && !noiseRow) sounding.tieIn = true;
@@ -1985,13 +2009,23 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
       prev.len += n.len;
       notes.splice(i, 1);
     }
-    // The pitch macros, stated as a switch: `(macro :pitch none)` after one.
+    // The pitch macros, stated as a switch: `(macro :pitch none)` after one
+    // (the SN noise's period path `(macro :noise-rate none)` — or, where
+    // the note's instrument has that macro, its voice again).
     const toks = notes.map((n) => pitchToken(n));
     if (toks.some(Boolean)) {
+      const NONE = snNoiseCh ? NOISE_RATE_NONE : PITCH_NONE;
       let curP = null;
       notes.forEach((n, i) => {
-        const tok = toks[i] ?? PITCH_NONE;
-        if ((tok !== curP && !(curP == null && tok === PITCH_NONE)) || (n.voiceChanged && tok !== PITCH_NONE)) n.pre.push(tok);
+        const tok = toks[i] ?? NONE;
+        // (Its instrument's own `:noise-rate` macro: no none, which would
+        // clear it — here or where a phrase restates the note's state.)
+        if (tok === NONE && n.sn?.arp) {
+          if (curP != null && curP !== NONE && !n.voiceChanged) n.pre.push(...n.st.voice);
+          curP = tok;
+          return;
+        }
+        if ((tok !== curP && !(curP == null && tok === NONE)) || (n.voiceChanged && tok !== NONE)) n.pre.push(tok);
         n.state = [...n.state, tok];
         curP = tok;
       });

@@ -2224,11 +2224,14 @@ Untick **One def per pattern** for one long body instead.
   note leaves it). While it follows tone 3 a note is that period, the
   song's `:noise-rate` — Furnace's own number, its top notes down to
   period 1 — said again at every note where SQ3 plays too, since its notes
-  write the same register. The noise track's notes are all `c`: their
-  pitch is not read. An instrument's arpeggio macro and noise-mode macro
-  that move under a note are the note's `(macro :noise-rate … :mode …)`, a
-  drum's fall. A slide or a vibrato on the noise is left out (the log
-  counts them).
+  write the same register. A Master System module, and a Furnace one whose
+  chip has no easy noise, take every note's period from its pitch. The
+  noise track's notes are all `c`: their pitch is not read. An
+  instrument's arpeggio macro and noise-mode macro that move under a note
+  are the note's `(macro :noise-rate … :mode …)`, a drum's fall; so is a
+  slide or a vibrato while it follows tone 3, the periods its pitch moves
+  through a frame at a time. One under an instrument's arpeggio macro, and
+  a portamento, are left out (the log counts them).
 - **The DAC and the legacy sample mode.** A Genesis module's FM6 notes that
   play samples go to `pcm1`, as `md` plays them. FM6's FM notes move to an
   `fm1`–`fm5` no channel takes (the log says which), or else stay on `fm6`,

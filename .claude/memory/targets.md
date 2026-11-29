@@ -140,12 +140,20 @@ Open, in the order worth taking:
   next voice's burst (voice-hoist) lands there here.
   An FM operator effect (11xx-1Dxx) under a sounding note waits for the next
   note (Furnace writes it at once). The SN noise (sms.cpp) as `:mode` and `:noise-rate`:
-  mode 99.7% of its frames, its period where it follows tone 3 99.6% (±3%,
+  mode 99.7% of its frames, its period where it follows tone 3 99.7% (±3%,
   ±3 frames; over half those frames are periods 1-8, the hi-hat idiom).
   Under snNoLowPeriods (a DMF, a .fur before 108) a noise note from row
   note 94 up is period 1; a fixed-mode step writes the register only on a
-  note named C, C# or D. Left: a slide / vibrato on the noise (4 songs; a
-  `:noise-rate` sweep could carry it).
+  note named C, C# or D. Easy noise is off for an SMS DMF (dmf.cpp sets
+  noEasyNoise on system[0] SMS, not on the Genesis's SN) and a .fur chip
+  flag noEasyNoise=true; then an arp note over raw 156 (MIDI 132) folds an
+  octave down. The 7 demos it changes: noise period 70% -> 95%. Furnace
+  writes period 0 where the easy formula goes negative; MMLisp clamps to 1
+  (a scorer difference). Left: a slide under an instrument's arp macro
+  (~50 notes: syrvanmechanoid, Solar_Man, Last Frecuency System) and a
+  portamento on the noise; Last Frecuency System (sn7, 21%) switches
+  follow / fixed mode inside a note by its duty macro and takes the fixed
+  rate from note + arp, which env's snModeOf does not.
 - **A .fur's rules not measured**: the arpeggio's first tick (the note
   itself) and a slide staying on the channel were read from DMFs and apply
   to every module. Its flags are read by papers/format.md (newVolumeScaling

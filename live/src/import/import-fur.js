@@ -224,6 +224,8 @@ export async function parseFur(bytes) {
   // multiplier on slide speeds (compat flags); the PC Engine's noise rate
   // straight from the note (Furnace's default since it has the flag).
   let linearPitch = 1, pitchSlideSpeed = 4, properNoiseLayout = true, newVolumeScaling = true, cflgPtr = 0;
+  // Each chip's flags (`key=value` lines in a FLAG block, from version 119).
+  let flagPtrs = [];
   // A volume slide down through 0 a note off and the column back at its top
   // (legacyVolumeSlides); a note off ending a running slide (stopPortaOnNoteOff).
   let legacyVolumeSlides = false, stopPortaOnNoteOff = false;
@@ -270,6 +272,7 @@ export async function parseFur(bytes) {
       else if (type === 6) samplePtr = ptrs; // samples
       else if (type === 7) patPtr = ptrs; // patterns
       else if (type === 8) cflgPtr = ptrs[0] ?? 0; // compat flags
+      else if (type === 2) flagPtrs = ptrs; // each chip's flags
       else if (type === 10) groovePtr.push(...ptrs); // grooves
     }
     // A groove: "GROV", a size, its length, 16 speeds (song.cpp).
@@ -320,7 +323,9 @@ export async function parseFur(bytes) {
       for (const sub of COMPOUND[id] ?? [id]) channels.push(...layoutOf(sub));
     }
     chans = channels.length;
-    p += 32 + 32 + 128; // chip volumes, pans, flag pointers
+    p += 32 + 32; // chip volumes, pans
+    if (version >= 119) flagPtrs = Array.from({ length: 32 }, () => i32()).filter((x, i) => ids[i] && x > 0);
+    else p += 128; // (32-bit flags before 119)
     title = str(); author = str();
     tuning = f32() || 440;
     // The compatibility flags (papers/format.md): limitSlides, linearPitch,
@@ -738,6 +743,15 @@ export async function parseFur(bytes) {
       }
     }
   }
+  // The chips' flags read: an SN76489 without its "easy noise" (sms.cpp
+  // noEasyNoise) takes a high noise note's period from its pitch too.
+  const chipFlags = flagPtrs.map((ptr) => {
+    p = ptr;
+    if (magic() !== "FLAG") return {};
+    p += 8;
+    return Object.fromEntries(str().split("\n").map((l) => l.split("=")).filter((kv) => kv.length === 2).map(([k, v]) => [k.trim(), v.trim()]));
+  });
+  const snEasyNoise = !chipFlags.some((f) => f.noEasyNoise === "true");
   if (channels.length !== chans) throw new Error(`FUR: ${chans} channels in the song, ${channels.length} in its chips`);
   const t = {
     format: "Furnace", system: describe(channels), title, author,
@@ -751,7 +765,7 @@ export async function parseFur(bytes) {
     dpcmMode: version >= 154,
     fmVolMax: 127, psgVolMax: 15,
     linearPitch: linearPitch > 0, pitchSlideSpeed, properNoiseLayout, newVolumeScaling, brokenSpeedSel,
-    legacyVolumeSlides, stopPortaOnNoteOff, snNoLowPeriods,
+    legacyVolumeSlides, stopPortaOnNoteOff, snNoLowPeriods, snEasyNoise,
     tuning, // A-4's Hz
     macroDelays,
     arpSpeed, rowResetsArpPos, resetArpPhaseOnNewNote,

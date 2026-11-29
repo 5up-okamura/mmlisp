@@ -748,6 +748,24 @@ console.log("Tracker import checks passed: a PC Engine module as pce and as md, 
   assert.match(track(import1().source, "noise"), /c :noise-rate 8 c c :mode/, `the same period is said once:\n${import1().source}`);
   t.channels[8].patterns = rows(none, none, none, { note: 64 - 36, vol: 12, ins: -1, fx: [] });
   assert.match(track(import1().source, "noise"), /c :noise-rate 8 c :noise-rate 8 c/, `SQ3 playing, the rate at every note:\n${import1().source}`);
+  t.channels[8].patterns = rows(none, none, none, none);
+  // A slide on a note that follows tone 3 moves its period, a frame at a
+  // time (Furnace's pitch, the period it gives): the note's
+  // (macro :noise-rate …), and none on the next.
+  t.channels[9].patterns = rows({ note: 100 - 36, vol: 15, ins: -1, fx: [[0x01, 0x04]] }, none, { note: 100 - 36, vol: -1, ins: -1, fx: [[0x01, 0]] }, none);
+  {
+    const { source, warnings } = import1();
+    assert.deepEqual(bad(source), [], `compiles clean:\n${source}`);
+    assert.match(source, /\(def noise-bend \(macro :noise-rate \[\d+( \d+)+\]\)\)/, `the slide's periods:\n${source}`);
+    assert.match(track(source, "noise"), /noise-bend [^\n]*c[^\n]* \(macro :noise-rate none\) [^\n]*c/, `the next note without it:\n${source}`);
+    assert.ok(!warnings.some((w) => /noise note is dropped/.test(w)), `nothing dropped:\n${warnings.join("\n")}`);
+  }
+  // A chip without easy noise (a Master System module; a .fur's
+  // noEasyNoise) takes a high note's period from its pitch: 125 is 10.
+  t.channels[9].patterns = noiseRows(125);
+  t.snEasyNoise = false;
+  assert.match(track(import1().source, "noise"), /c :noise-rate 10 c/, `125 at its pitch's period:\n${import1().source}`);
+  delete t.snEasyNoise;
 }
 {
   // A note held over the loop point ties into it when the song's end holds

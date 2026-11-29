@@ -233,6 +233,9 @@ export async function parseDmf(bytes) {
     linearPitch: false, pitchSlideSpeed: 4, arpSpeed,
     stopPortaOnNoteOff: true, // a note off ends a running slide (Furnace's flag for a DMF)
     snNoLowPeriods: true, // the SN's noise notes from A#7 up: period 1
+    // A Master System module's SN has no easy noise (dmf.cpp sets noEasyNoise
+    // on it): every noise note's period from its pitch. The Genesis's keeps it.
+    snEasyNoise: sysId !== 0x03 && sysId !== 0x43,
     legacyVolumeSlides: true, // a volume slide down through 0: a note off, the column back at its top
     brokenSpeedSel: true, // its two speeds by the row's parity (dmf.cpp)
     properNoiseLayout: false, // the PC Engine's noise rate by DefleMask's table
