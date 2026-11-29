@@ -1441,19 +1441,19 @@
  },
  "drv/tests/m4-noise-rate.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
-  "ir": "d6d52819535dd5c7",
-  "regs": "cbb8d4963cda24ce",
-  "mmb": "f05dfdac64f78d8c",
-  "vgm": "1e712e635b533818",
-  "mid": "ef624ba3956e0df9"
+  "ir": "da48815c2190a061",
+  "regs": "1e84c73e53fae5ef",
+  "mmb": "351e4264420c772f",
+  "vgm": "bc5ff1476d1639dd",
+  "mid": "6676af0370c393f1"
  },
  "drv/tests/m4-noise-rate.mmlisp @pal": {
   "diagnostics": "e3b0c44298fc1c14",
-  "ir": "0ed500d95e724817",
-  "regs": "cbb8d4963cda24ce",
-  "mmb": "3a2b6b27276a42a5",
-  "vgm": "1e712e635b533818",
-  "mid": "ef624ba3956e0df9"
+  "ir": "58263aa6ec8122a0",
+  "regs": "1e84c73e53fae5ef",
+  "mmb": "084abed8181a41d3",
+  "vgm": "bc5ff1476d1639dd",
+  "mid": "d83f7a46bcd576db"
  },
  "drv/tests/m4-pal-frames.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",

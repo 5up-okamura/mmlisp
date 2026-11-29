@@ -15,4 +15,8 @@
 ; the channel's mode — both back at the next note without one.
 (def hat (macro :mode [white3 periodic3 white3] :noise-rate [5 20 300 900]))
 (noise :len 4 _1 _2 :mode white3 :vel 15 :noise-rate 100
-  hat c (macro :mode none) c (macro none) c :noise-rate 50 (macro :noise-rate [1 2 3]) c c)
+  hat c (macro :mode none) c (macro none) c :noise-rate 50 (macro :noise-rate [1 2 3]) c c
+  ; a :mode macro is a timbre word's: it steps on through a rest and a
+  ; level of 0 (a column's), as the note's macros run until the next note
+  (macro none) (macro :mode [#sus white3 periodic3]) c _4
+  (macro :vol [31 0 0 0 31] :mode [white3 white3 periodic3 periodic3 periodic3]) c2)

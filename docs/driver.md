@@ -1543,7 +1543,8 @@ vibrato/tremolo depth follows in real time, at the host-call latency (§3.4).
 
 A **noise macro** is its note's too: a NOISE_MODE macro's steps write the
 PSG's noise control without changing the channel's mode, which the next noise
-note re-asserts, and a NOISE_RATE macro's steps write tone 3's period without
+note re-asserts — every step, through a rest and a level of 0, as a timbre
+word's macro runs — and a NOISE_RATE macro's steps write tone 3's period without
 changing the song's rate, which the next noise note with no such macro bound
 writes back.
 

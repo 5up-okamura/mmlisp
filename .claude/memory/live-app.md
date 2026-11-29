@@ -130,6 +130,15 @@ Open:
 3. The parts are mixins, not components — they call into each other and
    share the core's state freely (samples: 31 calls, 27 fields, measured
    with a script) — to draw when a part next has to change.
+4. **An event inside a frame against that frame's macro step** (found
+   2026-11-30): the driver runs the frame's events, then its macros; the
+   preview writes a macro step at the frame's head and an event at its
+   own time, so a word written mid-frame (a tick at 7.5 frames) over a
+   running macro of the same target ends the frame on the word here and
+   on the macro's step in the driver — one frame. Reproduced with
+   `(sqr1 :len 16 (macro :pitch [0 10 20 …]) c :pitch 0 ~ c)` and with
+   `:noise-rate` (syrvanmechanoid's noise, 9 mismatches); FM `:pan` does
+   not show it. The place is the work queue's order (ir-player-work.js).
 
 ## The note path, one for every voice (done, 2026-11)
 
