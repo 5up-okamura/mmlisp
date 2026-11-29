@@ -180,9 +180,9 @@ async function main() {
     },
     {
       label: "parametric def: a name the argument mentions is not captured",
-      // Captured, (hi n) would play n + n = 200 (E_NOTE_RANGE), and (sh 0)
+      // Captured, (hi n) would play n + n = 180 (E_NOTE_RANGE), and (sh 0)
       // would bind the name 0 (E_LET_NAME).
-      src: "(def (hi root) (for [n [0 100]] (note (+ root n))))\n(def (sh n) (let [m (+ n 1) n 5] (note (+ 60 m n))))\n(fm1 :len 8 (let [n 20] (hi n)) (sh 0))",
+      src: "(def (hi root) (for [n [0 90]] (note (+ root n))))\n(def (sh n) (let [m (+ n 1) n 5] (note (+ 60 m n))))\n(fm1 :len 8 (let [n 20] (hi n)) (sh 0))",
       expected: [],
     },
     {
@@ -194,6 +194,11 @@ async function main() {
       label: "~ with nothing to join: no note before it, a rest or the track's end after it; a (break)'s exit joins",
       src: "(fm1 ~ c d _ ~ e f ~ _ g ~)\n(fm2 (x 2 _8 c d (break) ~ d e _) ~ d e)",
       expected: ["W_TIE_NOTHING", "W_TIE_NOTHING", "W_TIE_NOTHING", "W_TIE_NOTHING"],
+    },
+    {
+      label: "a note past its channel's reach is said once a track; a moving pitch, a sample and CSM are not",
+      src: "(def-score :pcm-voices 1)\n(def-pcm k :file \"/k.wav\")\n(def-fm r init-fm)\n(sqr1 :oct 1 c d :oct 3 c (macro :pitch (linear 0..-4800 :len 4)) c)\n(fm1 :oct 9 c)\n(pcm1 k :oct 1 c)\n(fm3-csm r :oct 9 c)\n(fm3-csm-rate :oct 2 c)",
+      expected: ["W_TARGET", "W_TARGET"],
     },
     {
       label: "an octave under 0: :oct, < and o- alike",

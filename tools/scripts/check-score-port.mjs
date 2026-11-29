@@ -23,6 +23,7 @@ import { readImportSources } from "../../drv/tools/mmb-build.mjs";
 import { pitchToMidi } from "../../live/src/ir/pitch.js";
 import { midiPlan } from "../../live/src/midi/midi-plan.js";
 import { TARGETS, PORT_TARGETS } from "../../live/src/machine/targets.js";
+import { noteRangeOf } from "../../live/src/machine/note-ranges.js";
 import { parseMdx, analyzeMdx, mdxToMmlisp } from "../../live/src/import/import-mdx.js";
 import { importMucom, MUCOM_TARGETS } from "../../live/src/import/import-mucom.js";
 import { IRPlayer } from "../../live/src/player/ir-player.js";
@@ -87,7 +88,7 @@ function check(file, src, to) {
     const keyed = kind !== "noise" && kind !== "sample" && !(kind === "fm" && (TARGETS[to].partOf(dest).kind !== "fm" || rom(from, row.head) !== rom(to, dest)));
     // A note under the destination's lowest (the SN76489's A2) is written up
     // by octaves to it.
-    const lowest = TARGETS[to].partOf(dest)?.lowest;
+    const lowest = noteRangeOf(TARGETS[to], dest)?.[0];
     const lift = (x) => { const [on, key] = x.split(":"); return key != null && lowest != null && +key < lowest ? `${on}:${+key + 12 * Math.ceil((lowest - key) / 12)}` : x; };
     const was = notesOf(before.ir, row.head, kind, until, keyed).map(lift).sort();
     const now = notesOf(after.ir, dest, kind, until, keyed);

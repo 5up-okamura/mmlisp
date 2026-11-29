@@ -21,8 +21,8 @@ const PSG_LEVEL = { stepDb: 2, steps: 16 }; // the attenuator, 0 loud .. 15 off
 // periodic3 — the one register sqr3's notes write, the later write heard.
 const SONG_WORDS = words("NOISE_RATE");
 
-// Its 10-bit period at 3.58 MHz / 32 reaches 109 Hz: A2 (MIDI 45).
-export const snSqr = { name: "sqr", label: "SN76489 tone", unit: "psg", kind: "tone", level: PSG_LEVEL, words: NO_WORDS, songWords: SONG_WORDS, lowest: 45 };
+// Its 10-bit period at 3.58 MHz / 32 reaches 109 Hz: A2 (machine/note-ranges.js).
+export const snSqr = { name: "sqr", label: "SN76489 tone", unit: "psg", kind: "tone", level: PSG_LEVEL, words: NO_WORDS, songWords: SONG_WORDS };
 
 export const snNoise = {
   name: "noise",

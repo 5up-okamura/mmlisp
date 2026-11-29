@@ -24,7 +24,8 @@ import { writesVelSens, targetDiag, SONG_TARGETS, keywordOf } from "./compile/ke
 import { expandTrackDelays, flattenPriorityLayers, shareChannelLayers, warnSongWrites, warnSharedChannels, convertCountedJumps, validateTrack } from "./compile/layers.js";
 import { setCompileFrameHz, lengthTokenSeconds, WHOLE_TICKS, isNoteStreamToken, PPQN } from "./compile/length.js";
 import { parseModDef, applyMods, rejectInlineStochasticSweeps, warnInlineSweepWaits } from "./compile/macros.js";
-import { checkPartNotes } from "./compile/notes.js";
+import { checkPartNotes, trackReach } from "./compile/notes.js";
+import { noteRangeOf } from "../machine/note-ranges.js";
 import { compileChannelBody, danglingTie } from "./compile/track.js";
 import { createInitFmKwMap, resolveVoices, resolveWaves } from "./compile/voices.js";
 
@@ -404,6 +405,10 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
   // consecutive forms of the same channel. `tempoAt` is the song's tempo map
   // (second pass), which an effect's parts do not follow: they run at their
   // own tempo whatever the song does.
+  // The notes a track's channel reaches (machine/note-ranges.js), past
+  // which a written note is said (notes.js) — not CSM's two tracks, whose
+  // note is a ring or a rate.
+  const rangeFor = (ts) => (ts.isCsmTrack || ts.isCsmRateTrack ? null : noteRangeOf(target, ts.head, allHeads));
   const makeTrackState = (head, bpm, initialBpm, tempoAt) => ({
     tick: 0,
     head,
@@ -531,6 +536,7 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
     if (!trackByKey.has(trackKey)) {
       // All state is sticky and persists across consecutive forms of the same channel
       const trackState = makeTrackState(head, scoreInitialBpm ?? 120, scoreInitialBpm, tempoAt);
+      trackState.noteRange = rangeFor(trackState);
 
       const trackData = {
         id: trackOrder.length,
@@ -593,6 +599,7 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
     // A `~` at the channel's end — past every form — joins nothing; one
     // before a (go …) joins the label's first note.
     if (trackState.pendingLegato && !endsInLoop(trackData.events)) danglingTie(trackState, diagnostics, key, "the track ends");
+    trackReach(trackState, diagnostics, key);
   }
 
   // Beside fm3-1..fm3-4 the rate track owns CSM: it turns the mode on at tick
@@ -739,6 +746,7 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
     for (const node of parts) {
       const head = atomValue(node.items[0]);
       const trackState = makeTrackState(head, se.tempo, se.tempo, null);
+      trackState.noteRange = rangeFor(trackState);
       const trackData = {
         id: 0,
         scoreChannel: head,
@@ -752,6 +760,7 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
         `se:${se.name}:${head}`, typedDefs, loopCounter, vals);
       if (trackState.pendingLegato && !endsInLoop(trackData.events))
         danglingTie(trackState, diagnostics, `se:${se.name}:${head}`, "the track ends");
+      trackReach(trackState, diagnostics, `se:${se.name}:${head}`);
       // :master, :lfo-rate and the def-val slots are the song's, not a
       // channel's — the game's fader, the chip's one LFO, the score's values —
       // and an effect's end would leave them as it set them. An effect does

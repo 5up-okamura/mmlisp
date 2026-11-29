@@ -294,7 +294,7 @@ export const REFERENCE = [
   {
     name: 'notes', aliases: ['c d e f g a b', 'sharp', 'flat'], cat: 'notes', section: '§3', tracks: null,
     syntax: 'c d e f g a b  ·  c+ (sharp)  ·  b- (flat)',
-    summary: 'Note names at the track\'s :oct and :len. :oct 4 is middle C (MIDI 60).',
+    summary: 'Note names at the track\'s :oct and :len. :oct 4 is middle C (MIDI 60). A note past what the channel\'s chip reaches plays the chip\'s end, with a warning.',
     insert: 'c d e f',
     example: '(fm1 :len 8 c d e f g a b > c)',
   },

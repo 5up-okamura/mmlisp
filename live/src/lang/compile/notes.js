@@ -248,6 +248,15 @@ function emitNoteForTrack(
     }
     return;
   }
+  // A note the channel's chip does not reach (machine/note-ranges.js) plays
+  // the end's pitch: the chip's period stops there, as it does under a pitch
+  // that moves. Counted for the track's one W_TARGET (trackReach), so it is
+  // not played so in silence.
+  const range = trackState.noteRange;
+  if (range) {
+    const midi = pitchToMidi(noteName + trackState.defaultOct);
+    if (midi < range[0] || midi > range[1]) (trackState.pastReach ??= { low: 0, high: 0, src })[midi < range[0] ? "low" : "high"]++;
+  }
   // Slur/tie connector (X ~ Y): a pending `~` connects this note to the previous
   // one. Same pitch → TIE (extend the previous note; works on every channel).
   // Different pitch → legato (a NOTE_ON that updates the frequency without
@@ -942,4 +951,18 @@ function csmTrackPitch(trackState, noteName, diagnostics, src, trackName) {
     oct = 10;
   }
   return `${noteName}${Math.max(0, oct)}`;
+}
+
+// A track's notes written outside its channel's range, said once: how many,
+// and the pitch they play (the chip's end).
+const PITCH_NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
+const pitchName = (midi) => `${PITCH_NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;
+export function trackReach(trackState, diagnostics, trackName) {
+  const f = trackState.pastReach;
+  if (!f) return;
+  const [lo, hi] = trackState.noteRange;
+  const said = (n, side, end) => (n ? [`${n} note${n === 1 ? "" : "s"} ${side} ${pitchName(end)} play${n === 1 ? "s" : ""} ${pitchName(end)}`] : []);
+  pushDiag(diagnostics, "warning", "W_TARGET",
+    `${trackState.head} (${trackState.part.label}) reaches ${pitchName(lo)}–${pitchName(hi)}: ${[...said(f.low, "under", lo), ...said(f.high, "over", hi)].join(" and ")}, the chip's end`,
+    f.src, trackName);
 }

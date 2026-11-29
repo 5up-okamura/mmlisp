@@ -33,6 +33,7 @@
 import { parse } from "../lang/mmlisp-parser.js";
 import { TARGETS, partsWithWord, configuredTarget, PORT_TARGETS } from "../machine/targets.js";
 import { RHYTHM_KIT } from "../machine/chips/rhythm-rom.js";
+import { noteRangeOf } from "../machine/note-ranges.js";
 import { isList, lineStarts, pruneUnnamedDefs } from "../lang/score-text.js";
 import { canonicalTarget } from "../lang/compile/keywords.js";
 import { compileMMLisp } from "../lang/mmlisp2ir.js";
@@ -1692,12 +1693,15 @@ class Porter {
           outs[i] = ctx.split && ctx.state.mode !== ctx.split ? restOf(v) : this.noiseNote(v, ctx);
           continue;
         }
-        // A note under the destination's lowest (the SN76489's A2), written
-        // up by octaves to it — the note alone, the track's octave unmoved.
-        if (ctx.head && ctx.destPart?.lowest != null && isNote(v)) {
+        // A note under the destination's lowest (machine/note-ranges.js: the
+        // SN76489's A2), written up by octaves to it — the note alone, the
+        // track's octave unmoved: a conversion keeps the scale, where the
+        // chip would hold the note at its end (and the compiler say so).
+        const reach = ctx.head && ctx.dest && ctx.dest !== "drop" && isNote(v) ? noteRangeOf(this.to, ctx.dest) : null;
+        if (reach) {
           // As it sounds here: the octaves a stand-in's voice writes it up too.
           const m = this.lowNotes(ctx.head).get(`${it.line}:${it.column}`);
-          const lowest = ctx.destPart.lowest, shift = 12 * (this.octShift.get(ctx.head) ?? 0), sounds = (m?.lo ?? 0) + shift;
+          const lowest = reach[0], shift = 12 * (this.octShift.get(ctx.head) ?? 0), sounds = (m?.lo ?? 0) + shift;
           if (m != null && sounds < lowest) {
             const k = Math.ceil((lowest - sounds) / 12);
             if (!this.saidLow?.has(ctx.head)) { (this.saidLow ??= new Set()).add(ctx.head); this.say(`${this.nameOf(ctx.head)}: notes under the ${this.to.system}'s lowest (${PITCH_NAMES[lowest % 12]}${Math.floor(lowest / 12) - 1}) written up by octaves to it`); }

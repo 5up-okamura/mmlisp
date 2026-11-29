@@ -56,7 +56,7 @@ and `:vol` too.
 
 | Write | Means |
 | --- | --- |
-| `c d e f g a b` | notes; `c+` sharp, `b-` flat |
+| `c d e f g a b` | notes; `c+` sharp, `b-` flat; one past what the channel's chip reaches (md `sqr1` under `a2`) plays the chip's end, and the track says so (`W_TARGET`) |
 | `_` | rest at `:len`; `_4` a quarter rest (`r` is not a rest) |
 | `c4` `e8.` `g2/1` | note with its own length: quarter, dotted eighth, two bars |
 | `c6t` `c16f` `c125ms` | ticks (quarter = 96), frames (1/60 s), milliseconds |

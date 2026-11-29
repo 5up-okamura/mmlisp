@@ -138,6 +138,10 @@ Run from tools directory:
     `snippets/targets.json`, the machines each snippet plays on (every
     snippet ported to every target and compiled; the Library marks by it);
     the check fails if the file is not what the snippets and compiler give
+37. `npm run gen:note-ranges` / `npm run check:note-range` — `live/src/machine/note-ranges.js`,
+    the notes each machine's tone, wave and FM channels reach, measured on the
+    preview (a note past an end writes the registers of the one before it);
+    the compiler says a note written past it (it plays the chip's end) and the conversion writes one up to it
 
 ## i18n
 

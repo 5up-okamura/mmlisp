@@ -163,6 +163,18 @@ The sounding octave comes from the sticky `:oct` (C at `:oct 4` = middle C,
 MIDI 60); a voice with a `:key` moves its notes from there (§9).
 Enharmonic accidentals are equivalent (`c+` = `d-`).
 
+A chip's period stops at its ends, so a channel reaches only so far — the
+SN76489's tones down to `a2`, the 2A03's pulses to `a1`, the OPN's FM up to
+`a8` (`live/src/machine/note-ranges.js` has every machine's, measured). A
+note written past an end plays **the end's pitch**, as a pitch that moves
+there does (`:pitch`, `:semi`, a macro, a glide — a bend down runs to the
+bottom and stays), and the track says so once, with the count (`W_TARGET`):
+write the part an octave over, or on a channel that reaches. A sample's, a
+noise's and a rhythm sound's notes are not the chip's period, and CSM's two
+tracks' are a ring and a rate: none of them is held to a range. Edit ▸
+Convert to Machine… writes a note under the new machine's reach up by
+octaves, keeping the scale.
+
 A definition cannot be named like a note: a `def`, `def-fm` or `def-pcm`
 whose name reads as a note-stream token (`a`–`g`, `e8`, `c+`, `v+2`, `>`) is
 `E_DEF_NAME` where it is defined — the rule `let` names follow. A `def-val`
