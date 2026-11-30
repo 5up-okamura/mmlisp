@@ -167,7 +167,9 @@ function formatDiagnostics(diags, src) {
 function trackSummary(ir) {
   return (ir.tracks ?? []).map((t) => {
     const ev = t.events ?? [];
-    const notes = ev.filter((e) => e.cmd === "NOTE_ON" || e.cmd === "PCM_NOTE_ON");
+    // A rate note on fm3-csm-rate is a note written too (CSM_RATE with its length).
+    const notes = ev.filter((e) => e.cmd === "NOTE_ON" || e.cmd === "PCM_NOTE_ON"
+      || (e.cmd === "CSM_RATE" && e.args?.length != null));
     const pitched = notes.filter((e) => e.cmd === "NOTE_ON" && typeof e.args?.pitch === "string")
       .map((e) => [pitchToMidi(e.args.pitch), e.args.pitch])
       .filter(([m]) => Number.isFinite(m))

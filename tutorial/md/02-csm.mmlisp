@@ -3,6 +3,7 @@
 ; above it, a resonance. Sweep the ringing pitch with a :pitch macro and the
 ; resonance moves through the bass's harmonics: a filter opening and closing,
 ; as on an acid bass. :rr1 is the resonance: lower rings longer, sharper.
+; A square in the sine's place makes it oscillator sync (the csm-sync snippet).
 ; Try: turn the resonance up, :rr1 6.
 (def-fm res init-fm :alg 7 :tl1 0 :rr1 12 :tl2 127 :tl3 127 :tl4 127)
 (fm3-csm res :oct 4 :len 1 (macro :pitch (triangle 0..3600 :len 2/1)) c ~ c)

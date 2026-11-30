@@ -945,7 +945,7 @@
  },
  "drv/tests/m4-csm-glide.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
-  "ir": "a51facd9502a44c8",
+  "ir": "077f17b51d16f7be",
   "regs": "a8c7a8d4703e354e",
   "mmb": "8c5bc285989243e2",
   "vgm": "5b37f5727bc1eddd",
@@ -953,7 +953,7 @@
  },
  "drv/tests/m4-csm-glide.mmlisp @pal": {
   "diagnostics": "e3b0c44298fc1c14",
-  "ir": "7eba64fb8f64575b",
+  "ir": "14e0c8bacb6a63cd",
   "regs": "a8c7a8d4703e354e",
   "mmb": "f8acacbbf7756b1f",
   "vgm": "5b37f5727bc1eddd",
@@ -961,7 +961,7 @@
  },
  "drv/tests/m4-csm-macro.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
-  "ir": "14b892e46e9fd00b",
+  "ir": "d046d5edc24835d6",
   "regs": "14b56def20e16dc0",
   "mmb": "9c314dd7eca68db8",
   "vgm": "f88ffef8d8084914",
@@ -969,7 +969,7 @@
  },
  "drv/tests/m4-csm-macro.mmlisp @pal": {
   "diagnostics": "e3b0c44298fc1c14",
-  "ir": "07895785649382b7",
+  "ir": "cbdf02afb4323740",
   "regs": "dc6a19f89026615b",
   "mmb": "3502028284d55c4c",
   "vgm": "9cdb4d83c90e9798",
@@ -977,7 +977,7 @@
  },
  "drv/tests/m4-csm-ops.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
-  "ir": "b8d1a75407f0fe16",
+  "ir": "dfbc1bf7b4222921",
   "regs": "d5a900d3f7624f9e",
   "mmb": "c822a47593a9a062",
   "vgm": "1895298d732d227a",
@@ -985,7 +985,7 @@
  },
  "drv/tests/m4-csm-ops.mmlisp @pal": {
   "diagnostics": "e3b0c44298fc1c14",
-  "ir": "f8e0ca7f0820d03b",
+  "ir": "1503c012c0a21cbf",
   "regs": "d5a900d3f7624f9e",
   "mmb": "7ec7570560029f2e",
   "vgm": "1895298d732d227a",
@@ -1009,7 +1009,7 @@
  },
  "drv/tests/m4-csm-rest.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
-  "ir": "f9f37281a92faf39",
+  "ir": "3e090ee4d343d4f5",
   "regs": "b8f2bfd95a82517c",
   "mmb": "902b0ff91e98fa59",
   "vgm": "f014d765813bc8c9",
@@ -1017,7 +1017,7 @@
  },
  "drv/tests/m4-csm-rest.mmlisp @pal": {
   "diagnostics": "e3b0c44298fc1c14",
-  "ir": "b7e8ba3daebd90fc",
+  "ir": "81a5f614a92cc2f7",
   "regs": "b8f2bfd95a82517c",
   "mmb": "ca544c1cd7395db8",
   "vgm": "f014d765813bc8c9",
@@ -2329,7 +2329,7 @@
  },
  "examples/daisy-bell.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
-  "ir": "21611c1b820e8363",
+  "ir": "a5ac74f0c4db0f48",
   "regs": "d74afdb079489acd",
   "mmb": "b16467426a706553",
   "vgm": "b9163dcc8f5ecdd3",

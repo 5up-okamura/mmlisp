@@ -6,8 +6,9 @@
       {"file": "01-notes", "title": "Notes", "check": {"notesMin": 7}, "answer": "(fm1 c d e f g a b)"},
       {"file": "02-lengths", "title": "Lengths", "check": {"match": "[a-g][+-]?1(?![\\d.])"}, "answer": "(fm1 c4 e4 g4. e8 d2 g2 c1)"},
       {"file": "03-rests", "title": "Rests and ties", "check": {"match": "c4\\s*~\\s*c(?![+-])"}, "answer": "(fm1 c e g _ g4 ~ g8 _ e c4 ~ c4)"},
-      {"file": "04-octaves", "title": "Octaves", "check": {"match": ":oct\\s+3(?!\\d)"}, "answer": "(fm1 :oct 3 c e g > c < g e c4)"},
-      {"file": "05-tempo", "title": "Tempo", "check": {"tempoMin": 91}, "answer": "(fm1 :tempo 150 c e g > c < g e c4)"}
+      {"file": "04-tuplets", "title": "Tuplets", "check": {"match": "\\(t\\s[^)]*\\)[\\s\\S]*\\(t\\s"}, "answer": "(fm1 :len 4 c (t e g e) (t d f d) c)"},
+      {"file": "05-octaves", "title": "Octaves", "check": {"match": ":oct\\s+3(?!\\d)"}, "answer": "(fm1 :oct 3 c e g > c < g e c4)"},
+      {"file": "06-tempo", "title": "Tempo", "check": {"tempoMin": 91}, "answer": "(fm1 :tempo 150 c e g > c < g e c4)"}
     ]
   },
   {
@@ -16,8 +17,9 @@
     "steps": [
       {"file": "01-tracks", "title": "Tracks", "check": {"tracksMin": 3}, "answer": "(fm1 c4 e4 g4 e4)\n(fm2 :oct 2 c2 g2)\n(sqr1 :oct 5 c e g e c e g e)"},
       {"file": "02-voices", "title": "Voices", "check": {"match": "\\(fm1\\s+gm-(?!piano(?![\\w-]))"}, "answer": "(import \"presets/gm/set.mmlisp\")\n(fm1 gm-vibes c4 e4 g4 e4)\n(fm2 gm-bass-finger :oct 2 c2 g2)"},
-      {"file": "03-repeats", "title": "Repeats", "check": {"sameLength": true}, "answer": "(fm1 (x 4 c e g e))\n(fm2 :oct 2 (x 4 c c g g))"},
-      {"file": "04-loops", "title": "Loops", "check": {"match": "\\(go\\s[\\s\\S]*\\(go\\s"}, "answer": "(fm1 #top (x 2 c e g e) (go top))\n(fm2 :oct 2 #top c2 g2 (go top))"}
+      {"file": "03-own-voice", "title": "Your own voice", "check": {"match": ":ml4\\s+4(?!\\d)"}, "answer": "(def-fm organ init-fm :ml2 2 :ml3 3 :ml4 4)\n(fm1 organ c4 e4 g4 e4)"},
+      {"file": "04-repeats", "title": "Repeats", "check": {"sameLength": true}, "answer": "(fm1 (x 4 c e g e))\n(fm2 :oct 2 (x 4 c c g g))"},
+      {"file": "05-loops", "title": "Loops", "check": {"match": "\\(go\\s[\\s\\S]*\\(go\\s"}, "answer": "(fm1 #top (x 2 c e g e) (go top))\n(fm2 :oct 2 #top c2 g2 (go top))"}
     ]
   },
   {
@@ -25,21 +27,24 @@
     "title": "Building a song",
     "steps": [
       {"file": "01-defs", "title": "Defs", "check": {"match": "\\(def\\s[\\s\\S]*\\(def\\s", "notesMin": 16}, "answer": "(def riff c e g e)\n(def riff2 d f a f)\n(fm1 riff riff riff2 riff2)"},
-      {"file": "02-dynamics", "title": "Dynamics", "check": {"velsMin": 2}, "answer": "(fm1 :vel 15 c e g e :vel 9 c e g e)"},
-      {"file": "03-envelopes", "title": "Envelopes", "check": {"match": "\\(fm1[^)]*\\bpluck\\b"}, "answer": "(def pluck (macro :vel [15 12 9 6 3]))\n(fm1 pluck c e g e c e g e)"},
-      {"file": "04-drums", "title": "Drums", "check": {"match": "\\(pcm1[^)]*\\bsnare\\b"}, "answer": "(def-score :pcm-voices 1)\n(import \"presets/tr808/set.mmlisp\")\n(fm1 :oct 3 c e g e c e g e)\n(pcm1 kick c _ snare c _ kick c _ snare c _)"},
-      {"file": "05-mods", "title": "Modifiers", "check": {"match": "\\(def-mod[^)]*:voice\\s+hat(?![\\w-])[^)]*:vel(\\+\\s+-\\d|\\*\\s+0?\\.\\d|\\s+(\\d|1[0-4])(?!\\d))"}, "answer": "(def-mod :voice hat :vel+ -6)\n(def-score :pcm-voices 1)\n(import \"presets/tr808/set.mmlisp\")\n(fm1 :oct 3 (x 2 c e g e c e g e))\n(pcm1 (x 2 kick c hat c snare c hat c))"},
-      {"file": "06-sections", "title": "Sections", "check": {"match": "\\bverse\\s+verse\\b"}, "answer": "(def verse\n  (fm1 :len 8 c e g e c e g e)\n  (fm2 :oct 2 :len 2 c g))\n(def chorus\n  (fm1 :len 8 f a > c < a g b > d < b)\n  (fm2 :oct 2 :len 2 f g))\nverse verse chorus"}
+      {"file": "02-def-args", "title": "Defs with arguments", "check": {"match": "\\(arp\\s+d\\s+f\\s+a\\s*\\)"}, "answer": "(def (arp lo mid hi) lo mid hi mid)\n(fm1 (arp c e g) (arp c e g) (arp d f a) (arp d f a))"},
+      {"file": "03-dynamics", "title": "Dynamics", "check": {"velsMin": 2}, "answer": "(fm1 :vel 15 c e g e :vel 9 c e g e)"},
+      {"file": "04-envelopes", "title": "Envelopes", "check": {"match": "\\(fm1[^)]*\\bpluck\\b"}, "answer": "(def pluck (macro :vel [15 12 9 6 3]))\n(fm1 pluck c e g e c e g e)"},
+      {"file": "05-drums", "title": "Drums", "check": {"match": "\\(pcm1[^)]*\\bsnare\\b"}, "answer": "(def-score :pcm-voices 1)\n(import \"presets/tr808/set.mmlisp\")\n(fm1 :oct 3 c e g e c e g e)\n(pcm1 kick c _ snare c _ kick c _ snare c _)"},
+      {"file": "06-mods", "title": "Modifiers", "check": {"match": "\\(def-mod[^)]*:voice\\s+hat(?![\\w-])[^)]*:vel(\\+\\s+-\\d|\\*\\s+0?\\.\\d|\\s+(\\d|1[0-4])(?!\\d))"}, "answer": "(def-mod :voice hat :vel+ -6)\n(def-score :pcm-voices 1)\n(import \"presets/tr808/set.mmlisp\")\n(fm1 :oct 3 (x 2 c e g e c e g e))\n(pcm1 (x 2 kick c hat c snare c hat c))"},
+      {"file": "07-sections", "title": "Sections", "check": {"match": "\\bverse\\s+verse\\b"}, "answer": "(def verse\n  (fm1 :len 8 c e g e c e g e)\n  (fm2 :oct 2 :len 2 c g))\n(def chorus\n  (fm1 :len 8 f a > c < a g b > d < b)\n  (fm2 :oct 2 :len 2 f g))\nverse verse chorus"}
     ]
   },
   {
     "id": "04-finish",
     "title": "Movement and finishing",
     "steps": [
-      {"file": "01-vibrato", "title": "Vibrato", "check": {"match": "-100\\.\\.100\\b"}, "answer": "(def vib (macro :pitch (sin -100..100 :len 8f)))\n(fm1 vib c2 g2)"},
-      {"file": "02-glide", "title": "Glide", "check": {"match": "\\(glide\\s+\\d"}, "answer": "(fm1 (glide 16) c4 g4 e4 > c4)"},
-      {"file": "03-sweeps", "title": "Sweeps", "check": {"match": ":vol\\s+\\("}, "answer": "(fm1 :vol (linear 31..0 :len 2/1) (x 4 c e g e))"},
-      {"file": "04-pan", "title": "Pan", "check": {"match": "\\(fm2[^)]*:pan\\s+right"}, "answer": "(fm1 :pan left (x 2 c e g e))\n(fm2 :pan right :oct 2 c2 g2)"}
+      {"file": "01-articulation", "title": "Articulation", "check": {"match": ":gate\\*\\s+0?\\.[0-5]\\d*"}, "answer": "(fm1 :gate* 0.3 c d e f g f e d c ~ d ~ e ~ f g2)"},
+      {"file": "02-shuffle", "title": "Shuffle", "check": {"match": "\\(fm1[^)]*:shuffle\\s+[5-9]\\d[\\s\\S]*\\(fm2[^)]*:shuffle\\s+[5-9]\\d"}, "answer": "(fm1 :shuffle 66 :shuffle-base 8 e g a g e g a g)\n(fm2 :shuffle 66 :shuffle-base 8 :oct 2 c _ c e g _ g a)"},
+      {"file": "03-vibrato", "title": "Vibrato", "check": {"match": "-100\\.\\.100\\b"}, "answer": "(def vib (macro :pitch (sin -100..100 :len 8f)))\n(fm1 vib c2 g2)"},
+      {"file": "04-glide", "title": "Glide", "check": {"match": "\\(glide\\s+\\d"}, "answer": "(fm1 (glide 16) c4 g4 e4 > c4)"},
+      {"file": "05-sweeps", "title": "Sweeps", "check": {"match": ":vol\\s+\\("}, "answer": "(fm1 :vol (linear 31..0 :len 2/1) (x 4 c e g e))"},
+      {"file": "06-pan", "title": "Pan", "check": {"match": "\\(fm2[^)]*:pan\\s+right"}, "answer": "(fm1 :pan left (x 2 c e g e))\n(fm2 :pan right :oct 2 c2 g2)"}
     ]
   },
   {

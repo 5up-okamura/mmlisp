@@ -457,6 +457,10 @@ Swept (inline `:csm-rate (curve …)` or `fm3-csm-rate` glide):
 | `curve`  | string | —     | yes | Curve name.                      |
 | `params` | object | —     | no  | Curve shape params.              |
 
+A rate written as a note on `fm3-csm-rate` (either form) also carries
+`length` (int, ticks): the note's written length, as `NOTE_ON`'s. Nothing
+plays by it — the next rate ends this one — it is how long the track is.
+
 Gate (a rest on the rate source, and the note after it with an inline rate):
 
 | Arg   | Type | Req | Semantics |

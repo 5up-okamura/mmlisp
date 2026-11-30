@@ -130,6 +130,7 @@ export function emitCsmRateNoteHz(
   src,
   trackName,
   hz,
+  lengthTicks,
 ) {
   const tick = trackState.tick;
   const glideTicks = trackState.glide ?? 0;
@@ -163,6 +164,9 @@ export function emitCsmRateNoteHz(
     emitCsmRateEvent(trackState, events, diagnostics, src, trackName, { hz });
     trackState.glideRamp = settledRamp(tick, csmTimerPeriod(hz, trackState.fmClock));
   }
+  // The rate note's own length, as NOTE_ON has it: what the track's length
+  // is counted by (the sound takes none of it — the next rate ends this one).
+  events[events.length - 1].args.length = lengthTicks;
 }
 
 export function isPcmModeSymbol(value) {
@@ -358,6 +362,7 @@ function emitNoteForTrack(
       src,
       trackName,
       csmPitchToHz(pitch),
+      lengthTicks,
     );
     trackState.tick += lengthTicks;
     return;

@@ -737,6 +737,7 @@ export function compileChannelBody(
             nodeSrc(node),
             trackName,
             rawHz,
+            ticks,
           );
           trackState.tick += ticks;
           i++;

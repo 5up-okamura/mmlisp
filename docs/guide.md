@@ -3331,7 +3331,9 @@ also closes the panel.
 **Snippets** are short scores, one technique each — echo and delay, `trig`,
 FM3 and CSM, curves and the noise curves, parametric defs, and tricks like
 `:prio` layering or runtime accumulation — grouped by topic, with the comment
-at the top of each file shown as you move through the list. They play on their
+at the top of each file shown as you move through the list. Where the Guide
+teaches a concept a step at a time, a snippet is a finished recipe to take into
+a song: a step names the snippet that takes its idea further. They play on their
 own player, so listening to one leaves the score in the editor, its compiled
 song and its mixer alone; starting one stops the song, since there is one
 chip. **Insert** moves the snippet's `(import …)` lines to the top of the score

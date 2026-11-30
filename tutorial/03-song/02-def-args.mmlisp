@@ -1,0 +1,6 @@
+; A def can take arguments: (def (arp lo mid hi) …) is played as
+; (arp c e g), and each argument goes where its name stands. One pattern
+; plays any chord.
+; Try: play the second half with arp too, (arp d f a).
+(def (arp lo mid hi) lo mid hi mid)
+(fm1 (arp c e g) (arp c e g) d f a f d f a f)

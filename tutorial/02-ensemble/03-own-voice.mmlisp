@@ -1,0 +1,8 @@
+; def-fm makes a voice of your own. It starts from another and writes only
+; what differs: init-fm is four sine waves, the operators, all at the note.
+; :ml2 2 tunes the second to twice the note, an octave up, and :ml3 3 the
+; third higher still: an organ's drawbars. :tl1 to :tl4 are their levels,
+; 0 the loudest and 127 silent.
+; Try: tune the fourth two octaves up, :ml4 4.
+(def-fm organ init-fm :ml2 2 :ml3 3)
+(fm1 organ c4 e4 g4 e4)

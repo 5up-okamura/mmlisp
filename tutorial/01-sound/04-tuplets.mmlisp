@@ -1,0 +1,5 @@
+; (t …) plays what it holds in the time of one note: (t e g e) is three in
+; one, a triplet, and any count goes, rests too. :len 4 makes that one note
+; a quarter: it is the length of every note written without its own.
+; Try: make the third beat a triplet too, (t d f d).
+(fm1 :len 4 c (t e g e) d c)

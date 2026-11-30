@@ -1,0 +1,6 @@
+; :shuffle swings a track: of every two notes the first takes that many
+; percent of the pair, so 50 is straight and 66 a triplet swing.
+; :shuffle-base 8 makes the pair two eighths (unwritten, two sixteenths).
+; Try: swing both tracks, :shuffle 66 on each.
+(fm1 :shuffle-base 8 e g a g e g a g)
+(fm2 :shuffle-base 8 :oct 2 c _ c e g _ g a)

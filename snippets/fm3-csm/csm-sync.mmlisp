@@ -1,0 +1,20 @@
+; CSM as oscillator sync: Timer A is the master, FM3's operators the slave.
+; Every overflow keys the operators again from the start of their wave, so
+; the pitch you hear is the rate (fm3-csm-rate) while the note on fm3-csm only
+; sets where the wave is cut, which is the tone. Here the slave is a
+; square-like pair (ML 2 into ML 1: odd harmonics) and a slow release (RR)
+; holds its level through each period. First the chip's LFO sways the slave
+; (:fms): the cut moves and the wave's width with it, like an analog PWM.
+; Then a :pitch macro sweeps the slave far above the master: the sync sweep.
+; A saw slave is :fb 7 on one operator; :tl1 is how much edge the square has.
+(def-fm sync-sq init-fm :alg 4 :fb 0
+  :ml1 2 :tl1 28 :ar1 31 :dr1 0 :sl1 0 :rr1 2
+  :ml2 1 :tl2 0  :ar2 31 :dr2 0 :sl2 0 :rr2 2
+  :tl3 127 :tl4 127
+  :fms 7)
+
+(fm3-csm sync-sq :lfo-rate 3 :oct 4 :len 1
+  c c                                                   ; the LFO sways the slave: PWM-like
+  :fms 0 (macro :pitch (sin 0..1900 :len 2)) c c)       ; the slave swept: a sync sweep
+(fm3-csm-rate :oct 3 :len 2
+  c g f d+  c g f d+)                                   ; the master: the pitch heard

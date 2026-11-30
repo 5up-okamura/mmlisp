@@ -1,40 +1,4 @@
 {
- "snippets/notation/song-structure.mmlisp": [
-  "md",
-  "pc88",
-  "x68k",
-  "msx",
-  "pce",
-  "fc",
-  "gb"
- ],
- "snippets/notation/articulation.mmlisp": [
-  "md",
-  "pc88",
-  "x68k",
-  "msx",
-  "pce",
-  "fc",
-  "gb"
- ],
- "snippets/notation/dynamics.mmlisp": [
-  "md",
-  "pc88",
-  "x68k",
-  "msx",
-  "pce",
-  "fc",
-  "gb"
- ],
- "snippets/notation/tuplets.mmlisp": [
-  "md",
-  "pc88",
-  "x68k",
-  "msx",
-  "pce",
-  "fc",
-  "gb"
- ],
  "snippets/echo-delay/echo-trail.mmlisp": [
   "md",
   "pc88",
@@ -193,6 +157,10 @@
   "md",
   "pc88"
  ],
+ "snippets/fm3-csm/csm-sync.mmlisp": [
+  "md",
+  "pc88"
+ ],
  "snippets/curves/easing-filter.mmlisp": [
   "md",
   "pc88",
@@ -280,6 +248,15 @@
   "fc",
   "gb"
  ],
+ "snippets/techniques/song-structure.mmlisp": [
+  "md",
+  "pc88",
+  "x68k",
+  "msx",
+  "pce",
+  "fc",
+  "gb"
+ ],
  "snippets/techniques/chip-arp.mmlisp": [
   "md",
   "pc88",
@@ -298,15 +275,6 @@
   "gb"
  ],
  "snippets/techniques/glide.mmlisp": [
-  "md",
-  "pc88",
-  "x68k",
-  "msx",
-  "pce",
-  "fc",
-  "gb"
- ],
- "snippets/techniques/shuffle.mmlisp": [
   "md",
   "pc88",
   "x68k",

@@ -1,9 +1,30 @@
 # snippets
 
-Short scores, one technique each, for the Library panel's **Snippets**
+Short scores, one recipe each, for the Library panel's **Snippets**
 source (guide §25): ▶ plays one on its own, **Insert** puts it at the cursor,
-**Open** puts it in the editor. They stand in for documentation — each file's
-leading comment says what it shows, and the panel displays it.
+**Open** puts it in the editor. Each file's leading comment says what it
+shows, and the panel displays it.
+
+## A snippet or a Guide step
+
+The Guide (`tutorial/`, Tools ▸ Guide) teaches; a snippet is taken into a
+song — a sound worth having, or a pattern that is tedious to type, called up
+as a template (a song's sections, a chord def over four tracks). Which one a
+score is:
+
+| | Guide step | Snippet |
+| --- | --- | --- |
+| For | a concept, learned by doing it | a sound to have, or a template that saves the typing |
+| Size | one idea, the least sound that shows it, a **Try** | one recipe, finished, good to Insert and write over |
+| Order | each step builds on the ones before | none: it stands alone |
+| Comment | explains how it works | the trick and what to turn; no basics again |
+| Belongs when | nothing after it makes sense without it | you would Insert it rather than type it |
+
+Where the two meet, how it works is the Guide's and what to make of it the
+snippet's: a step names the snippet that takes it further in a line
+(`tutorial/md/02-csm.mmlisp`), and the snippet does not teach it again.
+
+## Writing one
 
 - One directory per topic; the directory name is the group in the panel.
 - `index.json` lists what the panel offers, in order. A new snippet has to be
