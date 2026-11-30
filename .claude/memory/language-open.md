@@ -39,9 +39,14 @@ position only where the driver's shape refuses it. Rulings from the talk:
   deterministic; `:seed` is how a composer picks.
 - **Draw streams are per track; a macro's table seed is not.** The
   channel-derived default seed applies to draws only — a table is not a
-  stream (edits never move it), and a seed a channel would bake a table a
-  channel, ROM the composer did not ask for. Agreed as "macros too" in the
-  talk; narrowed on implementing — confirm with the user.
+  stream (edits never move it), and a seed a channel would make a def'd
+  macro sound different by channel (a part moved,
+  a machine converted). Unison that should part writes `:seed` or `:phase`.
+  Ruled 2026-11-30. ROM is not the reason either way: a second table
+  measured +16 B (4 steps) to +128 B (60 steps, i16), 8 B of it the
+  descriptor; sharing one blob at shifted offsets was looked at and dropped
+  (a short loop has few rotations; scaled and release-from macros carry
+  bytes after their values).
 - **No chip word on a delay tap** (`:tl1+` …): undoing it drifts at a clamp
   or needs a value unknown mid-sweep. A darker echo is `:vel1`–`:vel4`.
 - **Not built: a running sum (`reductions`)** — nobody has a use yet; the one
