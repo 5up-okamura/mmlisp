@@ -84,7 +84,10 @@ cd live && npm run serve:worker # the app at / on :8787 with its Worker and a lo
 `cd tools && npm run check:all` runs every gate below in one go (each
 `check:*`, then drv's `verify:all`); `check:paths` holds every literal path
 the code names (imports, workers, worklets, the page's references) to a
-file; `cd live && npm run smoke` boots the page headless and fails on a page
+file; `check:owners` holds a call every entry must reach the same way to its
+one function (the page's compile is `compileText`: an entry that calls the
+compiler itself fails), so add an entry by calling the owner, and a rule to
+`check-owners.mjs` when a call gets one; `cd live && npm run smoke` boots the page headless and fails on a page
 error, an inline handler `window` does not define, a machine's score that
 does not build and play, or an editor that does not highlight, fold, mark
 the form at the cursor, hover a value, complete or show the playhead.

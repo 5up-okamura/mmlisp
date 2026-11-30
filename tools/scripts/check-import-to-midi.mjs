@@ -18,7 +18,7 @@ import { compileMMLisp } from "../../live/src/lang/mmlisp2ir.js";
 import { readImportSources } from "../../drv/tools/mmb-build.mjs";
 import { IRPlayer } from "../../live/src/player/ir-player.js";
 import { renderVgm } from "../../live/src/export/export-vgm.js";
-import { midiPlan } from "../../live/src/midi/midi-plan.js";
+import { midiPlan, compileForMidi } from "../../live/src/midi/midi-plan.js";
 import { parseVgm, analyzeVgm, defaultVgmOptions, vgmToMmlisp } from "../../live/src/import/import-vgm.js";
 import { parseDmf } from "../../live/src/import/import-dmf.js";
 import { analyzeTracker, defaultTrackerOptions, trackerToMmlisp } from "../../live/src/import/import-tracker.js";
@@ -31,6 +31,12 @@ const compile = (src, opts = {}) => {
   const r = compileMMLisp(src, "t.mmlisp", { imports: readImportSources("t.mmlisp", src), ...opts });
   const bad = r.diagnostics.filter((d) => d.severity === "error").map((d) => d.message);
   assert.deepEqual(bad, [], "compiles clean");
+  return r.ir;
+};
+// The chip score as its conversion compiles it (midi-plan.js compileForMidi).
+const compileAsMidi = (src) => {
+  const r = compileForMidi(src, "t.mmlisp", { imports: readImportSources("t.mmlisp", src) });
+  assert.deepEqual(r.diagnostics.filter((d) => d.severity === "error").map((d) => d.message), [], "compiles clean");
   return r.ir;
 };
 // Each track's keys in order, melodic tracks only, sorted so the order of the
@@ -50,7 +56,7 @@ const vgm = renderVgm(new IRPlayer(() => {}).loadJSON(compile(song)), { title: "
 const parsed = await parseVgm(vgm);
 const a = analyzeVgm(parsed);
 const chip = vgmToMmlisp(parsed, { ...defaultVgmOptions(a), structure: true, fileName: "song.vgm" }, a);
-const chipIr = compile(chip.source, { voiceStamps: true });
+const chipIr = compileAsMidi(chip.source);
 const out = chipScoreToMidi(chipIr, { source: chip.source, pcm: chip.pcm, fileName: "song.vgm", from: "VGM, read as md, then as MIDI" });
 const midiIr = compile(out.source);
 assert.match(out.source, /^; Imported from song\.vgm \(VGM, read as md, then as MIDI\)/, "says the road it came");
@@ -105,7 +111,7 @@ function pceDmf() {
 const t = await parseDmf(pceDmf());
 const ta = analyzeTracker(t);
 const tChip = trackerToMmlisp(t, { ...defaultTrackerOptions(ta, ta.target), fileName: "named.dmf" }, ta);
-const tIr = compile(tChip.source, { voiceStamps: true });
+const tIr = compileAsMidi(tChip.source);
 const tOut = chipScoreToMidi(tIr, { source: tChip.source, pcm: tChip.pcm, fileName: "named.dmf", from: "DefleMask, read as pce, then as MIDI" });
 compile(tOut.source);
 assert.deepEqual(voicesOf(tOut.source).map((v) => v.split(":")[1]).sort(), ["gm-bass-finger", "gm-lead-saw"], "an instrument's name says its GM voice");
@@ -145,7 +151,7 @@ assert.match(tOut.source, /\(drum1/, "the noise is the drums");
   const mdx = parseMdx(buildMdx({ title: "MDX song", pdx: "t", tracks, voices }));
   const ma = analyzeMdx(mdx);
   const mChip = mdxToMmlisp(mdx, { pdx, structure: true, fileName: "t.mdx" }, ma);
-  const mIr = compile(mChip.source, { voiceStamps: true });
+  const mIr = compileAsMidi(mChip.source);
   const mOut = chipScoreToMidi(mIr, { source: mChip.source, pcm: mChip.pcm, fileName: "t.mdx", from: "MDX, read as x68k, then as MIDI" });
   const mMidi = compile(mOut.source);
   assert.deepEqual(melodicKeys(mMidi), melodicKeys(mIr), "MDX: every melodic note kept");
@@ -192,6 +198,19 @@ for (const kit of ["tr808", "tr909", "rx5"]) {
     { pcm: { mono, rate: 10100, entries: [{ name: "dac-01", offset: 0, frames: mono.length, rate: 10100 }] } });
   assert.equal(ir.tracks[0].events[0].cmd, "REST", "a stream is left out");
   assert.ok(said.some((s) => /stream/.test(s)), "and said");
+}
+
+// ── A voice change keeps the note before it whole ──
+// The driver's machine hoists a voice change into its note's lead, which cuts
+// the note before it; a MIDI reading compiles without it, whatever asks.
+{
+  const v = (n) => `(def-fm ${n} :alg 4 :fb 5 :ar1 31 :rr1 6 :tl1 30 :ar2 31 :rr2 6 :ar3 31 :rr3 6 :tl3 28 :ar4 31 :rr4 6)`;
+  const src = `${v("pa")}\n${v("pb")}\n(fm1 pa :len 4 c d e pb f g)`;
+  const lengths = (ir) => ir.tracks[0].events.filter((e) => e.cmd === "NOTE_ON").map((e) => e.args.length);
+  assert.ok(lengths(compile(src)).some((l) => l < 96), "the driver's compile hoists the voice change");
+  assert.deepEqual(lengths(compileAsMidi(src)), [96, 96, 96, 96, 96], "read as MIDI, every note its written length");
+  const out = chipScoreToMidi(compileAsMidi(src), { source: src, fileName: "t.mmlisp", from: "md, then as MIDI" });
+  assert.deepEqual(lengths(compile(out.source)), [96, 96, 96, 96, 96], "and so in the converted score");
 }
 
 console.log("check:import-to-midi ok — VGM, DefleMask and MDX read onto midi with every note, GM voices by name and range, the noise and three kits' samples as kit roles");

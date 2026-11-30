@@ -38,11 +38,10 @@
 // (tools: check:midi-out).
 // ---------------------------------------------------------------------------
 
-import { RPN_BEND, midiPlan, faderDb, velocity7 } from "./midi-plan.js";
+import { RPN_BEND, midiPlan, faderDb, velocity7, compileForMidi } from "./midi-plan.js";
 
 // CC7 for a level in dB, as the plan writes it (midi-plan.js level7).
 const cc7Of = (db) => (db === -Infinity ? 0 : Math.max(0, Math.min(127, Math.round(127 * 10 ** (db / 40)))));
-import { compileMMLisp } from "../lang/mmlisp2ir.js";
 
 export const midiOutSupported = typeof navigator !== "undefined"
   && typeof navigator.requestMIDIAccess === "function";
@@ -75,7 +74,7 @@ export function midiPlanOf(src, name, imports, vals) {
   // def-val's value changes no IR.
   const key = `${name}\u0000${src}\u0000${[...(imports ?? new Map())].map(([k, v]) => `${k}:${v.length}:${v}`).join("\u0000")}`;
   if (lastCompiled?.key !== key) {
-    const { ir, diagnostics } = compileMMLisp(src, name, { imports, voiceStamps: true, voiceHoist: false });
+    const { ir, diagnostics } = compileForMidi(src, name, { imports });
     lastCompiled = { key, ir: diagnostics.some((d) => d.severity === "error") ? null : ir };
   }
   return lastCompiled.ir ? midiPlan(lastCompiled.ir, { vals }) : null;

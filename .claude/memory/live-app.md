@@ -170,3 +170,51 @@ voice-specific copy of any of these; extend the adapter instead:
   kind there, not a branch in a dispatcher.
 - `tools npm run check:note-path` holds all of it on every channel of every
   machine, sample ones included (closes, retriggers, mutes): 107 channels.
+
+## One rule, one owner — the 2026-11-30 audit (in flight)
+
+The user's ruling: no re-filing of index.html or `live/src/`; what changes is
+who owns a rule, one point at a time, **each point's approach confirmed with
+the user before it is touched**. A behaviour change and a no-change tidy go
+in separately. `check:owners` holds an owner once it exists.
+
+Done: the page's compile (`compileText`, held by `check:owners`).
+
+Not yet confirmed with the user — entries of the page that are written per
+road (index.html):
+- A drag's hot-swap (`scheduleHotSwap`) skips Build's `syncPcmBankToWorklet`
+  and its machine-change guard.
+- Library ▶ (`playLibrarySource`) makes its own IRPlayer: on `:target midi`
+  no GM / MIDI plan, so it is silent.
+- `onPlay` with no `se` picks the def-se at the cursor: the AI's play and the
+  video export then play the effect.
+- Replacing the score is written out in `readSourceFile`,
+  `loadImportedSource`, `openLibraryScore`, `loadSharedFromHash`.
+- The exports' prelude ×5; `logPreviewOnly` leaves out the def-val sliders
+  and says nothing for Video.
+- Import resolution has three copies (index.html, mmlisp-mcp.mjs,
+  drv/tools/mmb-build.mjs); sample loading two (Live, drv/tools/wav.mjs —
+  MCP render throws on one unreadable sample). MCP render's LPF is off by
+  default, Live's on.
+
+Found, reproduced, not yet confirmed (player / compiler / driver):
+- A seek drops the notes starting exactly at its point (`seek({sec:0})`).
+- A `#label` inside `(x N …)`: the player restarts from the first copy.
+- `$time` is 60 off in `captureRegisterLog` alone (`_startAudioTime`).
+- export-mmb's tempo timeline takes def-se tracks; the compiler's and
+  export-mmb's tempo maps read IR ticks before `(x N)` is played out.
+- A TEMPO_SET during a tempo sweep: the driver (C and drv-player) does not
+  stop the sweep, the preview and ir.md do.
+- A forward `(go)`, two backward ones, a count over 255: the preview, the
+  MIDI plan and score-port part from the driver.
+- A sweep's ends are clamped before interpolation on MMB, after it in the
+  preview; a macro's samples are not rounded in the preview (`:semi`
+  slides); an easing or `:phase` / `:rate` the driver has not is lowered in
+  silence.
+- import-tracker's `FM_CARRIERS` [1,3] at algorithm 4 against `fm.ops` that
+  `fmVoiceDef` reads as slot order; MDX notes +7.6 cents (KC 0 as midi 15).
+
+Open questions put to the user, unanswered: whether the driver's reading of
+flow is the truth and the compiler says the rest; the driver fix for a tempo
+set in a sweep; curves the driver lacks (diagnose, not add); a label inside
+`(x N)` (error or meaning).

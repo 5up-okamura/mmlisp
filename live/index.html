@@ -1155,6 +1155,7 @@
     import { analyzeTracker, defaultTrackerOptions, trackerToMmlisp, trackerDests } from './src/import/import-tracker.js';
     import { parseMidi, analyzeMidi, defaultMidiOptions, midiToMmlisp, midiDests, GRIDS } from './src/import/import-midi.js';
     import { chipScoreToMidi, heardRoles } from './src/import/import-to-midi.js';
+    import { compileForMidi } from './src/midi/midi-plan.js';
     import { VOL_UNITY, levelGain } from './src/ir/levels.js';
 import { pitchToMidi } from './src/ir/pitch.js';
 import { macroFrames } from './src/ir/timing.js';
@@ -2666,7 +2667,7 @@ import { channelForms } from './src/lang/score-text.js';
     async function readViaMidi(res, { fileName, tag, own, structure = true }) {
       const name = mmlispName(fileName);
       const imports = await readImportSources(res.source, name);
-      const { ir, diagnostics } = compileMMLisp(res.source, name, { imports, voiceStamps: true });
+      const { ir, diagnostics } = compileText(res.source, name, imports, { midi: true });
       const errors = diagnostics.filter((d) => d.severity === 'error');
       if (errors.length) throw new Error(`as ${own} it does not compile: ${errors[0].message}`);
       const out = chipScoreToMidi(ir, { source: res.source, pcm: res.pcm, fileName, structure, from: `${tag}, read as ${own}, then as MIDI` });
@@ -3640,6 +3641,7 @@ import { channelForms } from './src/lang/score-text.js';
       }
       const view = editorView;
       const text = view.state.doc.toString();
+      await refreshImportSources(text); // a command: its imports as a Build reads them
       const from = scoreTargetOf(text);
       const sys = (t) => targetProfile(t).system;
       // A General MIDI score goes the MIDI import's road: its own MIDI, read
@@ -3647,7 +3649,7 @@ import { channelForms } from './src/lang/score-text.js';
       if (from === 'midi') {
         let res;
         try {
-          const { ir, diagnostics } = compileMMLisp(text, _lastFileName, { imports: _importSources });
+          const { ir, diagnostics } = compileDoc({ src: text });
           const errors = diagnostics.filter((d) => d.severity === 'error');
           if (errors.length) throw new Error(`the score does not compile: ${errors[0].message}`);
           res = await importMidiBytes(exportMidi(ir).bytes, _lastFileName, {
@@ -3690,7 +3692,7 @@ import { channelForms } from './src/lang/score-text.js';
       let out, said;
       try {
         if (to === 'midi') {
-          const { ir, diagnostics } = compileMMLisp(text, _lastFileName, { imports, voiceStamps: true });
+          const { ir, diagnostics } = compileDoc({ src: text, midi: true });
           const errors = diagnostics.filter((d) => d.severity === 'error');
           if (errors.length) throw new Error(`the score does not compile: ${errors[0].message}`);
           const res = chipScoreToMidi(ir, { source: text, pcm: await scorePcm(ir), fileName: _lastFileName, from: `${from}, then as MIDI` });
@@ -3729,7 +3731,7 @@ import { channelForms } from './src/lang/score-text.js';
       let lengths = '';
       let layerDiags = [];
       try {
-        const { ir, diagnostics } = compileMMLisp(view.state.doc.toString(), _lastFileName, { imports: _importSources });
+        const { ir, diagnostics } = compileDoc({ src: view.state.doc.toString() });
         // Layers of one channel that loop must start and end together.
         layerDiags = (diagnostics ?? []).filter((d) => /PRIO_LAYER/.test(d.code));
         const ticks = loopLengths(ir);
@@ -5106,8 +5108,7 @@ import { channelForms } from './src/lang/score-text.js';
     }
 
     // Resolve the current doc's imports, then compile: refreshImportsAndCompile,
-    // with the compile (below, beside compileNow). The user-action entry points
-    // await it.
+    // with the compile (below). The user-action entry points await it.
 
     async function decodePcmSample(path) {
       const cached = _pcmSampleCache.get(path);
@@ -5620,7 +5621,8 @@ import { channelForms } from './src/lang/score-text.js';
       log(files.length
         ? `${folder.name}: ${files.length} songs under File > Files in Folder`
         : `Folder ${folder.name} set for samples (no score or song inside)`, 'info');
-      if (_lastGoodIR) compileNow(); // re-resolve samples against the new folder
+      // The imports and the samples resolve against the new folder.
+      if (_lastGoodIR) await refreshImportsAndCompile();
     }
 
     // What a folder lists: its scores, and the songs that open as one.
@@ -6333,8 +6335,7 @@ import { channelForms } from './src/lang/score-text.js';
       const src = editorView.state.doc.toString();
       let ir;
       try {
-        await refreshImportSources(src);
-        const compiled = compileMMLisp(src, _lastFileName, { imports: _importSources });
+        const compiled = await compileDocFresh({ src });
         const errors = (compiled.diagnostics || []).filter(d => d.severity === 'error');
         if (errors.length > 0) {
           log('Cannot export VGM: source has compile errors', 'err');
@@ -6389,10 +6390,7 @@ import { channelForms } from './src/lang/score-text.js';
       const src = editorView.state.doc.toString();
       let ir;
       try {
-        await refreshImportSources(src);
-        // The voices kept (voiceStamps), and not hoisted: the hoist is the
-        // driver's wire, which cuts a note short for a voice change.
-        const compiled = compileMMLisp(src, _lastFileName, { imports: _importSources, voiceStamps: true, voiceHoist: false });
+        const compiled = await compileDocFresh({ src, midi: true });
         const errors = (compiled.diagnostics || []).filter(d => d.severity === 'error');
         if (errors.length > 0) {
           log('Cannot export MIDI: source has compile errors', 'err');
@@ -6432,8 +6430,7 @@ import { channelForms } from './src/lang/score-text.js';
       const src = editorView.state.doc.toString();
       let ir;
       try {
-        await refreshImportSources(src);
-        const compiled = compileMMLisp(src, _lastFileName, { imports: _importSources });
+        const compiled = await compileDocFresh({ src });
         const errors = (compiled.diagnostics || []).filter(d => d.severity === 'error');
         if (errors.length > 0) {
           log('Cannot export MMB: source has compile errors', 'err');
@@ -6530,8 +6527,7 @@ import { channelForms } from './src/lang/score-text.js';
       const src = editorView.state.doc.toString();
       let ir;
       try {
-        await refreshImportSources(src);
-        const compiled = compileMMLisp(src, _lastFileName, { imports: _importSources });
+        const compiled = await compileDocFresh({ src });
         const errors = (compiled.diagnostics || []).filter(d => d.severity === 'error');
         if (errors.length > 0) {
           log('Cannot export WAV: source has compile errors', 'err');
@@ -6587,8 +6583,7 @@ import { channelForms } from './src/lang/score-text.js';
       const src = editorView.state.doc.toString();
       let ir;
       try {
-        await refreshImportSources(src);
-        const compiled = compileMMLisp(src, _lastFileName, { imports: _importSources });
+        const compiled = await compileDocFresh({ src });
         const errors = (compiled.diagnostics || []).filter(d => d.severity === 'error');
         if (errors.length > 0) {
           log('Cannot export stems: source has compile errors', 'err');
@@ -7178,18 +7173,31 @@ import { channelForms } from './src/lang/score-text.js';
       renderDynParams(null);
     }
 
-    // Compile the current source to IR. Logs diagnostics, updates _lastGoodIR /
-    // _lastSourceMap on success, and returns { ir, ok }. Does NOT apply to the
-    // running player — callers decide (see buildAction).
+    // The current source's compile is refreshImportsAndCompile alone: the one
+    // road by which the editor's score becomes the build (its imports read
+    // first). It logs diagnostics, updates _lastGoodIR / _lastSourceMap on
+    // success, and returns { ir, ok }. It does NOT apply to the running
+    // player — callers decide (see buildAction).
     let _lastWarnSig = '';
-    function compileNow() {
-      const src = editorView.state.doc.toString();
-      try {
-        return applyCompile(src, compileMMLisp(src, _lastFileName, { imports: _importSources }), null);
-      } catch (e) {
-        log('[compile] ' + e.message, 'err');
-        return { ir: null, ok: false };
-      }
+
+    // A text compiled to be read, not built — the page's one call into the
+    // compiler (tools `check:owners` holds it to this function), so no entry
+    // compiles with options of its own. `midi`: as a MIDI reading compiles
+    // (midi-plan.js compileForMidi: the voices kept, no voice hoist).
+    function compileText(src, name, imports, { midi = false } = {}) {
+      return midi ? compileForMidi(src, name, { imports }) : compileMMLisp(src, name, { imports });
+    }
+    // The editor's score where it stands, on its imports as last read
+    // (_importSources follows the score's import list and its folder): what
+    // an input answers with at once — a key, a probe, an edit just made.
+    function compileDoc({ src = editorView.state.doc.toString(), midi = false } = {}) {
+      return compileText(src, _lastFileName, _importSources, { midi });
+    }
+    // The same for a command (an export, the AI's diagnostics): the imported
+    // files read again first, as a Build reads them.
+    async function compileDocFresh({ src = editorView.state.doc.toString(), midi = false } = {}) {
+      await refreshImportSources(src);
+      return compileDoc({ src, midi });
     }
 
     // The compile, off the page's thread (src/app/compile-worker.js): on a long
@@ -7203,7 +7211,7 @@ import { channelForms } from './src/lang/score-text.js';
       const here = () => kind === 'logical'
         ? { notes: layeredNotes(src, { filename: name, imports }), forms: channelForms(src) }
         : kind === 'midi' ? { plan: midiPlanOf(src, name, imports, extra.vals) }
-        : compileMMLisp(src, name, { imports });
+        : compileText(src, name, imports);
       if (_compileWorker === undefined) {
         try {
           _compileWorker = new Worker('./src/app/compile-worker.js', { type: 'module' });
@@ -8733,7 +8741,7 @@ import { channelForms } from './src/lang/score-text.js';
       if (!ok || !current()) return;
       stopLibraryScorePreview(); // one score owns the chip at a time
       // Manual-compile model: starting from stopped always rebuilds from the
-      // current source, so Play reflects the latest edits. On error, compileNow
+      // current source, so Play reflects the latest edits. On error, the compile
       // keeps the last good IR; only binary/URL presets with no editable source
       // (currentIrURL set, nothing compiled yet) are left to the loader below.
       const failed = !prepared && (_lastGoodIR || !currentIrURL) && !(await refreshImportsAndCompile()).ok;
@@ -8864,7 +8872,7 @@ import { channelForms } from './src/lang/score-text.js';
         // The FM panel tracks live registers via the playback refresh loop
         // (startFmLiveLoop), so no per-PARAM_SET UI callback is needed.
         // Rebuild strips from the IR actually loaded (covers URL/.mmb sources
-        // that never went through compileNow), then push persisted mute/solo.
+        // that never went through a compile), then push persisted mute/solo.
         buildChStrips(player.playedIr());
         renderDynParams(player.playedIr());
         applyPlayerChannelState(player); // playFromLine keeps the run state
@@ -9856,7 +9864,7 @@ import { channelForms } from './src/lang/score-text.js';
       const machine = targetProfile(_lastGoodIR?.metadata?.target);
       const key = `${machine.name}:${name}`;
       if (_keyRoles.has(key)) return _keyRoles.get(key);
-      const { ir } = compileMMLisp(`(def-score :target ${machine.name})\n${set.text}\n(${machine.headsOfKind('wave')[0]} ${role} c)`, set.path);
+      const { ir } = compileText(`(def-score :target ${machine.name})\n${set.text}\n(${machine.headsOfKind('wave')[0]} ${role} c)`, set.path);
       const note = ir?.tracks[0]?.events.find((e) => e.cmd === 'NOTE_ON')?.args;
       const got = note ? { level: note.velMacro && macroFrames(note.velMacro), wave: note.wave && macroFrames(note.wave), waves: ir.metadata.waves } : null;
       _keyRoles.set(key, got);
@@ -9989,7 +9997,7 @@ import { channelForms } from './src/lang/score-text.js';
       const imports = set.path ? new Map([[set.path, set.text]]) : _importSources;
       try {
         if (_fmLiveRaf != null) {
-          const { ir, diagnostics } = compileMMLisp(text, name, { imports });
+          const { ir, diagnostics } = compileText(text, name, imports);
           const errors = diagnostics.filter((d) => d.severity === 'error');
           if (errors.length > 0) throw new Error(`${errors[0].code} ${errors[0].message}`);
           const samples = await pcmSampleBlobsForMmb(ir);
@@ -10050,7 +10058,7 @@ import { channelForms } from './src/lang/score-text.js';
       if (player) onStop();
       try {
         imports ??= await readImportSources(text, name);
-        const { ir, diagnostics } = compileMMLisp(text, name, { imports });
+        const { ir, diagnostics } = compileText(text, name, imports);
         const errors = diagnostics.filter((d) => d.severity === 'error');
         if (errors.length > 0) throw new Error(`${errors[0].code} ${errors[0].message}`);
         if (!ir.tracks.some((t) => t.events.some((e) => /NOTE_ON$/.test(e.cmd)))) {
@@ -10728,9 +10736,8 @@ import { channelForms } from './src/lang/score-text.js';
     // including the warnings applyCompile leaves unsaid when they repeat.
     async function aiDiagnostics() {
       const src = editorView.state.doc.toString();
-      await refreshImportSources(src);
       try {
-        return compileMMLisp(src, _lastFileName, { imports: _importSources }).diagnostics.map((d) => ({
+        return (await compileDocFresh({ src })).diagnostics.map((d) => ({
           severity: d.severity, code: d.code, message: d.message, line: d.line, column: d.column, track: d.track,
         }));
       } catch (e) {
@@ -11909,9 +11916,9 @@ import { channelForms } from './src/lang/score-text.js';
         // A Library sample sounds on the open score's machine, as it will
         // there once the score imports it.
         const { ir, diagnostics } = libSample
-          ? compileMMLisp(`(def-score :target ${targetProfile(_lastGoodIR?.metadata?.target).name})\n(import "${libSample.set.path}")\n`, 'library-preview.mmlisp',
-            { imports: new Map([[libSample.set.path, libSample.set.text]]) })
-          : compileMMLisp(editorView.state.doc.toString(), _lastFileName, { imports: _importSources });
+          ? compileText(`(def-score :target ${targetProfile(_lastGoodIR?.metadata?.target).name})\n(import "${libSample.set.path}")\n`, 'library-preview.mmlisp',
+            new Map([[libSample.set.path, libSample.set.text]]))
+          : compileDoc();
         if (part) {
           const playing = _fmLiveRaf != null ? player?.pcmSampleOf?.(channelVoice(part)?.voice) : null;
           const opening = ir.tracks.find((t) => !t.se && t.channel === part)
@@ -12104,7 +12111,7 @@ import { channelForms } from './src/lang/score-text.js';
       const probe = (text) => {
         try {
           const src = doc.slice(0, sel.from) + ' ' + text + ' ' + doc.slice(sel.to);
-          const { ir } = compileMMLisp(src, _lastFileName, { imports: _importSources });
+          const { ir } = compileDoc({ src });
           for (const tr of ir?.tracks ?? []) {
             for (const ev of tr.events ?? []) {
               if (ev.cmd === 'NOTE_ON' && ev.src?.line === line.number && ev.src.column === col) {

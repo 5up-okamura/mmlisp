@@ -54,6 +54,7 @@
     "check:lessons": "node scripts/check-lessons.mjs",
     "check:all": "node scripts/check-all.mjs",
     "check:paths": "node scripts/check-paths.mjs",
+    "check:owners": "node scripts/check-owners.mjs",
     "check:editor-parts": "node scripts/check-editor-parts.mjs"
   },
   "engines": {

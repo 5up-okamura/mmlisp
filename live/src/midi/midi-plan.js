@@ -52,6 +52,18 @@ import { snapNote, clampForTarget } from "../ir/ranges.js";
 import { expandLoops, FRAME_HZ_NTSC } from "../ir/timing.js";
 import { sampleCurveUnit } from "../ir/curves.js";
 import { VEL_DB_PER_STEP, VOL_STEP_DB, VOL_UNITY } from "../ir/levels.js";
+import { compileMMLisp } from "../lang/mmlisp2ir.js";
+
+/**
+ * A score compiled to be read as MIDI — the one compile every MIDI reading
+ * takes (the export, the output's plan, a chip score's conversion): each
+ * note's voice kept (`voiceStamps`, the program changes), and no voice hoist,
+ * which is the driver's wire and cuts a note short for a voice change.
+ * `options`: compileMMLisp's others (`imports` …). Returns its { ir, diagnostics }.
+ */
+export function compileForMidi(src, name, options = {}) {
+  return compileMMLisp(src, name, { ...options, voiceStamps: true, voiceHoist: false });
+}
 
 export const PPQN = 96;
 const DRUM_CH = 9;
