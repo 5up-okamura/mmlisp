@@ -5190,306 +5190,151 @@ import { channelForms } from './src/lang/score-text.js';
       }
     }
 
-    async function exportVgm() {
-      const src = editorView.state.doc.toString();
+    // An export from the source, the same steps whatever it writes: the
+    // document compiled (an error stops it), where to save asked before a
+    // long render (the picker needs the click), its file made, written, and
+    // what the panel only lets you hear said. `make(ir, { base, target })`
+    // returns { parts, said, notes?, after? }: the file's bytes, what the log
+    // says of it, lines to add, and what follows the save (the MMB's sample
+    // bank; false from it: not saved, so nothing more is said).
+    async function exportFile(kind, { ext, mime, suffix = '', midi = false }, make) {
       let ir;
       try {
-        const compiled = await compileDocFresh({ src });
-        const errors = (compiled.diagnostics || []).filter(d => d.severity === 'error');
-        if (errors.length > 0) {
-          log('Cannot export VGM: source has compile errors', 'err');
+        const compiled = await compileDocFresh({ midi });
+        if ((compiled.diagnostics || []).some((d) => d.severity === 'error')) {
+          log(`Cannot export ${kind}: source has compile errors`, 'err');
           return;
         }
         ir = compiled.ir;
       } catch (e) {
-        log('VGM export failed to compile: ' + e.message, 'err');
+        log(`${kind} export failed to compile: ` + e.message, 'err');
         return;
       }
-
-      const baseName = (_sourceFileName || 'untitled.mmlisp').replace(/\.[^.]*$/, '');
-      const suggestedName = baseName + '.vgm';
-      const target = await pickExportTarget(suggestedName, 'VGM', 'application/octet-stream', '.vgm');
+      const base = (_sourceFileName || 'untitled.mmlisp').replace(/\.[^.]*$/, '');
+      const name = base + suffix + ext;
+      const target = await pickExportTarget(name, kind, mime, ext);
       if (!target) return;
-
-      const pcm = await exportPcmBank(ir, 'VGM');
-      let bytes, pcmCount, leftOut;
+      let made;
       try {
-        const offline = new IRPlayer(() => {});
-        offline.loadJSON(ir);
-        ({ bytes, pcmCount, leftOut } = renderVgm(offline, {
-          title: ir.metadata?.title,
-          composer: ir.metadata?.composer,
-          author: ir.metadata?.author,
-        }, pcm));
+        made = await make(ir, { base, target });
       } catch (e) {
-        log('VGM export failed: ' + e.message, 'err');
+        log(`${kind} export failed: ` + e.message, 'err');
         return;
       }
-      if (pcmCount > 0) {
-        log(`VGM export: skipped ${pcmCount} DAC/PCM event(s) — the samples did not load`, 'err');
-      }
-      // A chip VGM has no command for (the VRC6): its channels are left out.
-      for (const chip of leftOut ?? []) log(`VGM export: the ${chip}'s channels are left out — VGM has no ${chip}; WAV export plays them`, 'err');
-
-      const blob = new Blob([bytes], { type: 'application/octet-stream' });
       try {
-        if (await writeExport(target, blob, suggestedName)) {
-          log(`Exported ${suggestedName} (${bytes.length} bytes)`, 'info');
-          logPreviewOnly('VGM');
-        }
+        if (!(await writeExport(target, new Blob(made.parts, { type: mime }), name))) return;
+        log(`Exported ${name} (${made.said})`, 'info');
+        for (const note of made.notes ?? []) log(`${kind} export: ${note}`, 'info');
+        if ((await made.after?.()) === false) return;
+        logPreviewOnly(kind);
       } catch (e) {
-        if (e?.name !== 'AbortError') log('VGM save failed: ' + e.message, 'err');
+        if (e?.name !== 'AbortError') log(`${kind} save failed: ` + e.message, 'err');
       }
     }
+
+    // What a render of the score takes, for the WAV and the stems alike: its
+    // samples baked, the output's filter, the rhythm ROM, the GM bank, and a
+    // log line that counts up.
+    async function renderOptions(ir, kind, what) {
+      const line = log(`Rendering ${what}…`, 'info');
+      const stamp = line.textContent.slice(0, line.textContent.indexOf(']') + 1);
+      const machine = targetProfile(ir.metadata?.target);
+      return {
+        lpfOn: analogLpfOn, pcm: await exportPcmBank(ir, kind), gmBank: await gmBankForRender(machine), gmReverb: gmReverb(),
+        rhythmRom: machine.hasPart('rhythm') ? rhythmRomFor(ir, machine, await pcmSampleBlobsForMmb(ir)) : null,
+        onProgress: (f) => { line.textContent = `${stamp} Rendering ${what}… ${Math.floor(f * 100)}%`; },
+      };
+    }
+    const skippedPcm = (kind, n) => { if (n > 0) log(`${kind} export: skipped ${n} DAC/PCM event(s) — the samples did not load`, 'err'); };
+
+    const exportVgm = () => exportFile('VGM', { ext: '.vgm', mime: 'application/octet-stream' }, async (ir) => {
+      const { bytes, pcmCount, leftOut } = renderVgm(new IRPlayer(() => {}).loadJSON(ir), {
+        title: ir.metadata?.title,
+        composer: ir.metadata?.composer,
+        author: ir.metadata?.author,
+      }, await exportPcmBank(ir, 'VGM'));
+      skippedPcm('VGM', pcmCount);
+      // A chip VGM has no command for (the VRC6): its channels are left out.
+      for (const chip of leftOut ?? []) log(`VGM export: the ${chip}'s channels are left out — VGM has no ${chip}; WAV export plays them`, 'err');
+      return { parts: [bytes], said: `${bytes.length} bytes` };
+    });
 
     // The score's notes, levels, pans and bends as a Standard MIDI File, on
     // every machine (export-midi.js); its gm-* voices are programs, so it
     // compiles with the notes' voices kept.
-    async function exportMidiFile() {
-      const src = editorView.state.doc.toString();
-      let ir;
-      try {
-        const compiled = await compileDocFresh({ src, midi: true });
-        const errors = (compiled.diagnostics || []).filter(d => d.severity === 'error');
-        if (errors.length > 0) {
-          log('Cannot export MIDI: source has compile errors', 'err');
-          return;
-        }
-        ir = compiled.ir;
-      } catch (e) {
-        log('MIDI export failed to compile: ' + e.message, 'err');
-        return;
-      }
+    const exportMidiFile = () => exportFile('MIDI', { ext: '.mid', mime: 'audio/midi', midi: true }, (ir) => {
+      const out = exportMidi(ir);
+      return { parts: [out.bytes], said: `${out.bytes.length} bytes`, notes: out.notes };
+    });
 
-      const baseName = (_sourceFileName || 'untitled.mmlisp').replace(/\.[^.]*$/, '');
-      const suggestedName = baseName + '.mid';
-      const target = await pickExportTarget(suggestedName, 'MIDI', 'audio/midi', '.mid');
-      if (!target) return;
-
-      let out;
-      try {
-        out = exportMidi(ir);
-      } catch (e) {
-        log('MIDI export failed: ' + e.message, 'err');
-        return;
-      }
-      const blob = new Blob([out.bytes], { type: 'audio/midi' });
-      try {
-        if (await writeExport(target, blob, suggestedName)) {
-          log(`Exported ${suggestedName} (${out.bytes.length} bytes)`, 'info');
-          for (const note of out.notes) log(`MIDI export: ${note}`, 'info');
-          logPreviewOnly('MIDI');
-        }
-      } catch (e) {
-        if (e?.name !== 'AbortError') log('MIDI save failed: ' + e.message, 'err');
-      }
-    }
-
-    async function exportMmb() {
-      const src = editorView.state.doc.toString();
-      let ir;
-      try {
-        const compiled = await compileDocFresh({ src });
-        const errors = (compiled.diagnostics || []).filter(d => d.severity === 'error');
-        if (errors.length > 0) {
-          log('Cannot export MMB: source has compile errors', 'err');
-          return;
-        }
-        ir = compiled.ir;
-      } catch (e) {
-        log('MMB export failed to compile: ' + e.message, 'err');
-        return;
-      }
-
-      let bytes, sampleBank, diags;
-      try {
-        const samples = await pcmSampleBlobsForMmb(ir);
-        ({ bytes, sampleBank, diagnostics: diags } = encodeMmb(ir, samples ? { samples } : {}));
-      } catch (e) {
-        log('MMB export failed: ' + e.message, 'err');
-        return;
-      }
-      reportMmbDiagnostics(diags);
-
-      const baseName = (_sourceFileName || 'untitled.mmlisp').replace(/\.[^.]*$/, '');
-      const suggestedName = baseName + '.mmb';
-      const blob = new Blob([bytes], { type: 'application/octet-stream' });
-      try {
-        let mmbHandle = null;
-        if (window.showSaveFilePicker) {
-          mmbHandle = await window.showSaveFilePicker({
-            suggestedName,
-            types: [{ description: 'MMB', accept: { 'application/octet-stream': ['.mmb'] } }],
-          });
-          const writable = await mmbHandle.createWritable();
-          await writable.write(blob);
-          await writable.close();
-        } else if (!(await deliverFile(blob, suggestedName))) {
-          return;
-        }
-        log(`Exported ${suggestedName} (${bytes.length} bytes)`, 'info');
-        // PCM blobs live in a separate sample bank (docs/mmb.md §10), not inside
-        // the .mmb. Save it as a sidecar the game loads into its own ROM bank.
-        // (Several scores sharing one bank: drv/tools/bundle.mjs.)
-        //
-        // The pair only makes sense together (the SGDK res script names both out
-        // of one folder), so the bank must land beside the .mmb — but a saved
-        // file handle exposes no parent directory, so we cannot write it there
-        // silently. `startIn: mmbHandle` opens the second picker in exactly that
-        // folder with the name filled in: one confirm, right place. Without the
-        // picker API we can only fall back to the download folder.
-        if (sampleBank && sampleBank.length) {
-          const smpName = baseName + '.smp';
-          const smpBlob = new Blob([sampleBank], { type: 'application/octet-stream' });
-          if (mmbHandle) {
-            let smpHandle;
-            try {
-              smpHandle = await window.showSaveFilePicker({
-                suggestedName: smpName,
-                startIn: mmbHandle,
-                types: [{ description: 'MMLisp sample bank', accept: { 'application/octet-stream': ['.smp'] } }],
-              });
-            } catch (e) {
-              if (e?.name !== 'AbortError') throw e;
-              log(`${smpName} not saved — the MMB alone has no PCM data; the driver needs the sample bank`, 'err');
-              return;
-            }
-            const writable = await smpHandle.createWritable();
-            await writable.write(smpBlob);
-            await writable.close();
-          } else if (!(await deliverFile(smpBlob, smpName))) {
-            return;
+    // PCM blobs live in a separate sample bank (docs/mmb.md §10), not inside
+    // the .mmb: a sidecar the game loads into its own ROM bank. (Several
+    // scores sharing one bank: drv/tools/bundle.mjs.) The pair only makes
+    // sense together (the SGDK res script names both out of one folder), so
+    // the bank must land beside the .mmb — but a saved file handle exposes no
+    // parent directory, so it cannot be written there silently. `startIn`
+    // opens the second picker in exactly that folder with the name filled in:
+    // one confirm, right place. Without the picker API it is a download.
+    const exportMmb = () => exportFile('MMB', { ext: '.mmb', mime: 'application/octet-stream' }, async (ir, { base, target }) => {
+      const samples = await pcmSampleBlobsForMmb(ir);
+      const { bytes, sampleBank, diagnostics } = encodeMmb(ir, samples ? { samples } : {});
+      reportMmbDiagnostics(diagnostics);
+      const after = async () => {
+        if (!sampleBank?.length) return true;
+        const smpName = base + '.smp', mime = 'application/octet-stream';
+        let smp = {};
+        if (target.handle) {
+          try {
+            smp = { handle: await window.showSaveFilePicker({ suggestedName: smpName, startIn: target.handle,
+              types: [{ description: 'MMLisp sample bank', accept: { [mime]: ['.smp'] } }] }) };
+          } catch (e) {
+            if (e?.name !== 'AbortError') throw e;
+            log(`${smpName} not saved — the MMB alone has no PCM data; the driver needs the sample bank`, 'err');
+            return false;
           }
-          log(`Exported ${smpName} sample bank (${sampleBank.length} bytes)`, 'info');
         }
-      } catch (e) {
-        if (e?.name !== 'AbortError') log('MMB save failed: ' + e.message, 'err');
-      }
-    }
+        if (!(await writeExport(smp, new Blob([sampleBank], { type: mime }), smpName))) return false;
+        log(`Exported ${smpName} sample bank (${sampleBank.length} bytes)`, 'info');
+        return true;
+      };
+      return { parts: [bytes], said: `${bytes.length} bytes`, after };
+    });
 
     // An export is rendered from the source: what the panel only lets you
-    // hear — the tempo fader, MASTER, the mixer — is not in it. Said when one
-    // of them is off its written value, so the file does not surprise.
+    // hear — the tempo fader, MASTER, the mixer, a def-val's slider — is not
+    // in it. Said when one of them is off its written value, so the file does
+    // not surprise.
     function logPreviewOnly(kind) {
+      const sliders = Object.keys(player?.valsInHand?.() ?? {});
       const off = [
         player?.read?.(_panelCtl.get('tempo').c)?.hand && 'TEMPO',
         player?.read?.(_panelCtl.get('MASTER').c)?.hand && 'MASTER',
         (_mutedChannels.size || _soloChannels.size) && 'mute/solo',
         _chStripModel.some((e) => player?.read?.(e.ctl)?.hand) && 'channel vol',
+        sliders.length && `the slider${sliders.length > 1 ? 's' : ''} ${sliders.join(', ')}`,
       ].filter(Boolean);
       if (!off.length) return;
       const list = off.length > 1 ? `${off.slice(0, -1).join(', ')} and ${off.at(-1)}` : off[0];
-      log(`${kind}: from the source — ${list} ${off.length > 1 ? 'are' : 'is'} preview only`, 'info');
+      log(`${kind}: from the source — ${list} ${off.length > 1 || sliders.length > 1 ? 'are' : 'is'} preview only`, 'info');
     }
 
-    async function exportWav() {
-      const src = editorView.state.doc.toString();
-      let ir;
-      try {
-        const compiled = await compileDocFresh({ src });
-        const errors = (compiled.diagnostics || []).filter(d => d.severity === 'error');
-        if (errors.length > 0) {
-          log('Cannot export WAV: source has compile errors', 'err');
-          return;
-        }
-        ir = compiled.ir;
-      } catch (e) {
-        log('WAV export failed to compile: ' + e.message, 'err');
-        return;
-      }
-
-      const baseName = (_sourceFileName || 'untitled.mmlisp').replace(/\.[^.]*$/, '');
-      const suggestedName = baseName + '.wav';
-      const target = await pickExportTarget(suggestedName, 'WAV', 'audio/wav', '.wav');
-      if (!target) return;
-
-      const pcm = await exportPcmBank(ir, 'WAV');
-      let bytes, pcmCount, durationSec;
-      try {
-        const line = log('Rendering WAV…', 'info');
-        const stamp = line.textContent.slice(0, line.textContent.indexOf(']') + 1);
-        const offline = new IRPlayer(() => {});
-        offline.loadJSON(ir);
-        const machine = targetProfile(ir.metadata?.target);
-        const rhythmRom = machine.hasPart('rhythm') ? rhythmRomFor(ir, machine, await pcmSampleBlobsForMmb(ir)) : null;
-        const gmBank = await gmBankForRender(machine);
-        ({ bytes, pcmCount, durationSec } = await renderWav(offline, {
-          lpfOn: analogLpfOn, pcm, rhythmRom, gmBank, gmReverb: gmReverb(),
-          onProgress: (f) => { line.textContent = `${stamp} Rendering WAV… ${Math.floor(f * 100)}%`; },
-        }));
-      } catch (e) {
-        log('WAV export failed: ' + e.message, 'err');
-        return;
-      }
-      if (pcmCount > 0) {
-        log(`WAV export: skipped ${pcmCount} DAC/PCM event(s) — the samples did not load`, 'err');
-      }
-
-      const blob = new Blob([bytes], { type: 'audio/wav' });
-      try {
-        if (await writeExport(target, blob, suggestedName)) {
-          log(`Exported ${suggestedName} (${durationSec.toFixed(1)}s, ${bytes.length} bytes)`, 'info');
-          logPreviewOnly('WAV');
-        }
-      } catch (e) {
-        if (e?.name !== 'AbortError') log('WAV save failed: ' + e.message, 'err');
-      }
-    }
+    const exportWav = () => exportFile('WAV', { ext: '.wav', mime: 'audio/wav' }, async (ir) => {
+      const { bytes, pcmCount, durationSec } = await renderWav(new IRPlayer(() => {}).loadJSON(ir), await renderOptions(ir, 'WAV', 'WAV'));
+      skippedPcm('WAV', pcmCount);
+      return { parts: [bytes], said: `${durationSec.toFixed(1)}s, ${bytes.length} bytes` };
+    });
 
     // File > Export > Stems…: a WAV a mixer strip, each soloed and rendered as
     // the WAV export renders the score (stems.js), in one ZIP.
-    async function exportStems() {
-      const src = editorView.state.doc.toString();
-      let ir;
-      try {
-        const compiled = await compileDocFresh({ src });
-        const errors = (compiled.diagnostics || []).filter(d => d.severity === 'error');
-        if (errors.length > 0) {
-          log('Cannot export stems: source has compile errors', 'err');
-          return;
-        }
-        ir = compiled.ir;
-      } catch (e) {
-        log('Stems export failed to compile: ' + e.message, 'err');
-        return;
-      }
-
-      const baseName = (_sourceFileName || 'untitled.mmlisp').replace(/\.[^.]*$/, '');
-      const suggestedName = baseName + '-stems.zip';
-      const target = await pickExportTarget(suggestedName, 'Stems', 'application/zip', '.zip');
-      if (!target) return;
-
-      const pcm = await exportPcmBank(ir, 'Stems');
+    const exportStems = () => exportFile('Stems', { ext: '.zip', mime: 'application/zip', suffix: '-stems' }, async (ir) => {
       // Each stem goes into the ZIP as it is made: a long score's set would not
       // fit in the tab's memory at once.
       const zip = zipWriter();
-      let set;
-      try {
-        const line = log('Rendering stems…', 'info');
-        const stamp = line.textContent.slice(0, line.textContent.indexOf(']') + 1);
-        const machine = targetProfile(ir.metadata?.target);
-        const rhythmRom = machine.hasPart('rhythm') ? rhythmRomFor(ir, machine, await pcmSampleBlobsForMmb(ir)) : null;
-        const gmBank = await gmBankForRender(machine);
-        set = await renderStems(ir, () => new IRPlayer(() => {}).loadJSON(ir), {
-          lpfOn: analogLpfOn, pcm, rhythmRom, gmBank, gmReverb: gmReverb(),
-          onProgress: (f) => { line.textContent = `${stamp} Rendering stems… ${Math.floor(f * 100)}%`; },
-        }, ({ index, head, bytes }) => zip.add(stemName(index, head), bytes));
-      } catch (e) {
-        log('Stems export failed: ' + e.message, 'err');
-        return;
-      }
-      if (set.pcmCount > 0) log(`Stems export: skipped ${set.pcmCount} DAC/PCM event(s) — the samples did not load`, 'err');
-
-      const blob = new Blob(zip.parts(), { type: 'application/zip' });
-      try {
-        if (await writeExport(target, blob, suggestedName)) {
-          log(`Exported ${suggestedName}: ${set.count} stems, ${set.durationSec.toFixed(1)}s`, 'info');
-          logPreviewOnly('Stems');
-        }
-      } catch (e) {
-        if (e?.name !== 'AbortError') log('Stems save failed: ' + e.message, 'err');
-      }
-    }
+      const set = await renderStems(ir, () => new IRPlayer(() => {}).loadJSON(ir), await renderOptions(ir, 'Stems', 'stems'),
+        ({ index, head, bytes }) => zip.add(stemName(index, head), bytes));
+      skippedPcm('Stems', set.pcmCount);
+      return { parts: zip.parts(), said: `${set.count} stems, ${set.durationSec.toFixed(1)}s` };
+    });
 
     // -----------------------------------------------------------------------
     // Video export (File > Export > Video…, Share > Make video): plays the

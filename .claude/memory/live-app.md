@@ -190,13 +190,13 @@ run, the folder, the held files, the names, the document, in one order —
 the startup draft alone sets its names itself); a playing score swapped
 (`swapRun`: Build bakes the samples always, a drag only when `sampleKey`
 changed; the last swap asked for wins; an effect's run stays that effect).
-The Library's ▶ takes neither the panel nor the lock
+An export from the source is `exportFile` (compile, where to save, the
+file made, written, `logPreviewOnly`), the WAV's and the stems' render
+`renderOptions`. The Library's ▶ takes neither the panel nor the lock
 screen: those are the editor's run's (`own`).
 
 Not yet confirmed with the user — entries of the page that are written per
 road (app.js):
-- The exports' prelude ×5; `logPreviewOnly` leaves out the def-val sliders
-  and says nothing for Video.
 - Import resolution has three copies (app.js, mmlisp-mcp.mjs,
   drv/tools/mmb-build.mjs); sample loading two (Live, drv/tools/wav.mjs —
   MCP render throws on one unreadable sample). MCP render's LPF is off by
