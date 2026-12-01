@@ -91,6 +91,11 @@ compiler itself fails), so add an entry by calling the owner, and a rule to
 error, an inline handler `window` does not define, a machine's score that
 does not build and play, or an editor that does not highlight, fold, mark
 the form at the cursor, hover a value, complete or show the playhead.
+`npm run smoke:audition` (minutes; not in `check:all`) tries what a try
+sounds — a Library row's ▶, the keys with the row highlighted, the keys and
+the algorithm diagram's tap with the cursor in a def — for every kind of
+thing on every machine, and fails on a page error or a try that neither sounds
+nor says why.
 
 The driver has gates — `cd drv && npm run verify:all` must be green — and
 `cd tools && npm run check:mmlisp-strict` (with `check:cheatsheet`,
