@@ -15,25 +15,25 @@ const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 const RULES = [
   {
-    file: "live/index.html",
+    file: "live/app.js",
     call: /\bcompileMMLisp\(/g,
     owners: ["compileText"],
     why: "the page compiles through compileText (compileDoc, compileDocFresh; a build through refreshImportsAndCompile)",
   },
   {
-    file: "live/index.html",
+    file: "live/app.js",
     call: /\bcompileForMidi\(/g,
     owners: ["compileText"],
     why: "a MIDI reading compiles through compileText's { midi: true }",
   },
   {
-    file: "live/index.html",
+    file: "live/app.js",
     call: /\bnew IRPlayer\(writeToWorklet\)/g,
     owners: ["soundingPlayer"],
     why: "a player that is heard is soundingPlayer's (then readyRun): its trigs, holds, look-ahead and machine check",
   },
   {
-    file: "live/index.html",
+    file: "live/app.js",
     call: /\b_libraryScorePlayer\b(?!\s*=[^=])/g,
     owners: ["soundingRun", "stopLibraryScorePreview", "toggleLibraryScorePreview"],
     why: "what follows a run as it sounds reads soundingRun(), not the Library's player by name",

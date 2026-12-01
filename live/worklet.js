@@ -15,7 +15,7 @@ import { bankedEngineImage } from "./src/driver/engine-banked-images.js";
  *         marks a key's audition write, which a hold does not swallow and
  *         the song's register shadow does not record
  *   { type: 'hold-ch', ch: 0-15, on: boolean }  — the keys hold an FM channel
- *       over a playing song (index.html previewTake)
+ *       over a playing song (app.js previewTake)
  *   { type: 'pcm-set-bank', bank: Uint8Array|null, pcmVoices: 0-3, entryIds: {"name|midi": id}, keep?: bool, token? }
  *       — the score's baked sample bank (the one an export ships), which the
  *         IR preview plays through the driver's own engine model; `keep`: under
@@ -146,7 +146,7 @@ class YM2612Processor extends AudioWorkletProcessor {
     this._writeQueue = []; // untimed: [{port, addr, data, preview}]
     this._timedQueue = []; // timed: [{frame, port, addr, data, preview}]
 
-    // FM channels the keys hold over a playing song (index.html previewTake).
+    // FM channels the keys hold over a playing song (app.js previewTake).
     // The song's writes to a held channel stay off the chip; every song write
     // is remembered in _songRegs, so when the keys let go the channel waits
     // for the song's next key-on — the preview's release rings until then —

@@ -47,7 +47,7 @@ const SCC_PORT = 3;
 // One SCC channel at full volume, as a square, against one PSG channel at
 // full level: the same. Tunable by ear.
 const SCC_GAIN = 0.27 / 128;
-// The scope's taps, on the page's scale (index.html SCOPE_DISPLAY_GAIN): a
+// The scope's taps, on the page's scale (app.js SCOPE_DISPLAY_GAIN): a
 // channel at full level peaks about where one of the Mega Drive's FM
 // channels does.
 const SCOPE_SCALE = 0.3;

@@ -1,7 +1,7 @@
 // FM single-voice patch importers — pure byte parsers for the DefleMask .dmp,
 // .tfi, .vgi, .opni and Furnace .fui formats, plus the MMLisp `(def-fm …)`
 // text they lower to. Sibling of import-mucom.js. No DOM/app dependencies: the
-// UI glue (file pickers, editor insertion) stays in index.html, so this module
+// UI glue (file pickers, editor insertion) stays in app.js, so this module
 // is unit-testable from node.
 
 import { fmCarrierOpsForAlg } from "../machine/chips/opn-regs.js";

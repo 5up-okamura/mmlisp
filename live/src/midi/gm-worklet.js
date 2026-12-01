@@ -31,9 +31,9 @@ import { GmSynth } from "./gm-synth.js";
 const now = () => globalThis.performance?.now?.() ?? Date.now();
 const LATE_EVERY_SEC = 2;
 const SCOPE_LANES = 16; // the MIDI channels
-const SCOPE_FLUSH = 1024; // samples a batch, as worklet.js's (index.html's rings take it whole)
+const SCOPE_FLUSH = 1024; // samples a batch, as worklet.js's (app.js's rings take it whole)
 // A channel's dry sound (−1..1, the bank's level) into the chips' lane units
-// (index.html SCOPE_DISPLAY_GAIN takes 0.1 as a pane's half height): a GM
+// (app.js SCOPE_DISPLAY_GAIN takes 0.1 as a pane's half height): a GM
 // channel at its usual level fills a pane as a chip's channel does.
 const SCOPE_SCALE = 1 / 4;
 

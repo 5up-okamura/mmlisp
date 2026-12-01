@@ -1,7 +1,7 @@
 // MIDI input for the live app: a keyboard plays the preview (and step input),
 // a knob moves a panel slider it was assigned to. This file is the Web MIDI
 // end — device access and message decoding, and the two value mappings; what
-// a note or a CC does is the page's (index.html).
+// a note or a CC does is the page's (app.js).
 //
 // Web MIDI exists in Chromium and Firefox only: Safari (and so every iOS
 // browser) has none, and `supported` is false there — the page then shows no

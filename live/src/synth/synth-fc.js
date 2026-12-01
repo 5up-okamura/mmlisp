@@ -97,7 +97,7 @@ const DC_R = Math.exp((-2 * Math.PI * 37) / FC_NATIVE_SAMPLE_RATE); // the Famic
 // does (synth-pce.js): a score moved between the machines keeps its level.
 // Tunable by ear.
 const MASTER_OUTPUT_GAIN = 1.6;
-// The scope's taps, on the page's scale (index.html SCOPE_DISPLAY_GAIN).
+// The scope's taps, on the page's scale (app.js SCOPE_DISPLAY_GAIN).
 const SCOPE_SCALE = 0.6;
 
 export const SCOPE_LANES = 28;

@@ -18,7 +18,7 @@
 //
 // Everything here is the lessons' logic without the page: the keys a step's
 // texts are found and translated under, which step comes next, what a
-// compile says of a Try. live/index.html draws from it; tools
+// compile says of a Try. live/app.js draws from it; tools
 // `npm run check:lessons` and i18n-sync.mjs read it too.
 import { playedTicks } from "../ir/timing.js";
 import { UI_TEXTS } from "./ui-texts.js";

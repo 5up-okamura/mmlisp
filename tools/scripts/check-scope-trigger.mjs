@@ -9,8 +9,8 @@ import assert from 'node:assert/strict';
 import { CorrelationTrigger, TRIGGER_STRIDE } from '../../live/src/synth/scope-trigger.js';
 
 const SR = 48000;
-const RING = 16384;              // live/index.html SCOPE_RING
-const GAIN = 10;                 // live/index.html SCOPE_DISPLAY_GAIN
+const RING = 16384;              // live/app.js SCOPE_RING
+const GAIN = 10;                 // live/app.js SCOPE_DISPLAY_GAIN
 const FRAME = Math.round(SR / 60);
 const AMP = 1 / 16;              // a full-scale channel, in mix-contribution units
 

@@ -32,8 +32,10 @@ What the app does is `docs/guide.md`; what is ahead is `docs/roadmap.md`.
   need a gate in the player (`_lane`) and in the worklet (the lookahead's
   writes already sent) and the queued encoders (ssg, rp2a03, lr35902,
   queued-tone) to carry their lane — reopen only for a symptom worth that.
-- **index.html is not split further** (2026-11-13, after the 2026-11
-  restructuring took its editor parts out): 95 of its 235 top-level lets
+- **app.js is not split further** (2026-11-13, after the 2026-11
+  restructuring took its editor parts out; 2026-12-01 the page's module left
+  index.html whole as `live/app.js`, no line-count gate — the user's
+  ruling): 95 of its 235 top-level lets
   are written from another section, which ES modules cannot
   import-and-assign, so a split means one state object first — thousands
   of rewritten reads and writes with only the boot smoke to check them, no
@@ -109,7 +111,7 @@ where the driver steps frames and puts every word through one `_paramSet`):
   the score's where a level is composed (`read().score` is the score's); a
   word, a register, a slot are gated (`_scoreWrites`).
 - **Pause → play with nothing done in between goes on as it was**, the
-  panel's values too (`seek(…, { hands: player.hands() })`, index.html's
+  panel's values too (`seek(…, { hands: player.hands() })`, app.js's
   `_pausedAsLeft`). Anything else — a seek, an edit, stop → play — reads the
   score's. User's rule (2026-11): only that one case.
 
@@ -173,7 +175,7 @@ voice-specific copy of any of these; extend the adapter instead:
 
 ## One rule, one owner — the 2026-11-30 audit (in flight)
 
-The user's ruling: no re-filing of index.html or `live/src/`; what changes is
+The user's ruling: no re-filing of app.js or `live/src/`; what changes is
 who owns a rule, one point at a time, **each point's approach confirmed with
 the user before it is touched**. A behaviour change and a no-change tidy go
 in separately. `check:owners` holds an owner once it exists.
@@ -185,7 +187,7 @@ the MIDI output, the look-ahead, Release Holds) — both held by
 screen: those are the editor's run's (`own`).
 
 Not yet confirmed with the user — entries of the page that are written per
-road (index.html):
+road (app.js):
 - A drag's hot-swap (`scheduleHotSwap`) skips Build's `syncPcmBankToWorklet`
   and its machine-change guard.
 - `onPlay` with no `se` picks the def-se at the cursor: the AI's play and the
@@ -194,7 +196,7 @@ road (index.html):
   `loadImportedSource`, `openLibraryScore`, `loadSharedFromHash`.
 - The exports' prelude ×5; `logPreviewOnly` leaves out the def-val sliders
   and says nothing for Video.
-- Import resolution has three copies (index.html, mmlisp-mcp.mjs,
+- Import resolution has three copies (app.js, mmlisp-mcp.mjs,
   drv/tools/mmb-build.mjs); sample loading two (Live, drv/tools/wav.mjs —
   MCP render throws on one unreadable sample). MCP render's LPF is off by
   default, Live's on.

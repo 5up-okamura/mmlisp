@@ -36,7 +36,7 @@ const DC_R = 0.9995; // the scope's one-pole DC blocker
 // One pulse at full and 50 % has the RMS of a 2A03 pulse at full through
 // synth-fc.js's mix. Tunable by ear.
 const MASTER_OUTPUT_GAIN = 0.12;
-// The scope's taps, on the page's scale (index.html SCOPE_DISPLAY_GAIN).
+// The scope's taps, on the page's scale (app.js SCOPE_DISPLAY_GAIN).
 const SCOPE_SCALE = 0.3;
 
 export const SCOPE_LANES = 11;

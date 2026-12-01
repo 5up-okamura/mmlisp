@@ -536,7 +536,7 @@ function reverseRuns(text, notes, matches) {
 
 // ---------------------------------------------------------------------------
 // The vector editor's subject: the vector the cursor is on, as the panel
-// draws it (index.html) — a def-wave's wave, or a macro target's step vector
+// draws it (app.js) — a def-wave's wave, or a macro target's step vector
 // (language.md §10). The subject says how long the vector is and what range
 // its values take, so the editor draws only what the score can hold:
 //

@@ -54,7 +54,7 @@
        viewport. iOS shortens that viewport while the on-screen keyboard is
        up; a body sized in 100dvh then hung past it, the page became
        scrollable, and an iPad left it scrolled after the keyboard closed.
-       (While the keyboard is up, watchSoftKeyboard in index.html pins the
+       (While the keyboard is up, watchSoftKeyboard in app.js pins the
        app to the visible part of the screen.) */
     html, body {
       position: fixed;
@@ -79,7 +79,7 @@
       padding: env(safe-area-inset-top) env(safe-area-inset-right)
                env(safe-area-inset-bottom) env(safe-area-inset-left);
     }
-    /* On-screen keyboard up (watchSoftKeyboard, index.html): the app is
+    /* On-screen keyboard up (watchSoftKeyboard, app.js): the app is
        pinned to the part of the screen the keyboard leaves, and the console
        and the piano roll give their height to the editor. */
     html.soft-kb body {
@@ -968,7 +968,7 @@
     body.midi-learn #rightPanel .knob-wrap { cursor: pointer; border-radius: 3px; outline: 1px dashed var(--mid); outline-offset: 1px; }
     body.midi-learn #rightPanel .knob-wrap input[type=range] { pointer-events: none; }
     body.midi-learn #rightPanel .knob-wrap.midi-learn-target { outline: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) var(--hover), transparent); }
-    /* Touch: the panel's sliders are driven from JS (index.html,
+    /* Touch: the panel's sliders are driven from JS (app.js,
        setRangeFromX) through their whole .knob-wrap — a sideways drag sets the
        value, up/down scrolls the panel — with a track and thumb big enough for
        a finger. */
@@ -1154,7 +1154,7 @@
       flex-direction: column;
       gap: 0.25rem;
     }
-    /* The channel's level (index.html updateChannelVu) over the [F1][M][S]
+    /* The channel's level (app.js updateChannelVu) over the [F1][M][S]
        stack: a foreground fill rising from the bottom. */
     .ch-vu {
       position: absolute;

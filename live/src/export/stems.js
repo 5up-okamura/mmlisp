@@ -7,7 +7,7 @@
 // one strip a sound the score plays, whichever track hits it; a part's
 // `mixVoice`: the ADPCM-B, PCM8's voices, the DMC), that voice. fm3-csm-rate
 // (Timer A) has no strip: it folds into fm3-csm's. `mixerStrips` is the
-// mixer's model without its look (index.html buildChStripModel adds it).
+// mixer's model without its look (app.js buildChStripModel adds it).
 //
 // A stem is a strip soloed and rendered as the WAV export renders the score
 // (export-wav.js): every stem starts at 0, so the files line up in a DAW, a

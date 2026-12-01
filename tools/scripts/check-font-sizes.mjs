@@ -11,6 +11,7 @@ const live = join(dirname(fileURLToPath(import.meta.url)), "../../live");
 const files = [
   "style.css",
   "index.html",
+  "app.js",
   ...readdirSync(join(live, "src"), { recursive: true })
     .filter((f) => f.endsWith(".js"))
     .map((f) => `src/${f}`),

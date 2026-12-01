@@ -34,7 +34,7 @@ const DC_R = 0.9995; // one-pole DC blocker (~4 Hz at the native rate)
 // wave machines keeps its level. Tunable by ear.
 const CHANNEL_GAIN = 0.25 / 16;
 const MASTER_OUTPUT_GAIN = 0.5;
-// The scope's taps, on the page's scale (index.html SCOPE_DISPLAY_GAIN).
+// The scope's taps, on the page's scale (app.js SCOPE_DISPLAY_GAIN).
 const SCOPE_SCALE = 0.3;
 
 export const SCOPE_LANES = 16;

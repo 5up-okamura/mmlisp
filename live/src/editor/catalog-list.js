@@ -2,7 +2,7 @@
 // snippets, the example scores) is one array of items, shown
 // through one search box and one set of filters. This file is the list and
 // nothing else: what an item is, how it sounds and what inserting it writes
-// are the page's (index.html), passed in on the items.
+// are the page's (app.js), passed in on the items.
 //
 // An item:
 //   { key, source, group, groupLabel, name, kind, about,
