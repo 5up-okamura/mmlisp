@@ -1146,6 +1146,9 @@ function vibratoOf(c) {
   }
   const ps = [...peaks].sort((a, b) => a - b);
   const depth = Math.max(20, Math.round(ps[ps.length >> 1] / 10) * 10);
+  // (A swing far past the others is no wobble's: a fall the note ends on,
+  // which a sine would play through.)
+  if (peaks.some((m) => m > 2 * depth + 30)) return null;
   const mid = Math.round(centre / 10) * 10;
   // The period over all the swings: one swing's length is off by a frame or
   // two on a high note, where a period step is 20 cents, and the sine drifts.
@@ -1173,6 +1176,10 @@ function vibratoOf(c) {
   // (From the ways a sine starts, so plain ones share a def.)
   const phase = [64, 192, 0, 128, 32, 96, 160, 224, 16, 48, 80, 112, 144, 176, 208, 240]
     .reduce((p, q) => (misfit(q) < misfit(p) - 1e-6 ? q : p));
+  // (Swings of a like length that no sine follows — a ramp that starts over,
+  // a siren's — are drawn as they are, not as a wobble.)
+  const read = Math.min(d.length, wait + 2 * period) - wait;
+  if (read > 0 && misfit(phase) / read > 0.2 * depth + 10) return null;
   return { kind: "vib", centre: Math.abs(mid) <= 20 ? 0 : mid, depth, period,
     wait: Math.max(0, wait - (lead?.frames ?? 0)), phase, lead };
 }

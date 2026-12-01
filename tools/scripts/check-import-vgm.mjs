@@ -674,6 +674,39 @@ assert.ok(!/#rel/.test(await ssgVibrato({ frames: 72, gap: 8,
   assert.match(scoop, /\[\(linear -605\.\.0 :len 5f\) \(sin -50\.\.50 :len 12f :wait 15f :phase 112\)\]/, `a scoop, ${scoop}`);
 }
 
+// Swings a sine does not play are drawn as they are: a wobble that ends in a
+// fall keeps the fall, and a ramp that starts over (a siren) is no wobble.
+{
+  const wobble = Array.from({ length: 48 }, (_, f) => Math.round(30 * Math.sin((2 * Math.PI * f) / 12)));
+  const fall = Array.from({ length: 13 }, (_, f) => -100 * f);
+  // (A shape one note plays is written on the note: its bendName.)
+  const drawn = (bend) => { const n = { bend }; return [...assignBends([n]), n.bendName].join(" "); };
+  const ends = drawn([...wobble, ...fall]);
+  assert.ok(/-1200/.test(ends), `a wobble, then a fall: ${ends}`);
+  const siren = drawn(Array.from({ length: 68 }, (_, f) => -800 + 100 * (f % 17)));
+  assert.ok(!/\(sin /.test(siren), `a ramp that starts over: ${siren}`);
+}
+
+// A pitch that falls, comes back and falls again under one held note — no
+// new strike, so the notes are tied: one note to the language, which starts
+// no macro on a tie. The fall is the head's, and the pitch comes back.
+{
+  const tp = (f) => { const g = f % 36; return g < 30 ? 120 : Math.round(120 * 2 ** ((g - 29) / 12)); }; // (one byte: the helper writes the fine period alone)
+  const source = await ssgVibrato({ frames: 108, gap: 24, tp, vol: () => 12 });
+  const { ir, diagnostics } = compileMMLisp(source, "t.mmlisp");
+  assert.deepEqual(diagnostics.filter((d) => d.severity === "error").map((d) => d.message), [], "the tied falls compile");
+  const periods = []; // [sec, the tone period]
+  let lo = 0, hi = 0;
+  for (const w of new IRPlayer(() => {}).loadJSON(ir).captureRegisterLog().writes) {
+    if (w.port !== 0 || w.addr > 1) continue;
+    if (w.addr === 0) lo = w.data; else hi = w.data & 15;
+    periods.push([w.sec, (hi << 8) | lo]);
+  }
+  const at = (frame) => periods.filter(([t]) => t <= (frame + 0.5) / 60).pop()?.[1];
+  for (const frame of [20, 44, 56, 80, 92]) assert.ok(Math.abs(at(frame) - 120) <= 1, `back at its pitch on frame ${frame}: ${at(frame)}`);
+  for (const frame of [34, 70]) assert.ok(at(frame) > 150, `fallen on frame ${frame}: ${at(frame)}`);
+}
+
 // What only looks like a hold leaves the swings alone: a flat tail, a slow
 // wobble crossing its centre. And two scoops are two defs.
 {

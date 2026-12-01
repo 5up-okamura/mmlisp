@@ -1370,6 +1370,37 @@ export function vgmToMmlisp(parsed, options, a = analyzeVgm(parsed)) {
   const envWarn = ssgState(tracks);
   if (envWarn) warnings.push(envWarn);
 
+  // A note tied on is one note to the language, and starts no macro: a
+  // pitch that moves under the chain (a fall, then back at the pitch and
+  // falling again) is its head's — one bend, each part's frames in turn, a
+  // part that holds still at its own :pitch. (Written a bend to each part,
+  // only the head's played, and the pitch stayed where that one ended.)
+  for (const tr of tracks) {
+    let parts = [];
+    const close = () => {
+      const [head, ...rest] = parts;
+      if (!rest.length || !parts.some((n) => n.bend)) return;
+      const frameOf = (tick) => Math.round(((tick - head.tick) * tickLen) / FRAME);
+      const bend = [];
+      for (const n of parts) {
+        const from = Math.min(frameOf(n.tick), MAX_SHAPE), to = Math.min(frameOf(n.tick + n.len), MAX_SHAPE);
+        while (bend.length < from) bend.push(bend[bend.length - 1] ?? head.detune);
+        bend.length = from;
+        for (let f = 0; f < to - from; f++) bend.push(n.bend ? n.bend[Math.min(f, n.bend.length - 1)] : n.detune);
+      }
+      if (!bend.length) return; // (a chain shorter than a frame)
+      head.bend = bend;
+      for (const n of rest) n.bend = null;
+    };
+    tr.notes.forEach((n, i) => {
+      const prev = tr.notes[i - 1];
+      if (parts.length && n.tieIn && n.midi === prev.midi && n.tick === prev.tick + prev.len) { parts.push(n); return; }
+      close();
+      parts = [n];
+    });
+    close();
+  }
+
   // A note tied on (`~` to the same pitch: a duty moved under it, a slur's
   // jump back) is one note to the language — the tie takes no :vel and
   // starts no macro — so the level it moves to there is its head's
