@@ -383,7 +383,7 @@ export class MidiOutRun {
    */
   // `level`: the channel's :vol and the master as the panel shows them,
   // which a key stopped plays at (its CC7, or a drum's velocity).
-  keyOn(ir, channel, note, vel, now, level = null) {
+  keyOn(ir, channel, note, vel, now, level = null, program = null) {
     const at = this.perfAt(now);
     const db = level ? faderDb(level.vol) + faderDb(level.master) : 0;
     const drums = channel === 9;
@@ -391,6 +391,7 @@ export class MidiOutRun {
       for (const b of channelOpening(this.plans.get(ir), channel)) this.send(b, at);
       if (level && !drums) this.send([0xb0 | channel, 7, cc7Of(db)], at);
     }
+    if (program != null && !drums) this.send([0xc0 | channel, program], at);
     const v = velocity7(vel ?? 15);
     this.send([0x90 | channel, note, drums && level && !this.running ? Math.max(1, Math.round(v * 10 ** (db / 40))) : v], at);
   }

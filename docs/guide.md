@@ -1653,6 +1653,9 @@ faders, peaking as it starts — since the sound is not the page's chips'; on
 the GM output, the oscilloscope shows each MIDI channel's own sound (dry,
 before the reverb), the drums' channel 10 as one pane for every drum track
 (`drum1–3`).
+The Library's ▶ sounds on the output as well — a voice's row as its GM
+program — and with a voice's row highlighted the keys play that program, on
+a channel the score leaves free.
 `Choose Output…` asks the browser once,
 then lists the MIDI ports; `Off` stops. What goes out is what
 **File ▸ Export ▸ MIDI…** writes (`docs/language.md` §19): each track its

@@ -26,6 +26,18 @@ const RULES = [
     owners: ["compileText"],
     why: "a MIDI reading compiles through compileText's { midi: true }",
   },
+  {
+    file: "live/index.html",
+    call: /\bnew IRPlayer\(writeToWorklet\)/g,
+    owners: ["soundingPlayer"],
+    why: "a player that is heard is soundingPlayer's (then readyRun): its trigs, holds, look-ahead and machine check",
+  },
+  {
+    file: "live/index.html",
+    call: /\b_libraryScorePlayer\b(?!\s*=[^=])/g,
+    owners: ["soundingRun", "stopLibraryScorePreview", "toggleLibraryScorePreview"],
+    why: "what follows a run as it sounds reads soundingRun(), not the Library's player by name",
+  },
 ];
 
 // The lines of a function declared at some indent: from its `function name(`

@@ -4920,7 +4920,7 @@ import { channelForms } from './src/lang/score-text.js';
     // -----------------------------------------------------------------------
     let _lastGoodIR = null;     // last successfully compiled IR object
     let _lastGoodSrc = null;    // the source text _lastGoodIR was compiled from
-    const _irSource = new WeakMap(); // a compiled IR → its source text (the MIDI output's plan)
+    const _irSource = new WeakMap(); // a compiled IR → what it was compiled from, { src, name, imports } (the MIDI output's plan)
     let _lastSourceMap = null;  // source map from last compile
     let _lastFileName = 'untitled.mmlisp';
     let _sourceHandle = null;
@@ -7333,7 +7333,7 @@ import { channelForms } from './src/lang/score-text.js';
       }
       _lastGoodIR = ir;
       _lastGoodSrc = src;
-      _irSource.set(ir, src);
+      _irSource.set(ir, { src, name: _lastFileName, imports: _importSources });
       if (_midiOutRun) requestMidiPlan(ir); // ahead of its Play or swap
       _lastSourceMap = sourceMap;
       applyTargetUi(ir);
@@ -7504,6 +7504,7 @@ import { channelForms } from './src/lang/score-text.js';
     let _fmSliderCache = {};               // last-applied FM panel slider values (change detection for live refresh)
     let _libraryScorePlayer = null;          // the score or snippet Library ▶ is playing
     let _libraryScorePath = null;
+    let _libraryPlayEpoch = 0;               // the latest ▶ asked for (playLibrarySource)
     let _fmLiveRaf = null;                  // requestAnimationFrame id for the playback refresh loop
     let _fmLiveLast = 0;                    // last live-tick timestamp (throttle)
     let _fmPanelDragging = false;           // dragging an FM-panel slider → don't let the loop overwrite it
@@ -8835,30 +8836,20 @@ import { channelForms } from './src/lang/score-text.js';
         return;
       }
 
-      // A target with no emulator yet plays nothing (its VGM may still export).
-      const notPlayable = _lastGoodIR && notYet(targetProfile(_lastGoodIR.metadata?.target), 'play');
-      if (notPlayable) { log(notPlayable, 'err'); return; }
-      player = new IRPlayer(writeToWorklet);
       try {
         // Use last successfully compiled IR if available, else load from URL
         if (_lastGoodIR) {
-          player.loadJSON(_lastGoodIR, { se });
+          player = soundingPlayer(_lastGoodIR, { se });
           _runSrc = _lastGoodSrc;
           _runSe = se;
-          await syncPcmBankToWorklet(_lastGoodIR, player, current);
-          if (!current()) return;
-          if (se == null) await gmReadyFor(_lastGoodIR);
-          if (!current()) return;
+          if (!(await readyRun(player, _lastGoodIR, { se, current }))) return;
           log(se != null ? `Playing effect ${seName}` : 'Playing (compiled source)', 'info');
-          // A score whose sound is a MIDI output's sounds on one only.
-          if (midiSound(_lastGoodIR) && !_midiOutName)
-            log('This machine has no sound of its own: choose MMLisp > MIDI > Output (GM, or a MIDI port) to hear it', 'warn');
         } else if (currentIrURL) {
+          player = soundingPlayer();
           log('Loading ' + currentIrURL + '…');
           await player.loadURL(currentIrURL);
           if (!current()) return;
-          await syncPcmBankToWorklet(player.playedIr(), player, current);
-          if (!current()) return;
+          if (!(await readyRun(player, player.playedIr(), { current }))) return;
           log('Playing', 'info');
         } else {
           throw new Error('No compiled IR available for the current source');
@@ -8866,9 +8857,6 @@ import { channelForms } from './src/lang/score-text.js';
         player.setOnLine(highlightTrackLine);
         player.setOnSeq(highlightSeq);
         player.setOnPosition?.(notePosition);
-        const playing = player;
-        player.setOnTrig((t, code) => logTrig(playing.playedIr(), t, code));
-        player.setOnHold?.((t) => logHold(playing.playedIr(), t));
         // The FM panel tracks live registers via the playback refresh loop
         // (startFmLiveLoop), so no per-PARAM_SET UI callback is needed.
         // Rebuild strips from the IR actually loaded (covers URL/.mmb sources
@@ -8913,8 +8901,7 @@ import { channelForms } from './src/lang/score-text.js';
       log(`${ch ? (ch.scoreChannel ?? ch.channel) + ' ' : ''}is holding (:len 0) \u2014 Tools > Release Holds plays on`, 'info');
     }
     function releaseHoldsAction() {
-      player?.releaseHolds?.();
-      _libraryScorePlayer?.releaseHolds?.(); // a Library ▶ preview holds too
+      soundingRun()?.player.releaseHolds?.();
     }
     window.releaseHoldsAction = releaseHoldsAction;
 
@@ -8944,16 +8931,56 @@ import { channelForms } from './src/lang/score-text.js';
       _wakeLock = null;
     }
     function playingStarted() {
-      player?.setLookahead?.(document.hidden ? LOOKAHEAD_HIDDEN : LOOKAHEAD_VISIBLE);
       holdScreen();
       startBackgroundAudio(); // a lock-screen Play arrives with no tap
       setMediaSession('playing');
     }
+    const pageLookahead = () => (document.hidden ? LOOKAHEAD_HIDDEN : LOOKAHEAD_VISIBLE);
     document.addEventListener('visibilitychange', () => {
-      if (!player?.isPlaying?.()) return;
-      player.setLookahead?.(document.hidden ? LOOKAHEAD_HIDDEN : LOOKAHEAD_VISIBLE);
-      if (!document.hidden) holdScreen();
+      const run = soundingRun();
+      if (!run?.player.isPlaying?.()) return;
+      run.player.setLookahead?.(pageLookahead());
+      if (!document.hidden && run.own) holdScreen();
     });
+
+    // The run that sounds: the Library's ▶ while it has one, else the
+    // editor's (playing or paused). What follows a run as it sounds — the
+    // MIDI output, the look-ahead, Release Holds — reads this, so no road to
+    // a run is left out of it. `own`: the editor's, which the panel, the
+    // strips and the lock screen are for; `se`: the effect it plays, or null.
+    function soundingRun() {
+      if (_libraryScorePlayer) return { player: _libraryScorePlayer, se: null, own: false };
+      return player ? { player, se: _runSe, own: true } : null;
+    }
+
+    // A player whose writes are heard — the page's one place that makes one
+    // (tools `check:owners`), so every run says its trigs and holds and queues
+    // as far ahead as the page needs. With `ir`, loaded with it (`se`: one of
+    // its effects alone); a machine with no emulator yet throws, saying so.
+    function soundingPlayer(ir = null, { se = null } = {}) {
+      const no = ir && notYet(targetProfile(ir.metadata?.target), 'play');
+      if (no) throw new Error(no);
+      const p = new IRPlayer(writeToWorklet);
+      p.setOnTrig((t, code) => logTrig(p.playedIr(), t, code));
+      p.setOnHold((t) => logHold(p.playedIr(), t));
+      p.setLookahead(pageLookahead());
+      if (ir) p.loadJSON(ir, { se });
+      return p;
+    }
+    // What a loaded run needs outside its player before it plays: its
+    // machine's chips and samples in the worklet, and — for a machine whose
+    // sound is a MIDI output's — the GM output loaded and its plan made.
+    // False when `current` says the request is no longer the latest.
+    async function readyRun(p, ir, { se = null, current = () => true } = {}) {
+      await syncPcmBankToWorklet(ir, p, current);
+      if (!current()) return false;
+      if (se == null) await gmReadyFor(ir);
+      if (!current()) return false;
+      // A score whose sound is a MIDI output's sounds on one only.
+      if (se == null && midiSound(ir) && !_midiOutName)
+        log('This machine has no sound of its own: choose MMLisp > MIDI > Output (GM, or a MIDI port) to hear it', 'warn');
+      return true;
+    }
 
     function onStop() {
       cancelResume();
@@ -9834,7 +9861,7 @@ import { channelForms } from './src/lang/score-text.js';
     const PREVIEW_MIDI = 60;
 
     function previewLibraryDef(set, def) {
-      if (def.kind === 'fm') return previewLibraryFm(def);
+      if (def.kind === 'fm') return previewLibraryFm(def, set);
       if (def.kind === 'pcm') return previewLibraryPcm(set, def);
       if (wavesOf(set, def)) return previewLibraryWave(set, def);
       if (def.kind === 'macro') return previewLibraryMacro(set, def);
@@ -9963,7 +9990,20 @@ import { channelForms } from './src/lang/score-text.js';
     // `:key` voice sounds at its key. A timer rather than a scheduled write, so
     // a second press can cancel the first without flushing a song that may be
     // playing underneath.
-    async function previewLibraryFm(def) {
+    // A machine whose sound is a MIDI output's has no registers to push: the
+    // voice sounds as a track naming it does — a GM instrument's name as its
+    // program — on a one-note score, as a macro's preview is.
+    async function previewLibraryFm(def, set = null) {
+      const machine = targetProfile(_lastGoodIR?.metadata?.target);
+      if (machine.sound === 'midi') {
+        const head = machine.headsOf(machine.parts.find((p) => p.programNames).name)[0];
+        const defs = !set ? '' : set.path ? `(import "${set.path}")\n` : scoreDefsText(set.text) + '\n';
+        const text = `(def-score :target ${machine.name})\n${defs}(${head} :oct 4 :len 2 ${def.name} c)\n`;
+        const imports = set?.path ? new Map([[set.path, set.text]]) : set ? _importSources : new Map();
+        if (await playLibrarySource(text, set && !set.path ? _lastFileName : 'library-preview.mmlisp', 'fm:' + def.name, imports))
+          setLibraryNote(`${def.name} \u2014 c4 on ${head}`);
+        return;
+      }
       const midi = def.regs.key ?? PREVIEW_MIDI;
       if (!(await initAudio())) return;
       if (!claimPreviewPlayer()) {
@@ -10056,20 +10096,22 @@ import { channelForms } from './src/lang/score-text.js';
       stopLibraryPreview();
       cancelResume();
       if (player) onStop();
+      // A second ▶ (or a Stop) while this one loads takes its place.
+      const request = ++_libraryPlayEpoch;
+      const current = () => request === _libraryPlayEpoch;
       try {
         imports ??= await readImportSources(text, name);
+        if (!current()) return null;
         const { ir, diagnostics } = compileText(text, name, imports);
         const errors = diagnostics.filter((d) => d.severity === 'error');
         if (errors.length > 0) throw new Error(`${errors[0].code} ${errors[0].message}`);
-        if (!ir.tracks.some((t) => t.events.some((e) => /NOTE_ON$/.test(e.cmd)))) {
+        if (!hasNotes(songOrEffectIr(ir, null))) {
           setLibraryNote('No tracks to play.');
           return null;
         }
-        const p = new IRPlayer(writeToWorklet);
-        p.loadJSON(ir);
-        p.setOnTrig((t, code) => logTrig(ir, t, code));
-        p.setOnHold((t) => logHold(ir, t));
-        await syncPcmBankToWorklet(ir, p);
+        _irSource.set(ir, { src: text, name, imports });
+        const p = soundingPlayer(ir);
+        if (!(await readyRun(p, ir, { current }))) return null;
         p.play(audioCtx);
         _libraryScorePlayer = p;
         _libraryScorePath = key;
@@ -10082,6 +10124,7 @@ import { channelForms } from './src/lang/score-text.js';
     }
 
     function stopLibraryScorePreview() {
+      _libraryPlayEpoch++; // one still loading does not start
       if (!_libraryScorePlayer) return;
       stopRun(_libraryScorePlayer);
       _libraryScorePlayer = null;
@@ -12538,7 +12581,7 @@ import { channelForms } from './src/lang/score-text.js';
     }
 
     function previewTake(target, midi, vel) {
-      if (midiSound(_lastGoodIR)) return midiKeyTake(midi, vel);
+      if (midiSound(_lastGoodIR)) return midiKeyTake(midi, vel, libraryKeyTarget()?.kind === 'fm' ? libraryKeyTarget().def.name : null);
       // The driver's run keeps its channels (and op masks) to itself.
       if (target.slot !== PCM_PREVIEW_CH && !claimPreviewPlayer()) return null;
       const use = previewSongUse();
@@ -12589,7 +12632,7 @@ import { channelForms } from './src/lang/score-text.js';
     // track's is channel 10, the key a kit's — else the score's first
     // melodic one. Stopped, the channel takes its opening voice first.
     let _midiKeysWarned = false;
-    function midiKeyTake(note, vel) {
+    function midiKeyTake(note, vel, voice = null) {
       if (!_midiOutRun) {
         if (!_midiOutName && !_midiKeysWarned) {
           _midiKeysWarned = true;
@@ -12597,11 +12640,17 @@ import { channelForms } from './src/lang/score-text.js';
         }
         return null;
       }
-      const ch = midiKeyChannel();
+      // The Library's highlighted voice: its GM program (as a track naming it
+      // plays), on a channel the score leaves free, so the song's keep theirs.
+      const program = voice == null ? null
+        : targetProfile(_lastGoodIR?.metadata?.target).parts.find((p) => p.programOf)?.programOf(voice) ?? null;
+      const used = new Set((_midiOutRun.plans.get(_lastGoodIR)?.tracks ?? []).filter((t) => !(t.port > 0)).map((t) => t.channel));
+      const spare = program == null ? null : [...Array(16).keys()].find((c) => c !== 9 && !used.has(c));
+      const ch = spare ?? midiKeyChannel();
       // Stopped, a key plays at the level the panel shows for its strip.
       const entry = _chStripModel.find((e) => e.head === selectedChannel) ?? _chStripModel.find((e) => channelVoice(e.head)?.voice === ch);
       const level = { vol: ctlNow(entry?.ctl, VOL_UNITY), master: masterNow() };
-      _midiOutRun.keyOn(_lastGoodIR, ch, note, vel, audioCtx?.currentTime ?? 0, level);
+      _midiOutRun.keyOn(_lastGoodIR, ch, note, vel, audioCtx?.currentTime ?? 0, level, program);
       return { midiCh: ch, note };
     }
     function midiKeyChannel() {
@@ -12859,6 +12908,7 @@ import { channelForms } from './src/lang/score-text.js';
         // The level the panel holds over a track (its strip's :vol, the
         // MASTER), which the output sends in place of the plan's.
         levelOf: (ti) => {
+          if (!soundingRun()?.own) return null; // the panel is the editor's run's
           const entry = _chStripModel.find((e) => e.strip?.tracks.includes(ti));
           const vol = entry && player?.read?.(entry.ctl);
           const master = player?.read?.(_panelCtl.get('MASTER').c);
@@ -12881,7 +12931,7 @@ import { channelForms } from './src/lang/score-text.js';
     async function gmReadyFor(ir) {
       const gm = _gm;
       if (!gm || gm.failed || !midiSound(ir)) return;
-      startGmOutput();
+      startGmOutput(ir);
       if (!gm.ready) return;
       const ready = (async () => {
         await gm.ready;
@@ -12894,9 +12944,9 @@ import { channelForms } from './src/lang/score-text.js';
     // first Play: ensureWorkletNode calls this) and its bank is loaded; a
     // run already playing picks it up from there, as an output turned on
     // mid-run does. Its bytes go stamped with their audio time.
-    function startGmOutput() {
+    function startGmOutput(ir = _lastGoodIR) {
       const gm = _gm;
-      if (!gm || !audioCtx || gm.attaching || !midiSound(_lastGoodIR)) return;
+      if (!gm || !audioCtx || gm.attaching || !midiSound(ir)) return;
       gm.attaching = true;
       const what = gm.source === GM_OUT ? 'GM (FluidR3Mono)' : `SoundFont ${loadPref('soundFont', '')}`;
       log(`MIDI output: ${what}, loading…`, 'info');
@@ -12981,7 +13031,8 @@ import { channelForms } from './src/lang/score-text.js';
       // No player (Stop drops it), or the MMLispDRV backend's, which has no
       // IR clock to follow: the run sees a stop and lets everything go.
       // An effect's run (its tracks the def-se's) plays nothing on MIDI.
-      if (!audioCtx || typeof player?.loadedIr !== 'function' || _runSe != null || !midiSound(player.loadedIr())) { _midiOutRun.pass(null, audioCtx?.currentTime ?? 0); return; }
+      const run = soundingRun(), p = run?.player;
+      if (!audioCtx || typeof p?.loadedIr !== 'function' || run.se != null || !midiSound(p.loadedIr())) { _midiOutRun.pass(null, audioCtx?.currentTime ?? 0); return; }
       // Context time → the page's performance clock, where the audio is heard.
       const ts = audioCtx.getOutputTimestamp?.();
       if (ts?.performanceTime > 0) _perfAt = (t) => ts.performanceTime + (t - ts.contextTime) * 1000;
@@ -12991,9 +13042,9 @@ import { channelForms } from './src/lang/score-text.js';
       }
       // An IR the player runs that no plan was asked for (the output turned
       // on mid-run): ask now; the run waits for it.
-      const ir = player.isPlaying() ? player.loadedIr() : null;
+      const ir = p.isPlaying() ? p.loadedIr() : null;
       if (ir && !_midiOutAsked.has(ir)) requestMidiPlan(ir);
-      _midiOutRun.pass(player, audioCtx.currentTime);
+      _midiOutRun.pass(p, audioCtx.currentTime);
     }
 
     // The plan of a compiled IR — asked as it is compiled (applyCompile), so
@@ -13008,10 +13059,11 @@ import { channelForms } from './src/lang/score-text.js';
       _midiOutAsked.add(ir);
       // Only an IR the editor compiled has a plan: its own source, never
       // another's that happens to use the same channels.
-      const src = _irSource.get(ir);
-      if (src == null) return Promise.resolve();
+      const from = _irSource.get(ir);
+      if (!from) return Promise.resolve();
+      const run = soundingRun();
       const failed = (why) => { if (!_midiOutAsked.has(ir)) return; log(`MIDI output: no plan for this score (${why}); nothing is sent for it`, 'warn'); };
-      const asked = compileOffThread(src, _lastFileName, _importSources, 'midi', { vals: player?.valsInHand?.() ?? {} }).then((r) => {
+      const asked = compileOffThread(from.src, from.name, from.imports, 'midi', { vals: (run?.player.loadedIr?.() === ir ? run.player : player)?.valsInHand?.() ?? {} }).then((r) => {
         if (!r?.plan) return failed('it did not compile');
         const names = (ir.tracks ?? []).map((t) => t.scoreChannel ?? t.channel);
         if (!r.plan.tracks.every((t) => names[t.trackIndex] === t.name)) return failed('its tracks differ');
@@ -14953,7 +15005,7 @@ import { channelForms } from './src/lang/score-text.js';
     function initParamOnlyPlayer() {
       if (player) return;
       if (!workletNode) return;
-      player = new IRPlayer(writeToWorklet);
+      player = soundingPlayer();
       // The score's machine, so the keys write its chip at its clock.
       const target = _lastGoodIR?.metadata?.target;
       const encodes = target && !notYet(targetProfile(target), 'encode');

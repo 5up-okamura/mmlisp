@@ -178,14 +178,16 @@ who owns a rule, one point at a time, **each point's approach confirmed with
 the user before it is touched**. A behaviour change and a no-change tidy go
 in separately. `check:owners` holds an owner once it exists.
 
-Done: the page's compile (`compileText`, held by `check:owners`).
+Done: the page's compile (`compileText`); a run that sounds
+(`soundingPlayer` → `readyRun`, and `soundingRun()` for what follows one:
+the MIDI output, the look-ahead, Release Holds) — both held by
+`check:owners`. The Library's ▶ takes neither the panel nor the lock
+screen: those are the editor's run's (`own`).
 
 Not yet confirmed with the user — entries of the page that are written per
 road (index.html):
 - A drag's hot-swap (`scheduleHotSwap`) skips Build's `syncPcmBankToWorklet`
   and its machine-change guard.
-- Library ▶ (`playLibrarySource`) makes its own IRPlayer: on `:target midi`
-  no GM / MIDI plan, so it is silent.
 - `onPlay` with no `se` picks the def-se at the cursor: the AI's play and the
   video export then play the effect.
 - Replacing the score is written out in `readSourceFile`,
