@@ -1423,7 +1423,8 @@ puts it back to the top.
 
 **Tap a line number** to play from that line's first note — for a line in a
 loop, the first time round. A label's line (`#top`) plays from the label; a line
-with no note (a def, a comment) does nothing.
+with no note (a def, a comment) does nothing. A line inside a `(def-se …)`
+plays that effect from there, alone.
 
 Either way the song is played up to the point without a sound, in an instant,
 so it arrives as it would have: the voice, `:vol`, tempo and every other change

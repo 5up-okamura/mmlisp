@@ -38,6 +38,12 @@ const RULES = [
     owners: ["soundingRun", "stopLibraryScorePreview", "toggleLibraryScorePreview"],
     why: "what follows a run as it sounds reads soundingRun(), not the Library's player by name",
   },
+  {
+    file: "live/app.js",
+    call: /(?<!function )\bseDefAtLine\(/g,
+    owners: ["playAtCursor", "playFromLineNumber"],
+    why: "Play is the song unless its entry names an effect: only the user's Play and a line number's tap read the score for one",
+  },
 ];
 
 // The lines of a function declared at some indent: from its `function name(`

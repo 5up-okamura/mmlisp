@@ -3388,7 +3388,7 @@ import { channelForms } from './src/lang/score-text.js';
       lineNumbers({
         domEventHandlers: {
           click(view, block) {
-            onPlay(view.state.doc.lineAt(block.from).number, { exactLine: true });
+            playFromLineNumber(view.state.doc.lineAt(block.from).number);
             return true;
           },
         },
@@ -6266,10 +6266,10 @@ import { channelForms } from './src/lang/score-text.js';
       // the top if it was playing.
       const machineOf = (x) => targetProfile(x?.metadata?.target).name;
       if (player?.playedIr?.() && typeof player.swapAtNextBar === 'function' && machineOf(player.playedIr()) !== machineOf(ir)) {
-        const wasPlaying = player.isPlaying();
+        const wasPlaying = player.isPlaying(), se = _runSe;
         onStop();
         log(`Built — the target is now ${machineOf(ir)}`, 'info');
-        if (wasPlaying) await onPlay();
+        if (wasPlaying) await onPlay(null, { se }); // what was playing: the song, or an effect
         return;
       }
       if (player && typeof player.swapAtNextBar === 'function') {
@@ -7197,7 +7197,7 @@ import { channelForms } from './src/lang/score-text.js';
           const artwork = [['./icons/icon-192.png', '192x192'], ['./icons/icon-512.png', '512x512']]
             .map(([src, sizes]) => ({ src: new URL(src, location.href).href, sizes, type: 'image/png' }));
           ms.metadata = new MediaMetadata({ title: _lastFileName.replace(/\.mmlisp$/, ''), artist: 'MMLisp Live', artwork });
-          ms.setActionHandler('play', () => { if (_paused) onResume(); else if (!player) onPlay(); });
+          ms.setActionHandler('play', () => { if (_paused) onResume(); else if (!player) playAtCursor(); });
           ms.setActionHandler('pause', () => onPause());
           ms.setActionHandler('stop', () => onStop());
         } else if (state === 'playing') {
@@ -7593,11 +7593,23 @@ import { channelForms } from './src/lang/score-text.js';
       document.getElementById('iconPause').style.display = playing ? '' : 'none';
     }
 
+    // The user's Play (the button, Space, the lock screen's): with the cursor
+    // in a (def-se …) it auditions that effect, else the song.
+    function playAtCursor(opts = {}) {
+      const state = editorView.state;
+      return onPlay(null, { ...opts, se: seDefAtLine(state.doc.lineAt(state.selection.main.head).number) });
+    }
+    // A tap on a line number: from that line's first note, in what the line
+    // is of — an effect's def, or the song.
+    function playFromLineNumber(line) {
+      return onPlay(line, { exactLine: true, se: seDefAtLine(line) });
+    }
+
     function onPlayToggle() {
       // The song stopped for a score still opening or starting: this is its Pause.
       if (!player?.isPlaying?.() && (_resuming || (!player && _resumeOnOpen))) { onStop(); return; }
       if (!player || (!player.isPlaying() && !_paused)) {
-        onPlay(null, _timeCue != null ? { fromSec: _timeCue } : {});
+        playAtCursor(_timeCue != null ? { fromSec: _timeCue } : {});
       } else if (_paused) {
         onResume();
       } else {
@@ -7608,8 +7620,10 @@ import { channelForms } from './src/lang/score-text.js';
     // fromLine: play from that line's first note (the nearest line above with
     // one, unless `exactLine`, when a line with no note plays nothing);
     // fromSec: from that far into the song. Both chase the run (IRPlayer.seek).
-    // se: an effect's index, null for the song; left out, the cursor decides.
-    async function onPlay(fromLine = null, { fromSec = null, exactLine = false, se: seOverride, prepared = null, guard = () => true } = {}) {
+    // se: an effect to play alone — its index, or its name (read once the
+    // source is built); left out, the song. Nothing here looks at the cursor:
+    // the entry that means the cursor's effect passes it (playAtCursor).
+    async function onPlay(fromLine = null, { fromSec = null, exactLine = false, se: seAsked = null, prepared = null, guard = () => true } = {}) {
       const request = ++_playEpoch;
       const epoch = _docEpoch;
       const current = () => request === _playEpoch && epoch === _docEpoch && guard();
@@ -7630,13 +7644,13 @@ import { channelForms } from './src/lang/score-text.js';
       if (player) {
         stopRun(player);
       }
-      // With the cursor in a (def-se …), Play auditions that effect alone —
-      // the song never starts its effects; the game does (driver.md §2.5).
-      const seName = seOverride !== undefined
-        ? (seOverride == null ? null : _lastGoodIR?.tracks.find((t) => t.se?.index === seOverride)?.se.name ?? null)
-        : (_lastGoodIR ? findSeDefAtCursor() : null);
-      const seTrack = seName ? _lastGoodIR.tracks.find((t) => t.se?.name === seName) : null;
+      // An effect plays alone — the song never starts its effects; the game
+      // does (driver.md §2.5).
+      const seTrack = seAsked == null ? null
+        : _lastGoodIR?.tracks.find((t) => t.se && (typeof seAsked === 'string' ? t.se.name === seAsked : t.se.index === seAsked)) ?? null;
       const se = seTrack ? seTrack.se.index : null;
+      const seName = seTrack?.se.name ?? null;
+      _runSe = se; // of every kind of run: Resume and a rebuild on another machine play it again
       const playIr = _lastGoodIR ? songOrEffectIr(_lastGoodIR, se) : null;
       // Nothing to hear (a new score's empty tracks): do not start a silent run
       // whose clock would race past a bar with no length. The Library's ▶ says
@@ -7718,7 +7732,6 @@ import { channelForms } from './src/lang/score-text.js';
         if (_lastGoodIR) {
           player = soundingPlayer(_lastGoodIR, { se });
           _runSrc = _lastGoodSrc;
-          _runSe = se;
           if (!(await readyRun(player, _lastGoodIR, { se, current }))) return;
           log(se != null ? `Playing effect ${seName}` : 'Playing (compiled source)', 'info');
         } else if (currentIrURL) {
@@ -10533,10 +10546,9 @@ import { channelForms } from './src/lang/score-text.js';
       return defNamed('def-pcm', name, importedDefs().pcm) ? name : null;
     }
 
-    // The (def-se name …) the cursor is in, or null: Play auditions it.
-    function findSeDefAtCursor() {
+    // The (def-se name …) a line is in, or null.
+    function seDefAtLine(cursorLine) {
       const state = editorView.state;
-      const cursorLine = state.doc.lineAt(state.selection.main.head).number;
       const ast = parseCached(state.doc);
       if (!ast) return null;
       for (const root of ast) {

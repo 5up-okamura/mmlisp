@@ -183,15 +183,15 @@ in separately. `check:owners` holds an owner once it exists.
 Done: the page's compile (`compileText`); a run that sounds
 (`soundingPlayer` → `readyRun`, and `soundingRun()` for what follows one:
 the MIDI output, the look-ahead, Release Holds) — both held by
-`check:owners`. The Library's ▶ takes neither the panel nor the lock
+`check:owners`; Play is the song unless its entry names an effect (the
+cursor's only from `playAtCursor`, a line number's from
+`playFromLineNumber`). The Library's ▶ takes neither the panel nor the lock
 screen: those are the editor's run's (`own`).
 
 Not yet confirmed with the user — entries of the page that are written per
 road (app.js):
 - A drag's hot-swap (`scheduleHotSwap`) skips Build's `syncPcmBankToWorklet`
   and its machine-change guard.
-- `onPlay` with no `se` picks the def-se at the cursor: the AI's play and the
-  video export then play the effect.
 - Replacing the score is written out in `readSourceFile`,
   `loadImportedSource`, `openLibraryScore`, `loadSharedFromHash`.
 - The exports' prelude ×5; `logPreviewOnly` leaves out the def-val sliders
