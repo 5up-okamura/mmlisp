@@ -276,10 +276,9 @@ import { channelForms } from './src/lang/score-text.js';
       clearTimeout(_hotSwapTimer);
       _hotSwapTimer = setTimeout(async () => {
         const { ir, ok } = await refreshImportsAndCompile();
-        if (ok && player && typeof player.swapAtNextBar === 'function') {
-          player.swapAtNextBar(ir);
-          _runSrc = _lastGoodSrc;
-        }
+        // (Only the text changed: the samples are baked again when what the
+        // score plays of them did, not for every step of a drag.)
+        if (ok && player?.isPlaying?.()) await swapRun(ir, { sync: 'changed' });
       }, 140);
     }
     function applyText(from, to, text) {
@@ -6287,35 +6286,74 @@ import { channelForms } from './src/lang/score-text.js';
       const { ir, ok } = await refreshImportsAndCompile();
       if (!ok) return;
       flashBuild();
-      // Another machine is another synth: no gapless swap across it — the
-      // old chip's sounding notes would hang over. Stop, and play again from
-      // the top if it was playing.
+      // (The files may have changed on disk: a Build always bakes the samples.)
+      const did = await swapRun(ir, { sync: 'always' });
+      if (did === 'swapped') log('Built — applies at next bar', 'info');
+      // Backend without gapless swap (MMLispDRV reference): keep the built IR;
+      // it applies on the next Play.
+      else if (did === 'kept') log('Built — restart playback to apply (MMLispDRV backend)', 'info');
+      else if (did === 'none') log('Built', 'info');
+    }
+
+    // What a score plays of its samples, and how they are baked: two IRs with
+    // the same key bake the same bank from the same files.
+    const _sampleKeys = new WeakMap(); // IR → its key
+    function sampleKey(ir) {
+      if (!ir) return null;
+      if (_sampleKeys.has(ir)) return _sampleKeys.get(ir);
+      const played = new Set();
+      for (const t of ir?.tracks ?? []) for (const ev of t.events ?? []) if (ev.args?.sample != null) played.add(`${ev.cmd} ${JSON.stringify(ev.args)}`);
+      const key = JSON.stringify([ir.metadata?.target, ir.metadata?.samples, ir.metadata?.pcmVoices, ir.metadata?.frameHz, [...played].sort()]);
+      _sampleKeys.set(ir, key);
+      return key;
+    }
+
+    // A run's score swapped for a new build of it, gapless at the next bar —
+    // a Build's, or a value's drag. One order for both: another machine is
+    // another synth, so the run stops and plays again from the top; the new
+    // IR's samples go first (sync 'always', or 'changed': only when what the
+    // score plays of them did); then, if this is still the last swap asked
+    // for and still that run, the swap — of what the run plays, the song or
+    // an effect alone. Says what it did: 'restarted', 'swapped', 'kept' (a
+    // backend with no swap), 'none' (nothing runs), 'stale'.
+    let _swapEpoch = 0;
+    async function swapRun(ir, { sync = 'always' } = {}) {
+      const run = player, request = ++_swapEpoch;
+      if (!run) return 'none';
+      if (typeof run.swapAtNextBar !== 'function') return 'kept';
       const machineOf = (x) => targetProfile(x?.metadata?.target).name;
-      if (player?.playedIr?.() && typeof player.swapAtNextBar === 'function' && machineOf(player.playedIr()) !== machineOf(ir)) {
-        const wasPlaying = player.isPlaying(), se = _runSe;
+      // The effect a run plays alone, by its name: a build may have moved its index.
+      const seWas = _runSe == null ? null : _runIr?.tracks.find((t) => t.se?.index === _runSe)?.se.name;
+      const se = _runSe == null ? null : ir.tracks.find((t) => t.se && t.se.name === seWas)?.se.index ?? _runSe;
+      if (run.playedIr?.() && machineOf(run.playedIr()) !== machineOf(ir)) {
+        // No gapless swap across machines: the old chip's sounding notes
+        // would hang over.
+        const wasPlaying = run.isPlaying();
         onStop();
         log(`Built — the target is now ${machineOf(ir)}`, 'info');
         if (wasPlaying) await onPlay(null, { se }); // what was playing: the song, or an effect
-        return;
+        return 'restarted';
       }
-      if (player && typeof player.swapAtNextBar === 'function') {
-        // The new IR's samples first: a swap that lands before its bank (or
-        // the ADPCM-B's RAM) would play its first notes on the old one.
+      const current = () => request === _swapEpoch && player === run;
+      // (Against the build whose samples the run last took — a swap that
+      // went stale after its bake left them there — not the one it plays.)
+      if (sync === 'always' || sampleKey(ir) !== sampleKey(_runBankIr)) {
+        // The samples first: a swap that lands before its bank (or the
+        // ADPCM-B's RAM) would play its first notes on the old one.
+        _runBankIr = null; // until it is whole
         try {
-          await syncPcmBankToWorklet(ir, player, undefined, { keep: player.isPlaying?.() });
+          await syncPcmBankToWorklet(ir, run, current, { keep: run.isPlaying?.() });
+          if (current()) _runBankIr = ir;
         } catch (e) {
           log('PCM sync failed: ' + e.message, 'err');
         }
-        player.swapAtNextBar(ir); // paused: loaded, and Resume plays it
-        _runSrc = _lastGoodSrc;
-        log('Built — applies at next bar', 'info');
-      } else if (player) {
-        // Backend without gapless swap (MMLispDRV reference): keep the built IR;
-        // it applies on the next Play.
-        log('Built — restart playback to apply (MMLispDRV backend)', 'info');
-      } else {
-        log('Built', 'info');
       }
+      if (!current()) return 'stale';
+      run.swapAtNextBar(ir, { se }); // paused: loaded, and Resume plays it
+      _runSe = se;
+      _runIr = ir;
+      _runSrc = _irSource.get(ir)?.src ?? _lastGoodSrc;
+      return 'swapped';
     }
 
     // -----------------------------------------------------------------------
@@ -7677,6 +7715,7 @@ import { channelForms } from './src/lang/score-text.js';
       const se = seTrack ? seTrack.se.index : null;
       const seName = seTrack?.se.name ?? null;
       _runSe = se; // of every kind of run: Resume and a rebuild on another machine play it again
+      _runIr = _runBankIr = null;
       const playIr = _lastGoodIR ? songOrEffectIr(_lastGoodIR, se) : null;
       // Nothing to hear (a new score's empty tracks): do not start a silent run
       // whose clock would race past a bar with no length. The Library's ▶ says
@@ -7758,6 +7797,7 @@ import { channelForms } from './src/lang/score-text.js';
         if (_lastGoodIR) {
           player = soundingPlayer(_lastGoodIR, { se });
           _runSrc = _lastGoodSrc;
+          _runIr = _runBankIr = _lastGoodIR; // (readyRun bakes its samples)
           if (!(await readyRun(player, _lastGoodIR, { se, current }))) return;
           log(se != null ? `Playing effect ${seName}` : 'Playing (compiled source)', 'info');
         } else if (currentIrURL) {
@@ -8168,6 +8208,8 @@ import { channelForms } from './src/lang/score-text.js';
     let _pausedAsLeft = false; // nothing done since the pause: the resume goes on as it was, the panel's values too
     let _runSrc = null; // the source the playing (or paused) run was compiled from
     let _runSe = null;  // the effect it plays, or null for the song
+    let _runIr = null;  // the build it plays (the whole score's, an effect's run too): a swap reads its effect's name
+    let _runBankIr = null; // the build whose samples the run has (null: unknown, bake again)
     let _vizFrozen = null; // per-track clocks the piano roll holds when not playing (pause, TIME bar)
 
     // quiet: a pause the piano roll's drag takes and gives back, not the

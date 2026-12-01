@@ -187,13 +187,14 @@ the MIDI output, the look-ahead, Release Holds) — both held by
 cursor's only from `playAtCursor`, a line number's from
 `playFromLineNumber`); the editor's score replaced (`replaceScore`: the
 run, the folder, the held files, the names, the document, in one order —
-the startup draft alone sets its names itself). The Library's ▶ takes neither the panel nor the lock
+the startup draft alone sets its names itself); a playing score swapped
+(`swapRun`: Build bakes the samples always, a drag only when `sampleKey`
+changed; the last swap asked for wins; an effect's run stays that effect).
+The Library's ▶ takes neither the panel nor the lock
 screen: those are the editor's run's (`own`).
 
 Not yet confirmed with the user — entries of the page that are written per
 road (app.js):
-- A drag's hot-swap (`scheduleHotSwap`) skips Build's `syncPcmBankToWorklet`
-  and its machine-change guard.
 - The exports' prelude ×5; `logPreviewOnly` leaves out the def-val sliders
   and says nothing for Video.
 - Import resolution has three copies (app.js, mmlisp-mcp.mjs,

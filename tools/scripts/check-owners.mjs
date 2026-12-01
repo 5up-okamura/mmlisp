@@ -50,6 +50,12 @@ const RULES = [
     owners: ["replaceScore", "setSourceContextFromHandle"],
     why: "the editor's score is replaced by replaceScore (its folder, held files, names and run in one order); Save's handle is setSourceContextFromHandle's",
   },
+  {
+    file: "live/app.js",
+    call: /\.swapAtNextBar\(/g,
+    owners: ["swapRun"],
+    why: "a playing score is swapped by swapRun: the machine's change, the samples first, the last swap asked for, the song or the effect the run plays",
+  },
 ];
 
 // The lines of a function declared at some indent: from its `function name(`

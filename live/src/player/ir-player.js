@@ -130,7 +130,7 @@ export class IRPlayer {
     // out untouched. While a swap is pending, old tracks stop scheduling at
     // _scheduleCapTime; after commit, _dispatchFloor suppresses any new write
     // before the boundary so the new IR starts exactly on the boundary.
-    this._pendingSwap = null; // { irObj, boundaryTick, boundaryTime } | null
+    this._pendingSwap = null; // { irObj, se, boundaryTick, boundaryTime } | null
     this._chaseWatch = null; // seek(): { line, time } while a chase looks for a line
     this._scheduleCapTime = Infinity; // audio time; old tracks don't schedule past this
     this._dispatchFloor = -Infinity; // audio time; events before this are skipped (not dispatched)
@@ -996,10 +996,10 @@ export class IRPlayer {
    *
    * @param {object} irObj  Compiled IR object
    */
-  swapAtNextBar(irObj) {
+  swapAtNextBar(irObj, { se = null } = {}) {
     if (!this._playing || this._tracks.length === 0 || !this._audioContext) {
       // Not playing — just load; the next play() picks it up.
-      this.loadJSON(irObj);
+      this.loadJSON(irObj, { se });
       return;
     }
 
@@ -1018,7 +1018,7 @@ export class IRPlayer {
       Math.ceil((localTick + leadTicks) / barTicks) * barTicks;
     const boundaryTime = t0.audioTimeAtTick0 + boundaryTick * secsPerTick;
 
-    this._pendingSwap = { irObj, boundaryTick, boundaryTime };
+    this._pendingSwap = { irObj, se, boundaryTick, boundaryTime };
     this._scheduleCapTime = boundaryTime;
   }
 
@@ -1063,13 +1063,14 @@ export class IRPlayer {
 
 
   _commitSwap() {
-    const { irObj, boundaryTick, boundaryTime } = this._pendingSwap;
+    const { irObj, se, boundaryTick, boundaryTime } = this._pendingSwap;
     this._pendingSwap = null;
     this._scheduleCapTime = Infinity;
 
     this._settlePending(boundaryTime);
-    // Load new IR (does not touch callbacks, _playing, or _audioContext).
-    this.loadJSON(irObj);
+    // Load new IR (does not touch callbacks, _playing, or _audioContext): the
+    // song's, or the effect's the run plays alone.
+    this.loadJSON(irObj, { se });
     this._sharedChannels(boundaryTime);
 
     const secsPerTick = this._secsPerTick;
