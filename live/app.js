@@ -6015,11 +6015,13 @@ import { channelForms } from './src/lang/score-text.js';
     //   folder        'keep' (the entry settled it), 'held' (the folder stays,
     //                 the files held for the last score go), 'clear', or the
     //                 folder the score opens in
-    //   bank          an import's samples held in memory (left out: untouched)
+    //   bank          an import's samples held in memory; left out, the last
+    //                 score's is let go; 'keep' for the same score set aside
+    //                 and put back (a lesson)
     //   draft         false: looked at, not yet the draft (a share link's)
     //   resume        false: the user took over — nothing starts on its own
     function replaceScore({ text = null, state = null, handle = null, name = null, path = name ?? 'untitled.mmlisp', irUrl = null,
-      folder = 'clear', bank, timingSong = null, dirty = false, draft = true, resume = true }) {
+      folder = 'clear', bank = null, timingSong = null, dirty = false, draft = true, resume = true }) {
       if (!resume) {
         stopLibraryPreview();
         cancelResume();
@@ -6032,7 +6034,7 @@ import { channelForms } from './src/lang/score-text.js';
       _sourceFileName = name;
       currentIrURL = irUrl;
       _lastFileName = path;
-      if (bank !== undefined) {
+      if (bank !== 'keep') {
         _mucomPcm = bank; // for File ▸ Export ▸ Imported…, and Save
         _mucomPcmUnsaved = !!bank;
         // A decoded bank has no file on disk yet: it answers the bare name
@@ -9154,7 +9156,7 @@ import { channelForms } from './src/lang/score-text.js';
     }
     async function swapDocument({ state, handle, name, path, dirty }) {
       // (A step has no handle: Save never writes it over the score's file.)
-      replaceScore({ state, handle, name, path, dirty, folder: 'keep', resume: false });
+      replaceScore({ state, handle, name, path, dirty, folder: 'keep', bank: 'keep', resume: false });
       await refreshImportsAndCompile();
     }
 

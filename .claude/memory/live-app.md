@@ -194,10 +194,6 @@ Not yet confirmed with the user — entries of the page that are written per
 road (app.js):
 - A drag's hot-swap (`scheduleHotSwap`) skips Build's `syncPcmBankToWorklet`
   and its machine-change guard.
-- `replaceScore` leaves an import's bank (`_mucomPcm`) alone unless an
-  import passes one: another score opened after it still exports that bank
-  (File > Export > Imported…). The fix — every replacement drops it — is a
-  behaviour change, to go in on its own.
 - The exports' prelude ×5; `logPreviewOnly` leaves out the def-val sliders
   and says nothing for Video.
 - Import resolution has three copies (app.js, mmlisp-mcp.mjs,
