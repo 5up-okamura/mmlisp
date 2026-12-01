@@ -1291,26 +1291,14 @@ import { channelForms } from './src/lang/score-text.js';
     // is not its base.
     async function loadImportedSource(source, warnings, fileName, label, { tag, pcm = null, folder = null, timingSong = null }) {
       if (!mayReplaceDoc(fileName || mmlispName(tag))) return false;
-      _sourceHandle = null;
       // It goes by the song's own name until saved, as the .mmlisp Save
-      // suggests; it compiles as that .mmlisp already.
-      _sourceFileName = fileName || mmlispName(tag);
-      if (folder && folder === _sourceDir) forgetHeldFiles(); // the last score's, not the folder's
-      else clearSourceDir();
-      currentIrURL = null;
-      _lastFileName = mmlispName(_sourceFileName);
-      resetForNewScore();
-      // A decoded PCM bank has no file on disk yet, and the score above has no
-      // folder — so seed the decode cache under the key `:file` resolves to (a
-      // bare name, since there is no base dir). The song then plays immediately;
-      // saving the wav beside the score is what makes it survive a reload.
-      _mucomPcm = pcm; // for File ▸ Export ▸ Imported…, and Save
-      _mucomPcmUnsaved = !!pcm;
-      if (pcm) {
-        _pcmSampleCache.set(pcm.wavFile, { data: pcm.mono, sampleRate: pcm.rate });
-        log(`${pcm.tag ?? 'mucom88'}: samples play from "${pcm.wavFile}" held in memory — Save offers to write it next to the score`, 'info');
-      }
-      setEditorDoc(source, timingSong);
+      // suggests; it compiles as that .mmlisp already. Its samples play from
+      // memory; saving the wav beside the score is what makes them survive a
+      // reload.
+      const name = fileName || mmlispName(tag);
+      replaceScore({ text: source, name, path: mmlispName(name), timingSong, bank: pcm,
+        folder: folder && folder === _sourceDir ? 'held' : 'clear' }); // held: the last score's, not the folder's
+      if (pcm) log(`${pcm.tag ?? 'mucom88'}: samples play from "${pcm.wavFile}" held in memory — Save offers to write it next to the score`, 'info');
       await refreshImportsAndCompile(); // a song imports preset sets
       log(label, 'info');
       for (const w of warnings) log(`${tag}: ${w}`, 'info');
@@ -4240,18 +4228,13 @@ import { channelForms } from './src/lang/score-text.js';
       const isMmb = /\.mmb(?:$|\?)/i.test(file.name);
       const src = isMmb ? null : await file.text();
       if (!mayReplaceDoc(file.name)) return false; // kept: the caller goes no further
-      resetForNewScore();
+      // (The folder is the caller's: a file from within it keeps it.)
       if (isMmb) {
-        _sourceHandle = null;
-        _sourceFileName = file.name;
-          currentIrURL = URL.createObjectURL(file);
-        _lastFileName = file.name;
-        setEditorDoc('(binary MMB preset loaded)');
+        replaceScore({ text: '(binary MMB preset loaded)', name: file.name, irUrl: URL.createObjectURL(file), folder: 'keep' });
         log('Loaded ' + file.name + ' as binary preset', 'info');
         return;
       }
-      setSourceContextFromHandle(handle, file.name);
-      setEditorDoc(src);
+      replaceScore({ text: src, handle, name: handle?.name || file.name, folder: 'keep' });
       if (handle) rememberRecent(handle);
       await refreshImportsAndCompile();
     }
@@ -6011,14 +5994,7 @@ import { channelForms } from './src/lang/score-text.js';
     function newFile(target = DEFAULT_TARGET) {
       if (!mayReplaceDoc(null, 'replace-new')) return;
       const source = newScoreSource(target);
-      cancelResume();
-      _sourceHandle = null;
-      _sourceFileName = null;
-      clearSourceDir(); // the folder belonged to the score we just left
-      currentIrURL = null;
-      _lastFileName = 'untitled.mmlisp';
-      resetForNewScore();
-      setEditorDoc(source);
+      replaceScore({ text: source, resume: false }); // (the folder belonged to the score we just left)
       refreshImportsAndCompile(); // a new score imports the preset sets
     }
 
@@ -6028,6 +6004,54 @@ import { channelForms } from './src/lang/score-text.js';
     // Parameters and the channel pick. They are kept by name, and belong to
     // the score they were set for. The caller's setEditorDoc then re-reads
     // the FM panel's def-at-cursor from the new document.
+    // The editor's score replaced — by a file, an import, the Library's, a
+    // share link's, a new one, a lesson's copy. One order for every entry: the
+    // run and the last score's state down, its folder and the files held for
+    // it as the entry says, the new score's file and names, then the document.
+    //   text / state  the document (a state kept with its history: a lesson's)
+    //   handle, name  its file, and the name it shows
+    //   path          the name it compiles under (the Library's: its path there)
+    //   irUrl         a binary .mmb, played from its URL
+    //   folder        'keep' (the entry settled it), 'held' (the folder stays,
+    //                 the files held for the last score go), 'clear', or the
+    //                 folder the score opens in
+    //   bank          an import's samples held in memory (left out: untouched)
+    //   draft         false: looked at, not yet the draft (a share link's)
+    //   resume        false: the user took over — nothing starts on its own
+    function replaceScore({ text = null, state = null, handle = null, name = null, path = name ?? 'untitled.mmlisp', irUrl = null,
+      folder = 'clear', bank, timingSong = null, dirty = false, draft = true, resume = true }) {
+      if (!resume) {
+        stopLibraryPreview();
+        cancelResume();
+      }
+      resetForNewScore();
+      if (folder === 'held') forgetHeldFiles();
+      else if (folder !== 'keep') clearSourceDir();
+      if (folder && typeof folder === 'object') setSourceDir(folder);
+      _sourceHandle = handle;
+      _sourceFileName = name;
+      currentIrURL = irUrl;
+      _lastFileName = path;
+      if (bank !== undefined) {
+        _mucomPcm = bank; // for File ▸ Export ▸ Imported…, and Save
+        _mucomPcmUnsaved = !!bank;
+        // A decoded bank has no file on disk yet: it answers the bare name
+        // `:file` resolves to, so the song plays at once.
+        if (bank) _pcmSampleCache.set(bank.wavFile, { data: bank.mono, sampleRate: bank.rate });
+      }
+      if (state) {
+        putEditorState(state);
+        _docDirty = dirty;
+        updateDocName();
+      } else {
+        setEditorDoc(text, timingSong);
+      }
+      if (!draft) {
+        clearTimeout(_draftTimer);
+        _draftTimer = null;
+      }
+    }
+
     function resetForNewScore() {
       _openReplaced = true;
       _lastGoodIR = null; // the score it replaces must not be what plays on
@@ -9079,15 +9103,7 @@ import { channelForms } from './src/lang/score-text.js';
       try {
         const src = text ?? await fetchText(path);
         if (!mayReplaceDoc(path.split('/').pop())) return;
-        stopLibraryPreview();
-        cancelResume();
-        resetForNewScore();
-        clearSourceDir();
-        _sourceHandle = null;
-        _sourceFileName = path.split('/').pop();
-        currentIrURL = null;
-        _lastFileName = compileName;
-        setEditorDoc(src);
+        replaceScore({ text: src, name: path.split('/').pop(), path: compileName, resume: false });
         await refreshImportsAndCompile();
         showInserted(0, 0);
         log('Opened ' + path, 'info');
@@ -9137,15 +9153,8 @@ import { channelForms } from './src/lang/score-text.js';
       return { state: editorView.state, handle: _sourceHandle, name: _sourceFileName, path: _lastFileName, dirty: _docDirty };
     }
     async function swapDocument({ state, handle, name, path, dirty }) {
-      stopLibraryPreview();
-      cancelResume();
-      resetForNewScore();
-      _sourceHandle = handle; // a step has none: Save never writes it over the score's file
-      _sourceFileName = name;
-      _lastFileName = path;
-      putEditorState(state);
-      _docDirty = dirty;
-      updateDocName();
+      // (A step has no handle: Save never writes it over the score's file.)
+      replaceScore({ state, handle, name, path, dirty, folder: 'keep', resume: false });
       await refreshImportsAndCompile();
     }
 
@@ -9622,21 +9631,14 @@ import { channelForms } from './src/lang/score-text.js';
           log('Share link: its files could not be read (' + e.message + ')', 'err');
         }
       }
-      resetForNewScore();
-      clearSourceDir();
-      _sourceHandle = null;
-      _sourceFileName = name.split('/').pop();
-      currentIrURL = null;
-      _lastFileName = folder ? _sourceFileName : name;
-      if (folder) {
-        setSourceDir(folder);
-        await refreshFolderFiles();
-      }
-      setEditorDoc(src);
       // Only looking at someone's score must not replace your own draft: it
       // becomes the draft at its first edit.
-      clearTimeout(_draftTimer);
-      _draftTimer = null;
+      const shown = name.split('/').pop();
+      replaceScore({ text: src, name: shown, path: folder ? shown : name, folder: folder ?? 'clear', draft: false });
+      if (folder) {
+        await refreshFolderFiles();
+        updateDocName(); // its place in the folder
+      }
       await refreshImportsAndCompile();
       log('Opened shared score ' + _sourceFileName, 'info');
       document.getElementById('sharedPlayLabel').textContent = 'Play ' + _sourceFileName.replace(/\.mmlisp$/i, '');

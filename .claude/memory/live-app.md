@@ -185,15 +185,19 @@ Done: the page's compile (`compileText`); a run that sounds
 the MIDI output, the look-ahead, Release Holds) — both held by
 `check:owners`; Play is the song unless its entry names an effect (the
 cursor's only from `playAtCursor`, a line number's from
-`playFromLineNumber`). The Library's ▶ takes neither the panel nor the lock
+`playFromLineNumber`); the editor's score replaced (`replaceScore`: the
+run, the folder, the held files, the names, the document, in one order —
+the startup draft alone sets its names itself). The Library's ▶ takes neither the panel nor the lock
 screen: those are the editor's run's (`own`).
 
 Not yet confirmed with the user — entries of the page that are written per
 road (app.js):
 - A drag's hot-swap (`scheduleHotSwap`) skips Build's `syncPcmBankToWorklet`
   and its machine-change guard.
-- Replacing the score is written out in `readSourceFile`,
-  `loadImportedSource`, `openLibraryScore`, `loadSharedFromHash`.
+- `replaceScore` leaves an import's bank (`_mucomPcm`) alone unless an
+  import passes one: another score opened after it still exports that bank
+  (File > Export > Imported…). The fix — every replacement drops it — is a
+  behaviour change, to go in on its own.
 - The exports' prelude ×5; `logPreviewOnly` leaves out the def-val sliders
   and says nothing for Video.
 - Import resolution has three copies (app.js, mmlisp-mcp.mjs,

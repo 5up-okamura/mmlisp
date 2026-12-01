@@ -44,6 +44,12 @@ const RULES = [
     owners: ["playAtCursor", "playFromLineNumber"],
     why: "Play is the song unless its entry names an effect: only the user's Play and a line number's tap read the score for one",
   },
+  {
+    file: "live/app.js",
+    call: /(?<!let )\b_sourceHandle\s*=[^=]/g,
+    owners: ["replaceScore", "setSourceContextFromHandle"],
+    why: "the editor's score is replaced by replaceScore (its folder, held files, names and run in one order); Save's handle is setSourceContextFromHandle's",
+  },
 ];
 
 // The lines of a function declared at some indent: from its `function name(`
