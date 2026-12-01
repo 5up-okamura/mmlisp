@@ -1,15 +1,15 @@
 ; Sidechain pumping: the chords and the bass are sucked down by every kick
 ; and swell back up to the next, the pulse of dance music. There is no
 ; compressor to listen to the kick, so the duck is written in, once: pump is
-; a :vol macro, the fader's shape over one beat in sixteen steps (:step 64),
-; at the bottom on the kick and climbing the whole quarter; #sus loops it for
-; as long as the note holds, on the beat at any tempo. Named on a track it
-; pumps every note that follows. What pumps has to hold: a bright saw, a bar
-; to a note.
+; a :vol macro, the fader over one beat as a curve, from 9 on the kick back
+; up to 31 in a quarter (:len 4), looped for as long as the note holds;
+; :step 64 keeps it on the beat at any tempo. The 9 is how deep it ducks, the
+; curve how it comes back (ramp is slower). Named on a track it pumps every
+; note that follows. What pumps has to hold: a bright saw, a bar to a note.
 (import "presets/gm/set.mmlisp")
 (import "presets/tr909/set.mmlisp")
 
-(def pump (macro :step 64 :vol [#sus 9 12 15 17 19 21 23 25  26 27 28 29 30 30 31 31]))
+(def pump (macro :step 64 :vol (ease-out 9..31 :len 4 :mode loop)))
 
 (fm1 :tempo 126 :oct 4 :len 1 gm-lead-saw pump   (x 2 e f e d))
 (fm2 :oct 4 :len 1 gm-lead-saw pump              (x 2 c c c < b >))
