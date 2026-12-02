@@ -562,7 +562,7 @@ const TOOLS = [
       properties: {
         ...scoreProps,
         out: { type: "string", description: "Output .wav path (default: a file in the system temp dir)." },
-        lpf: { type: "boolean", description: "Apply the Mega Drive analog low-pass (default off)." },
+        lpf: { type: "boolean", description: "The Mega Drive's analog low-pass, on as in MMLisp Live; false renders without it." },
         rhythmRom: { type: "string", description: "pc88: the path of the user's YM2608 rhythm ROM (8 KB); without it the score's kit stands in, and a role with no :file is silent." },
         soundFont: { type: "string", description: "midi: the path of an .sf2 / .sf3 to render on; without it the bundled FluidR3Mono GM (live/soundfonts/)." },
         reverb: { type: "number", description: "midi: the SoundFont's reverb level, 0 (none) to 1 (Live's Full, 13 dB under the dry sound; 0.5 its Half); 0 by default, as Live's; a channel's send is its :cc91." },
@@ -601,7 +601,7 @@ const TOOLS = [
         const b = fs.readFileSync(path.resolve(ROOT, args.soundFont ?? "live/soundfonts/FluidR3Mono_GM.sf3"));
         gmBank = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
       }
-      const wav = await renderWav(player, { lpfOn: !!args.lpf, pcm, rhythmRom, gmBank, gmReverb: args.reverb });
+      const wav = await renderWav(player, { lpfOn: args.lpf !== false, pcm, rhythmRom, gmBank, gmReverb: args.reverb });
       const out = args.out
         ? path.resolve(ROOT, args.out)
         : path.join(os.tmpdir(), "mmlisp-mcp", path.basename(name).replace(/\.mmlisp$/, "") + ".wav");

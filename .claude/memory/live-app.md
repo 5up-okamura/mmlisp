@@ -200,9 +200,6 @@ sample-bank.js's (`playedSampleFiles`, `sliceSample`), a host reading and
 decoding — an unreadable file stops a build and a gate, and is a warning in
 the page's log and the MCP render's result.
 
-Not yet confirmed with the user:
-- MCP render's LPF is off by default, Live's on.
-
 Found, reproduced, not yet confirmed (player / compiler / driver):
 - A seek drops the notes starting exactly at its point (`seek({sec:0})`).
 - A `#label` inside `(x N …)`: the player restarts from the first copy.
