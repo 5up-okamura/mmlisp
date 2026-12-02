@@ -132,6 +132,7 @@ export class IRPlayer {
     // before the boundary so the new IR starts exactly on the boundary.
     this._pendingSwap = null; // { irObj, se, boundaryTick, boundaryTime } | null
     this._chaseWatch = null; // seek(): { line, time } while a chase looks for a line
+    this._chaseBefore = Infinity; // a seek's chase: the time its events stop short of
     this._scheduleCapTime = Infinity; // audio time; old tracks don't schedule past this
     this._dispatchFloor = -Infinity; // audio time; events before this are skipped (not dispatched)
     // Per-channel register state for param application
@@ -369,31 +370,35 @@ export class IRPlayer {
     if (options.loop !== undefined) this._loop = options.loop;
 
     this._clearPendingUiTimers();
-    this._audioContext = audioContext;
-    this._playing = true;
-    this._startAudioTime = audioContext.currentTime + 0.05; // small startup offset
-    this._scheduledHorizon = 0;
-    this._frameOrigin = this._startAudioTime;
-
-    // Initialize all channels with default voices
-    this._initDefaultVoices();
-
-    this._resetFm3();
-    this._open = [];
-
-    // Build per-track scheduler state
-    this._tracks = this._flattenTracks();
-    for (const t of this._tracks) {
-      t.audioTimeAtTick0 = this._startAudioTime;
-      t.startAudioTime = this._startAudioTime;
-      t.loopCount = 0;
-      t.flatIndex = 0;
-      this._schedGen++; // the tempo changes ahead move (_tempoChangesAhead)
-    }
+    this._startRun(audioContext, audioContext.currentTime + 0.05); // small startup offset
 
     this._runs = (this._runs ?? 0) + 1; // runNumber
     this._onRunStart?.();
     this._scheduleLoop();
+  }
+
+  // A run from the top on `clock`, its tick 0 at `start`: the song's clock
+  // (its frames, `$time`), the channels' default voices — written at once,
+  // ahead of the first event — and every track at its head. Every track
+  // starts there, as the driver's start their first frame (driver.md §4.2).
+  _startRun(clock, start) {
+    this._audioContext = clock;
+    this._playing = true;
+    this._startAudioTime = start;
+    this._scheduledHorizon = 0; // the queue was flushed
+    this._frameOrigin = start;
+    this._initDefaultVoices();
+    this._resetFm3();
+    this._open = [];
+    this._tracks = this._flattenTracks();
+    for (const t of this._tracks) {
+      t.audioTimeAtTick0 = start;
+      t.startAudioTime = start;
+      t.loopCount = 0;
+      t.flatIndex = 0;
+      t.passStarts = null;
+      this._schedGen++; // the tempo changes ahead move (_tempoChangesAhead)
+    }
   }
 
   stop() {
@@ -600,14 +605,12 @@ export class IRPlayer {
     if (!this._ir) throw new Error("No IR loaded");
     const keep = hands;
     this.stop();
-    // A line names no time until the song is run to it: find that first, and
-    // stop just short of its event, so the event itself plays live.
-    if (sec == null) {
-      const found = this._chase(audioContext, 0, null, line).lineSec;
-      sec = found == null ? 0 : Math.max(0, found - 0.005);
-    }
+    // A line names no time until the song is run to it: find that first.
+    if (sec == null) sec = this._chase(audioContext, 0, null, line).lineSec ?? 0;
+    // The chase ends before the point: an event on it — the line's own, the
+    // first note of a seek to the top — plays live.
     const at = audioContext.currentTime + 0.05;
-    let { held } = this._chase(audioContext, at - Math.max(0, sec), at, null);
+    let { held } = this._chase(audioContext, at - Math.max(0, sec), at, null, { before: true });
 
     // What the run left up to the point, as one burst there: each chip's
     // state (chips/settle.js) — not every write the run made, which grows
@@ -651,10 +654,12 @@ export class IRPlayer {
   // Run the song from the top against a stand-in clock that starts at
   // `start`, with every write held instead of sent and the UI callbacks
   // silenced, until the clock reaches `until` or an event of source
-  // `watchLine` is dispatched. The run's state is left as the chase leaves
-  // it; the real write path and callbacks come back. Returns the held writes
-  // and, when watching, that event's time from `start` (null if none plays).
-  _chase(audioContext, start, until, watchLine) {
+  // `watchLine` is dispatched. `before`: the events at `until` itself are
+  // left for the run that goes on from there (a seek); without it they are
+  // the chase's. The run's state is left as the chase leaves it; the real
+  // write path and callbacks come back. Returns the held writes and, when
+  // watching, that event's time from `start` (null if none plays).
+  _chase(audioContext, start, until, watchLine, { before = false } = {}) {
     const saved = { write: this._sink, onLine: this._onLine, onSeq: this._onSeq, onTrig: this._onTrig, onHold: this._onHold, onPosition: this._onPosition };
     const held = [];
     this._onLine = this._onSeq = this._onTrig = this._onHold = this._onPosition = null;
@@ -682,23 +687,10 @@ export class IRPlayer {
       // tempo change put it).
       this._bpm = this._resolveInitialTempo(this._ir);
       this._tempoSweep = null;
-      this._audioContext = clock;
-      this._playing = true;
-      this._startAudioTime = start;
-      this._scheduledHorizon = 0; // the queue was flushed
-      this._frameOrigin = start;
-      this._initDefaultVoices();
-      this._resetFm3();
-      this._open = [];
-      this._tracks = this._flattenTracks();
-      for (const tr of this._tracks) {
-        tr.audioTimeAtTick0 = start;
-        tr.startAudioTime = start;
-        tr.loopCount = 0;
-        tr.flatIndex = 0;
-        this._schedGen++; // the tempo changes ahead move (_tempoChangesAhead)
-      }
+      this._startRun(clock, start);
       this._chaseWatch = watchLine == null ? null : { line: watchLine, time: null };
+      // (A point reached as start + its time lands a rounding off `until`.)
+      if (before) this._chaseBefore = until - 1e-6;
       for (;;) {
         const h = until == null ? t + STEP : Math.min(t + STEP, until);
         clock.currentTime = t;
@@ -712,6 +704,7 @@ export class IRPlayer {
       // What was still ahead of the chase's end is not the live run's to
       // write: the notes it belonged to are let go at the seek point.
       this._dropAhead();
+      this._chaseBefore = Infinity;
       this._sink = saved.write;
       this._onLine = saved.onLine;
       this._onSeq = saved.onSeq;
@@ -1408,7 +1401,7 @@ export class IRPlayer {
           tIdx = i;
         }
       }
-      if (tIdx < 0 || evTime > horizon) break;
+      if (tIdx < 0 || evTime > horizon || evTime >= this._chaseBefore) break;
       const track = this._tracks[tIdx];
       const ev = track.events[track.flatIndex];
       // When each pass of a loop starts (captureRegisterLog's loop region).
@@ -1548,31 +1541,15 @@ export class IRPlayer {
     let endSec = 0;
 
     try {
-      this._audioContext = { currentTime: BASE, state: "running", resume() {} };
-      this._frameOrigin = BASE;
       this._resetRunState();
-      this._playing = true;
       this._bpm = this._resolveInitialTempo(this._ir);
       this._tempoSweep = null;
-
-      this._initDefaultVoices(); // preamble register writes (when=undefined → sec 0)
-
-      this._resetFm3();
-      this._open = [];
       this._songEndAt = null;
-      this._tracks = this._flattenTracks();
-      // Every track starts at BASE, as the driver's start their first frame
-      // (driver.md §4.2). The preamble above writes at BASE too and was pushed
-      // first; the sort below is stable, so each track's head still follows the
-      // neutral patch it overrides.
-      for (const t of this._tracks) {
-        t.audioTimeAtTick0 = BASE;
-        t.startAudioTime = BASE;
-        t.loopCount = 0;
-        t.flatIndex = 0;
-        t.passStarts = null;
-        this._schedGen++; // the tempo changes ahead move (_tempoChangesAhead)
-      }
+      // The default voices' writes (when=undefined → sec 0) are at BASE, as
+      // the tracks' heads are, and were pushed first; the sort below is
+      // stable, so each track's head still follows the neutral patch it
+      // overrides.
+      this._startRun({ currentTime: BASE, state: "running", resume() {} }, BASE);
 
       const looping = this._tracks.filter((t) => t.hasLoop);
       this._loop = looping.length > 0;

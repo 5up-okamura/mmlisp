@@ -82,8 +82,8 @@ function run(name, samples, muted) {
     return silence(site, t);
   };
   // The capture's clock starts its tracks at its BASE (captureRegisterLog).
-  const reset = p._resetRunState.bind(p);
-  p._resetRunState = () => { reset(); base = p._audioContext?.currentTime ?? 0; };
+  const startRun = p._startRun.bind(p);
+  p._startRun = (clock, start) => { base = start; return startRun(clock, start); };
   p.captureRegisterLog();
   return [...seen.values()];
 }
