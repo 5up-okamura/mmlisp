@@ -3,6 +3,7 @@
 // the def and the text that writes or replaces it.
 
 import { fmOpWord } from "../ir/fm-words.js";
+import { FM_CARRIER_NUMS } from "../machine/chips/opn-regs.js";
 
 // -----------------------------------------------------------------------
 // Parameter UI
@@ -11,14 +12,7 @@ import { fmOpWord } from "../ir/fm-words.js";
 // Algorithm descriptions (what's a carrier, what's a modulator)
 // Carrier operators (1-indexed) per algorithm
 export const ALG_CARRIERS = [
-  [4],             // ALG 0: 1→2→3→4
-  [4],             // ALG 1: (1+2)→3→4
-  [4],             // ALG 2: (1+(2→3))→4
-  [4],             // ALG 3: ((1→2)+3)→4
-  [2, 4],          // ALG 4: (1→2)+(3→4)
-  [2, 3, 4],       // ALG 5: 1→(2+3+4)
-  [2, 3, 4],       // ALG 6: (1→2)+3+4
-  [1, 2, 3, 4],    // ALG 7: 1+2+3+4
+  ...FM_CARRIER_NUMS, // (opn-regs.js)
   [2],             // the OPLL's two operators: 1→2 (TWO_OP)
 ];
 // The diagram's and the roles' algorithm on a 2-op FM (the OPLL's), which

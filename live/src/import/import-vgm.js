@@ -93,7 +93,8 @@ import { VEL_DB_PER_STEP } from "../ir/levels.js";
 import { bankedEngineImage } from "../driver/engine-banked-images.js";
 import { decodeDpcm, decodeAdpcmA, decodeOki, decodeK053260, decodeC140, dcBlock } from "../audio/pcm-decode.js";
 import { apuChip, fdsChip, NES_RAM } from "./nes-chips.js";
-import { snChip, opllChip, opnChip, opmChip, oplChip, ayChip, sccChip, pceChip, gbChip, rhythmChip, pcmChips, OKI6295_ROM, OPNA_RAM, ADPCMB_RAM, OWN_ROMS, SETUP_T, DUTY_ATTACK_T, FRAME, CARRIERS, framesPerByte } from "./vgm-chips.js";
+import { snChip, opllChip, opnChip, opmChip, oplChip, ayChip, sccChip, pceChip, gbChip, rhythmChip, pcmChips, OKI6295_ROM, OPNA_RAM, ADPCMB_RAM, OWN_ROMS, SETUP_T, DUTY_ATTACK_T, FRAME, framesPerByte } from "./vgm-chips.js";
+import { FM_CARRIER_SLOTS as CARRIERS } from "../machine/chips/opn-regs.js";
 
 const STAND_IN = { psg: "wave-square", noise: "wave-square", opl: "wave-sine", opll: "wave-saw" };
 // The SN76489's white noises (Hz on the Mega Drive) and the noise rates

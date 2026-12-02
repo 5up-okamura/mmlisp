@@ -200,24 +200,33 @@ sample-bank.js's (`playedSampleFiles`, `sliceSample`), a host reading and
 decoding — an unreadable file stops a build and a gate, and is a warning in
 the page's log and the MCP render's result.
 
-Found, reproduced, not yet confirmed (player / compiler / driver):
-- A seek drops the notes starting exactly at its point (`seek({sec:0})`).
-- A `#label` inside `(x N …)`: the player restarts from the first copy.
-- `$time` is 60 off in `captureRegisterLog` alone (`_startAudioTime`).
-- export-mmb's tempo timeline takes def-se tracks; the compiler's and
-  export-mmb's tempo maps read IR ticks before `(x N)` is played out.
-- A TEMPO_SET during a tempo sweep: the driver (C and drv-player) does not
-  stop the sweep, the preview and ir.md do.
-- A forward `(go)`, two backward ones, a count over 255: the preview, the
-  MIDI plan and score-port part from the driver.
-- A sweep's ends are clamped before interpolation on MMB, after it in the
-  preview; a macro's samples are not rounded in the preview (`:semi`
-  slides); an easing or `:phase` / `:rate` the driver has not is lowered in
-  silence.
-- import-tracker's `FM_CARRIERS` [1,3] at algorithm 4 against `fm.ops` that
-  `fmVoiceDef` reads as slot order; MDX notes +7.6 cents (KC 0 as midi 15).
+Found and reproduced (2026-12-02), waiting on the user's rulings below:
+- A `go` across a `(x N)`'s edge (a label inside one, jumped to from
+  outside, or a `go` out of one): the driver's LOOP_END acts on its control
+  stack's top (mmlispseq.c), so it falls through or leaks an entry; the
+  preview restarts from the first copy on the last copy's clock.
+- A forward `(go)` (the driver jumps, the preview / MIDI plan / score-port
+  play on), two backward ones (the driver loops the inner for ever), a count
+  over 255 (the exporter clamps with a warning; imports' folds have no cap).
+- "The tempo at a tick" has seven readers (mmlisp2ir `songTempoMap`,
+  export-mmb `buildTempoTimeline`, layers.js `warnSongWrites`, midi-plan
+  `tempoMap`, the player, voice-hoist, app.js `openingBpm` /
+  `irInitialBpm`): export-mmb's takes def-se tracks, it and the compiler's
+  read ticks before `(x N)` is played out, and each counts a sweep its own
+  way. The flow's reading has eight (ir-player, midi-plan, score-port twice,
+  layers.js, edit-tools, export-mmb, the MCP server). The plan: `trackFlow`
+  then `tempoMap` in ir/timing.js, flow first (a tempo is the one passed).
+  A note inside a folded `(x N)` has one length whatever the pass's tempo.
+- A curve macro's samples are not rounded in the preview (`:semi` slides,
+  where the driver steps semitones); an easing or `:phase` / `:rate` the
+  driver has not is lowered in silence (the warning belongs to the MMB
+  export, not the compile: the preview and the VGM play it as written).
+- `$time`: language.md says 60 Hz frames, ir.md and the driver the score's
+  frameHz; the preview counts 60.
+- MDX notes: `NOTE_MIDI = 15` is right if MXDRV writes KF 5 for a note
+  ((n<<6)+5 — from memory, not checked against its source); the comment at
+  import-mdx.js says KC 0.
 
-Open questions put to the user, unanswered: whether the driver's reading of
-flow is the truth and the compiler says the rest; the driver fix for a tempo
-set in a sweep; curves the driver lacks (diagnose, not add); a label inside
-`(x N)` (error or meaning).
+Rulings asked for, unanswered: a `go` across a `(x N)`'s edge as a compile
+error; a count over 255 as a compile error with imports folding to 255; a
+`:semi` curve stepping semitones in the preview; `$time` in frameHz.

@@ -20,6 +20,7 @@ import { importMucom } from "../../live/src/import/import-mucom.js";
 import { compileMMLisp } from "../../live/src/lang/mmlisp2ir.js";
 import { readImportSources } from "../../drv/tools/mmb-build.mjs";
 import { IRPlayer } from "../../live/src/player/ir-player.js";
+import { fmCarrierOpsForAlg, OP_ADDR_OFFSET } from "../../live/src/machine/chips/opn-regs.js";
 import { renderVgm } from "../../live/src/export/export-vgm.js";
 
 const args = process.argv.slice(2);
@@ -88,15 +89,12 @@ function frames(u8, until = Infinity) {
 
 const CLOCK = 7987200;
 const midiOf = (hz) => (hz > 0 ? 69 + 12 * Math.log2(hz / 440) : null);
-// An algorithm's carriers, as their TL registers' offsets (M1 0, M2 8, C1 4, C2 12 — op1 op3 op2 op4).
-const OP_REG = { 1: 0, 2: 8, 3: 4, 4: 12 };
-const CARRIERS = [[4], [4], [4], [4], [2, 4], [2, 3, 4], [2, 3, 4], [1, 2, 3, 4]];
 function channel(f, id) {
   const [kind, n] = id.split(":"), i = Number(n);
   if (kind === "fm") {
     const r = f.reg[i < 3 ? 0 : 1], c = i % 3;
     const fnum = r[0xa0 + c] | ((r[0xa4 + c] & 7) << 8), block = (r[0xa4 + c] >> 3) & 7;
-    const tl = Math.min(...CARRIERS[r[0xb0 + c] & 7].map((op) => r[0x40 + OP_REG[op] + c] & 127));
+    const tl = Math.min(...fmCarrierOpsForAlg(r[0xb0 + c] & 7).map((op) => r[0x40 + OP_ADDR_OFFSET[op] + c] & 127));
     return { on: f.keyed[i] !== 0, midi: midiOf((fnum * CLOCK) / 144 / 2 ** (21 - block)), vol: 127 - tl, text: "" };
   }
   if (kind === "ssg") {

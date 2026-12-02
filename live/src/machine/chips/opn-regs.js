@@ -151,16 +151,23 @@ export function encode80(op) {
   return ((op.sl & 0x0f) << 4) | (op.rr & 0x0f);
 }
 
+// Each algorithm's carriers — the one table, read three ways: by operator
+// index (op1 = 0), by operator number as the language's words have it
+// (`:tl2`), and by slot, the order a channel's operator registers and a
+// tracker's or a VGM's operator lists are in (S1 S3 S2 S4: op1 op3 op2 op4).
+export const FM_CARRIER_OPS = [
+  [3], // alg 0: op4
+  [3], // alg 1: op4
+  [3], // alg 2: op4
+  [3], // alg 3: op4
+  [1, 3], // alg 4: op2, op4
+  [1, 2, 3], // alg 5: op2, op3, op4
+  [1, 2, 3], // alg 6: op2, op3, op4
+  [0, 1, 2, 3], // alg 7: all
+];
+export const FM_CARRIER_NUMS = FM_CARRIER_OPS.map((ops) => ops.map((op) => op + 1));
+export const FM_CARRIER_SLOTS = FM_CARRIER_OPS.map((ops) => ops.map((op) => OP_ADDR_OFFSET[op] / 4).sort());
+
 export function fmCarrierOpsForAlg(alg) {
-  const CARRIER_OPS = [
-    [3], // alg 0: op4
-    [3], // alg 1: op4
-    [3], // alg 2: op4
-    [3], // alg 3: op4
-    [1, 3], // alg 4: op2, op4
-    [1, 2, 3], // alg 5: op2, op3, op4
-    [1, 2, 3], // alg 6: op2, op3, op4
-    [0, 1, 2, 3], // alg 7: all
-  ];
-  return CARRIER_OPS[alg] ?? [3];
+  return FM_CARRIER_OPS[alg] ?? [3];
 }

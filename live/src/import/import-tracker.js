@@ -65,6 +65,7 @@ import { RHYTHM_KIT } from "../machine/chips/rhythm-rom.js";
 import { VEL_DB_PER_STEP, VOL_STEP_DB, VOL_UNITY } from "../ir/levels.js";
 import { fmVoiceDef, dtRegFromFurnace, nearestRomVoice } from "./import-fm-voices.js";
 import { DMC_RATES } from "../machine/chips/rp2a03.js";
+import { FM_CARRIER_SLOTS } from "../machine/chips/opn-regs.js";
 import { NOISE_NOTE_BASE as GB_NOISE_BASE, NOISE_TABLE as GB_NOISE_TABLE } from "../machine/chips/lr35902.js";
 import { encodeWav } from "../audio/wav-encode.js";
 import { defTable } from "./import-shapes.js";
@@ -1362,10 +1363,9 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
     // (127 − TL) × the column / 127, rounded down. `tl` is the note's
     // loudest carrier's (a voice's carriers at other levels are a step or
     // two off: one :vel moves them all alike).
-    const FM_CARRIERS = [[3], [3], [3], [3], [1, 3], [1, 2, 3], [1, 2, 3], [0, 1, 2, 3]]; // by algorithm, operators in slot order
     const carrierTl = () => {
       const fm = t.newVolumeScaling === false && onFm ? t.instruments[ins]?.fm : null;
-      return fm?.ops?.length === 4 ? Math.min(...FM_CARRIERS[fm.alg & 7].map((k) => fm.ops[k].tl ?? 0)) : 0;
+      return fm?.ops?.length === 4 ? Math.min(...FM_CARRIER_SLOTS[fm.alg & 7].map((k) => fm.ops[k].tl ?? 0)) : 0;
     };
     const fmTlSteps = (v, tl) => (tl > 0 ? 127 - Math.floor(((127 - tl) * Math.max(0, Math.min(127, (v * 127) / volMax))) / 127) - tl : volMax - v);
     const velRaw = (v, tl = carrierTl()) => (fcCh ? 15 + linDb(v) / VEL_DB_PER_STEP

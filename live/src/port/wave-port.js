@@ -17,7 +17,8 @@
 //   (fdsAsPce, pceAsFds)
 // ---------------------------------------------------------------------------
 
-import { egStep, CARRIERS } from "../machine/chips/fm-model.js";
+import { egStep } from "../machine/chips/fm-model.js";
+import { FM_CARRIER_OPS as CARRIERS } from "../machine/chips/opn-regs.js";
 import { midiToFnumBlock } from "../ir/pitch.js";
 import { FDS_MOD_STEPS } from "../machine/chips/fds.js";
 import { lineItems } from "../import/import-shapes.js";

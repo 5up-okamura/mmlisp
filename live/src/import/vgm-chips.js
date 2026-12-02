@@ -3,6 +3,7 @@
 // the SN76489, the AY, the OPLL, the OPL, the PC Engine, the Game Boy, the
 // SCC, the YM2608's rhythm and the PCM chips — on the clock they share.
 
+import { FM_CARRIER_SLOTS } from "../machine/chips/opn-regs.js";
 import { RATE } from "./import-song.js";
 import { VEL_DB_PER_STEP } from "../ir/levels.js";
 import { noiseHz as gbNoiseHz, noiseNoteOfHz as gbNoiseNote } from "../machine/chips/lr35902.js";
@@ -10,8 +11,6 @@ import { DUTIES } from "../machine/chips/rp2a03.js";
 import { envCycle } from "../machine/chips/ssg.js";
 import { VRC7_ROM, OPLL_ROM } from "../machine/chips/ym2413.js";
 import { Apu as GbApu } from "../synth/synth-gb.js";
-
-export const CARRIERS = [[3], [3], [3], [3], [2, 3], [1, 2, 3], [1, 2, 3], [0, 1, 2, 3]]; // by ALG, in slot order
 
 export const pitchOf = (hz) => (hz > 0 ? 69 + 12 * Math.log2(hz / 440) : null);
 export const TONE_MAX_HZ = 20000; // a tone above it is heard as none
@@ -70,7 +69,7 @@ export function opnChip(name, clock, divisor, { ssgDiv, channels = 6, ev, presca
   const carrierTl = (c) => {
     const { port, i } = chOf(c);
     const r = regs[port];
-    return Math.min(...CARRIERS[r[0xb0 + i] & 7].map((s) => r[0x40 + 4 * s + i] & 127));
+    return Math.min(...FM_CARRIER_SLOTS[r[0xb0 + i] & 7].map((s) => r[0x40 + 4 * s + i] & 127));
   };
   const key = (c) => `${name} FM${c + 1}`;
   return {
@@ -196,7 +195,7 @@ export function opmChip(clock, { ev }) {
       r[a] = d;
       if (a >= 0x60 && a < 0x80 && keyed[a & 7]) {
         const c = a & 7;
-        ev(key(c), { t, kind: "tl", tl: Math.min(...CARRIERS[r[0x20 + c] & 7].map((s) => r[0x60 + 8 * s + c] & 127)) });
+        ev(key(c), { t, kind: "tl", tl: Math.min(...FM_CARRIER_SLOTS[r[0x20 + c] & 7].map((s) => r[0x60 + 8 * s + c] & 127)) });
       }
       if (a >= 0x28 && a < 0x38) {
         const c = a & 7;

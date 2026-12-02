@@ -10,7 +10,6 @@ import { EditorState, EditorSelection } from "../../live/vendor/codemirror.js";
 import { fieldsForAtom, findAtomAt, fieldAtOffset, clampField, fmtNum } from "../../live/src/editor/value-fields.js";
 import { ALG_CARRIERS, ALG_EDGES, ALG_LAYOUT, TWO_OP, fmParamToDefKey, replaceOrInsertDefParam, velSensText, defCloseAt, isFmVoiceDefNode } from "../../live/src/editor/fm-def.js";
 import { bracketField, closeOpenBrackets } from "../../live/src/editor/brackets.js";
-import { fmCarrierOpsForAlg } from "../../live/src/machine/chips/opn-regs.js";
 import { parse } from "../../live/src/lang/mmlisp-parser.js";
 
 let n = 0;
@@ -109,9 +108,7 @@ check("a def-fm found and its ) placed", () => {
 });
 
 // --- the algorithm tables ---------------------------------------------------
-check("the panel's carriers are the chip's", () => {
-  for (let alg = 0; alg < 8; alg++)
-    assert.deepEqual(ALG_CARRIERS[alg], fmCarrierOpsForAlg(alg).map((i) => i + 1), `alg ${alg}`);
+check("the algorithm tables agree", () => {
   assert.deepEqual(ALG_CARRIERS[TWO_OP], [2]);
   assert.equal(ALG_EDGES.length, ALG_CARRIERS.length);
   assert.equal(ALG_LAYOUT.length, ALG_CARRIERS.length);

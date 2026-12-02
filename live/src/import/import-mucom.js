@@ -14,7 +14,7 @@
 import { decodeMucomPcmBank } from "../audio/mucom-pcm.js";
 import { encodeWav } from "../audio/wav-encode.js";
 import { VEL_DB_PER_STEP } from "../ir/levels.js";
-import { fmCarrierOpsForAlg } from "../machine/chips/opn-regs.js";
+import { fmCarrierOpsForAlg, FM_CARRIER_NUMS } from "../machine/chips/opn-regs.js";
 import { PPQN, qstr, noteName } from "./import-song.js";
 import { lineItems } from "./import-shapes.js";
 import { ym2608 } from "../machine/chips/ym2608.js";
@@ -1826,7 +1826,7 @@ function renderOps(ops, ctx, out, depth = 0) {
         // y to it does not last; :tlN would. Dropped.
         const tlOp = op.t === "opReg" ? (op.name === "TL" ? op.op : null)
           : (op.reg & 0xf0) === 0x40 ? [1, 3, 2, 4][(op.reg >> 2) & 3] : null;
-        if (tlOp != null && ctx.voiceAlg != null && ALG_CARRIERS[ctx.voiceAlg].includes(tlOp)) break;
+        if (tlOp != null && ctx.voiceAlg != null && FM_CARRIER_NUMS[ctx.voiceAlg].includes(tlOp)) break;
         const toks = op.t === "opReg" ? opRegTokens(op.name, op.op, op.val) : rawRegTokens(op.reg, op.val);
         if (toks) out.push(toks);
         else warnOnce(ctx.warnings, `y${op.name ?? op.reg}`, `register write y${op.name ?? op.reg} has no MMLisp parameter; dropped`);
@@ -2482,8 +2482,6 @@ function dtFromReg(r) {
   return r & 4 ? -(r & 3) : r & 3;
 }
 
-// The carriers of each algorithm, by MMLisp operator number.
-const ALG_CARRIERS = [[4], [4], [4], [4], [2, 4], [2, 3, 4], [2, 3, 4], [1, 2, 3, 4]];
 // mucom never plays a voice's carrier levels: its volume writes every carrier
 // TL with one table value, FMVDAT[v+4] (music.asm STVOL/STV2), 2 at v15 and
 // about 2 dB a step below — the same ladder as :vel. So a song's voices get
@@ -2493,7 +2491,7 @@ const MUCOM_CARRIER_TL = 2;
 
 function voiceToDef(label, v, { mucomLevels = false } = {}) {
   const parts = [`:alg ${clamp(v.alg, 0, 7)} :fb ${clamp(v.fb, 0, 7)}`];
-  const carriers = mucomLevels ? ALG_CARRIERS[clamp(v.alg, 0, 7)] : [];
+  const carriers = mucomLevels ? FM_CARRIER_NUMS[clamp(v.alg, 0, 7)] : [];
   for (let op = 0; op < 4; op++) {
     const n = op + 1;
     const o = carriers.includes(n) ? { ...v.ops[op], tl: MUCOM_CARRIER_TL } : v.ops[op];

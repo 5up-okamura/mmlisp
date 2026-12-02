@@ -16,6 +16,7 @@
 
 import { parse } from "../lang/mmlisp-parser.js";
 import { programOf } from "../machine/chips/gm-names.js";
+import { FM_CARRIER_NUMS } from "../machine/chips/opn-regs.js";
 import { fmInitVoice } from "../ir/fm-words.js";
 import { opllRomVoices, opllWordsAs4op, OPLL_ROM_NAMES } from "../machine/chips/ym2413.js";
 import { nearestVoiceOfWords } from "../import/import-fm-voices.js";
@@ -186,9 +187,7 @@ export function carrierMultiple(words) {
   return w.get(`FM_ML${mainCarrier(w)}`) ?? 1;
 }
 // The loudest carrier of a voice's full words.
-const mainCarrier = (w) => [...CARRIERS_OF[w.get("FM_ALG") ?? 7]].sort((a, b) => (w.get(`FM_TL${a}`) ?? 0) - (w.get(`FM_TL${b}`) ?? 0))[0];
-// Each algorithm's carriers, op 1-4 (fm-model.js CARRIERS, 1-based).
-const CARRIERS_OF = [[4], [4], [4], [4], [2, 4], [2, 3, 4], [2, 3, 4], [1, 2, 3, 4]];
+const mainCarrier = (w) => [...FM_CARRIER_NUMS[w.get("FM_ALG") ?? 7]].sort((a, b) => (w.get(`FM_TL${a}`) ?? 0) - (w.get(`FM_TL${b}`) ?? 0))[0];
 
 // ── A 4-op voice as the OPLL's two operators ────────────────────────────
 // Each algorithm's operators that modulate each carrier (op 1-4): the OPN's
@@ -237,7 +236,7 @@ export function opnAs2op(name, words) {
   return { text: `(def-fm ${name} init-fm${keyOf(words)} :fb ${fb} ${modLine}\n  ${op(car, false)})`, without };
 }
 function carrierMainOf(w) {
-  const carriers = CARRIERS_OF[w.get("FM_ALG") ?? 7];
+  const carriers = FM_CARRIER_NUMS[w.get("FM_ALG") ?? 7];
   return [...carriers].sort((a, b) => (w.get(`FM_TL${a}`) ?? 0) - (w.get(`FM_TL${b}`) ?? 0))[0];
 }
 

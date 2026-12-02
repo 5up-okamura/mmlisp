@@ -8,6 +8,7 @@
  * different patches lie 15–25 dB apart. No LFO, SSG-EG or detune.
  */
 import { midiToFnumBlock } from "../../ir/pitch.js";
+import { FM_CARRIER_OPS as CARRIERS } from "./opn-regs.js";
 
 export const RATE = 7670454 / 144;
 const LOGSIN = new Uint16Array(256), EXP = new Uint16Array(256);
@@ -41,8 +42,6 @@ export function egStep(rate, counter) { // the increment this EG tick, or 0
   const row = rate >= 60 ? 16 : 4 + ((rate - 48) >> 2) * 4 + (rate & 3);
   return EG_INC[row][counter & 7];
 }
-// the diagram's carriers per algorithm (op index 0..3 = op1..op4)
-export const CARRIERS = [[3], [3], [3], [3], [1, 3], [1, 2, 3], [1, 2, 3], [0, 1, 2, 3]];
 
 /**
  * patch: { alg, fb, ops: [{ ar, dr, sr, sl, rr, tl, ml, dt, ks }] } (op1..op4)
