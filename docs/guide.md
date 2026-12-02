@@ -1113,7 +1113,7 @@ A slot can also be a scale: `(def-val scale 2741 0..4095 :public)` and
 
 - `:from` / `:to` set the slider's endpoints (either direction); the
   positional value is the initial setting.
-- `$time` is built in: elapsed 60 Hz frames since playback started.
+- `$time` is built in: elapsed frames since playback started (60 a second; 50 on PAL).
 
 **The score's own values.** Without `:public` a `def-val` is a variable of
 the score: nothing the game sees (its slider is still there, so you can nudge

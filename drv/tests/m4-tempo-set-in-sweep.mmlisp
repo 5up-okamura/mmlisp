@@ -1,0 +1,4 @@
+; A tempo set while a tempo sweep is under way ends the sweep (opcodes.md
+; TEMPO_SET): the notes after it are the set tempo's, not the sweep's from it.
+(fm1 :tempo 120 :len 8 c :tempo (linear 120..60 :len 1) c c :tempo 180 c c c c c c)
+(sqr1 :len 8 e e e e e e e e e)

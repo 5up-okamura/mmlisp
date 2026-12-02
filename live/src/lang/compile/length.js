@@ -2,7 +2,7 @@
 // length token, a gate, a step; the note stream's tokens (a note, a rest,
 // a per-note length, an octave or velocity shift) and a MIDI note's name.
 
-import { FRAME_HZ_NTSC } from "../../ir/timing.js";
+import { FRAME_HZ_NTSC, PPQN } from "../../ir/timing.js";
 import { pitchToMidi } from "../../ir/pitch.js";
 import { pushDiag, atomValue, nodeSrc, describeNodeToken } from "./diag.js";
 import { evalLengthValue, isEvalHead, evalScalarValue, lookupBound } from "../mmlisp-eval.js";
@@ -10,7 +10,7 @@ import { evalLengthValue, isEvalHead, evalScalarValue, lookupBound } from "../mm
 // 96 ticks/quarter (384/whole). Divisible by both MMLisp's note fractions and
 // mucom's default 128-clock/whole grid (LCM 384), so imported 128th notes land
 // on exact ticks instead of rounding (1/128 whole = 3 ticks, not 1.5).
-export const PPQN = 96;
+export { PPQN };
 export const WHOLE_TICKS = PPQN * 4;
 
 // The frame clock this compile targets (driver.md §3.3). It is one number for

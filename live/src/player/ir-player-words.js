@@ -7,8 +7,8 @@
 import { toSlotValue, WAVE } from "../ir/ranges.js";
 import { VOL_UNITY } from "../ir/levels.js";
 import { sampleSweepPhase, sampleCurveUnit } from "../ir/curves.js";
-import { curveId, sweepFrameValue } from "../driver/mmb.js";
-import { isSongWord, SLOT_FREEING, DRIVER_SWEEP_CURVES, SWEEP, SONG } from "./ir-player-shared.js";
+import { curveId, sweepFrameValue, sweepAsWritten } from "../driver/mmb.js";
+import { isSongWord, SLOT_FREEING, SWEEP, SONG } from "./ir-player-shared.js";
 
 export const wordMethods = {
   // ---- a sweep ----
@@ -465,10 +465,9 @@ export const wordMethods = {
   // :phase/:rate) sample the float curve, which the driver lowers to a
   // nearest shape.
   _sweepAt(sw, frame) {
-    const id = DRIVER_SWEEP_CURVES.has(sw.curve) ? curveId(sw.curve) : null;
-    if (id != null && sw.params?.phase == null && sw.params?.rate == null)
+    if (sweepAsWritten(sw.curve, sw.params))
       return sweepFrameValue(
-        id, Math.round(sw.from), Math.round(sw.to), sw.baseFrames, !!sw.loop, frame,
+        curveId(sw.curve), Math.round(sw.from), Math.round(sw.to), sw.baseFrames, !!sw.loop, frame,
       );
     const phase = sampleSweepPhase(frame, sw.baseFrames, !!sw.loop, 0);
     return sw.from + (sw.to - sw.from) * sampleCurveUnit(sw.curve, phase, sw.params);

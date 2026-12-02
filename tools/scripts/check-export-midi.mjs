@@ -32,7 +32,7 @@ import { GM_PROGRAMS, GM_DRUM_NOTE, NAMED_VOICES, programOf } from "../../live/s
 import { OPLL_ROM_NAMES } from "../../live/src/machine/chips/ym2413.js";
 import { VRC7_ROM_NAMES } from "../../live/src/machine/chips/vrc7.js";
 import { parseMidi, analyzeMidi } from "../../live/src/import/import-midi.js";
-import { expandLoops } from "../../live/src/ir/timing.js";
+import { trackFlow } from "../../live/src/ir/timing.js";
 import { pitchToMidi } from "../../live/src/ir/pitch.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -67,13 +67,10 @@ function notesOf(events) {
   return out.sort((a, b) => a.on - b.on || a.key - b.key);
 }
 
-// The IR's onsets in a track's first pass (to its backward JUMP).
+// The IR's onsets in a track's first pass (to where it goes round).
 function irOnsets(track) {
-  const ev = expandLoops(track.events ?? []).sort((a, b) => a.tick - b.tick);
-  const markers = new Map(ev.filter((e) => e.cmd === "MARKER").map((e) => [e.args.id, e.tick]));
-  const jump = ev.filter((e) => e.cmd === "JUMP" && (markers.get(e.args.to) ?? Infinity) <= e.tick).map((e) => e.tick);
-  const end = jump.length ? Math.max(...jump) : Infinity;
-  return { end, notes: ev.filter((e) => (e.cmd === "NOTE_ON" || e.cmd === "PCM_NOTE_ON") && e.tick < end) };
+  const flow = trackFlow(track.events);
+  return { end: flow.loop?.toTick ?? Infinity, notes: flow.events.filter((e) => e.cmd === "NOTE_ON" || e.cmd === "PCM_NOTE_ON") };
 }
 
 // ── The corpus ──────────────────────────────────────────────────────────
@@ -213,9 +210,14 @@ const exported = (src) => {
 (fm2 :len 4 #top c c c (go top))`);
   assert.deepEqual(p.tracks[1].filter((e) => e.kind === "pc").map((e) => [e.tick, e.a]), [[0, 0], [192, 73]], "one flute, kept");
 }
-{ // A label inside (x 2 …): the loop is from its last copy.
-  const { out: o } = exported("(fm1 :len 4 (x 2 #top c) d (go top))\n(fm2 :len 4 c c c #y c (go y))");
-  assert.deepEqual(o.tracks[0].notes.map((n) => [n.on, n.key]), [[0, 60], [96, 60], [192, 62], [288, 60], [384, 62]]);
+{ // A go ahead leaves out what it passes; one back onto what has played is
+  // the loop, whatever was jumped over on the way (ir/timing.js trackFlow).
+  const { out: o } = exported("(fm1 :len 4 c (go b) #a d #b e (go a))\n(fm2 :len 4 c c c #y c (go y))");
+  assert.deepEqual(o.tracks[0].notes.map((n) => [n.on, n.key]), [[0, 60], [96, 64], [192, 62], [288, 64], [384, 62]]);
+}
+{ // A go and its label are in the same counted loop.
+  for (const src of ["(fm1 :len 4 (x 2 #top c) d (go top))", "(fm1 :len 4 #top c (x 2 d (go top)))", "(fm1 :len 4 (x 2 #a c) d (go a 2))"])
+    assert.deepEqual(compileMMLisp(src, "case.mmlisp").diagnostics.filter((d) => d.severity === "error").map((d) => d.code), ["E_GO_ACROSS_LOOP"], src);
 }
 { // A vol macro takes the fader's place: louder than :vol 16, it is CC7.
   const { parsed: p } = exported("(fm1 :len 4 :vol 16 (macro :vol [31 28 24]) c d)");

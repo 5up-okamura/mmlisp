@@ -145,6 +145,7 @@ vib, vib-delay, slide-up, drop; combine one of each; they work on FM too).
 | `(x 4 c d (break) e)` | the last pass stops at `(break)` |
 | `#top … (go top)` | jump back forever — the song loop |
 | `#verse … (go verse 2)` | the section plays twice |
+| `(go ahead)` | skips to a `#ahead` later in the track — a `go` and its label sit in the same `(x …)` |
 | `(trig 3)` | cue the game reads (§13) |
 
 ## Macros — per-note automation (§10)

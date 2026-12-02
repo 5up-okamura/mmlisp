@@ -289,6 +289,17 @@ export function curveId(name) {
   return CURVE_ID.linear;
 }
 
+// A sweep the driver computes as written (opcodes.md §8): one of its shapes
+// by name, with no :phase or :rate — its stream has no field for either. The
+// preview steps the driver's integers on such a sweep and plays any other as
+// written; the MMB export says the one it lowers to the nearest shape.
+const DRIVER_SWEEP_CURVES = new Set([
+  "linear", "ease-in", "ease-in-quad", "ease-out", "ease-out-quad",
+  "ease-inout", "ease-inout-quad", "sin", "triangle", "square", "saw", "ramp",
+]);
+export const sweepAsWritten = (curve, params) =>
+  DRIVER_SWEEP_CURVES.has(curve ?? "linear") && params?.phase == null && params?.rate == null;
+
 // ── Integer curve evaluation (opcodes.md §8, the sweep engine) ────────────
 // The driver evaluates curves integer-only from an 8-bit phase (0..255) to an
 // 8-bit unit (0..255). Seven of the eight shapes are computed (a multiply or a

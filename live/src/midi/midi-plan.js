@@ -49,7 +49,7 @@ import { GM_DRUM_NOTE, programOf } from "../machine/chips/gm-names.js";
 import { targetProfile } from "../machine/targets.js";
 import { pitchToMidi } from "../ir/pitch.js";
 import { snapNote, clampForTarget } from "../ir/ranges.js";
-import { expandLoops, FRAME_HZ_NTSC } from "../ir/timing.js";
+import { trackFlow, tempoMap, PPQN, FRAME_HZ_NTSC } from "../ir/timing.js";
 import { sampleCurveUnit } from "../ir/curves.js";
 import { VEL_DB_PER_STEP, VOL_STEP_DB, VOL_UNITY } from "../ir/levels.js";
 import { compileMMLisp } from "../lang/mmlisp2ir.js";
@@ -65,7 +65,7 @@ export function compileForMidi(src, name, options = {}) {
   return compileMMLisp(src, name, { ...options, voiceStamps: true, voiceHoist: false });
 }
 
-export const PPQN = 96;
+export { PPQN };
 const DRUM_CH = 9;
 const BEND_RANGES = [2, 12, 24];
 // Tracks that loop are written out to a common length, the LCM of their loops;
@@ -100,28 +100,15 @@ function scaleSample(sample, slot) {
   return sample < 0 ? -mag : mag;
 }
 
-// ── One track's events, played once through (ir-player _flattenTracks) ──
+// ── One track's events, played once through (ir/timing.js trackFlow) ──
 function flatten(track) {
-  const events = expandLoops(track.events ?? []).sort((a, b) => a.tick - b.tick);
-  const markers = new Map();
-  for (const e of events) if (e.cmd === "MARKER" && e.args?.id) markers.set(e.args.id, e.tick);
-  // The backward JUMP that goes furthest back is the track's loop.
-  let jumpTick = -1, to = null, best = Infinity;
-  for (const e of events) {
-    if (e.cmd !== "JUMP") continue;
-    const target = markers.get(e.args?.to) ?? -1;
-    if (target >= 0 && target <= e.tick && target < best) [best, jumpTick, to] = [target, e.tick, e.args.to];
-  }
-  const trimmed = jumpTick >= 0 ? events.filter((e) => e.tick <= jumpTick && e.cmd !== "JUMP") : events.filter((e) => e.cmd !== "JUMP");
-  const endTick = trimmed.reduce((m, e) => Math.max(m, e.tick + (Number(e.args?.length) || 0)), 0);
-  if (jumpTick < 0) return { events: trimmed, hasLoop: false, endTick };
-  const loopStartTick = best;
-  // The loop resumes AT the label: what is written before it on its tick ran once.
-  // A label inside a counted loop is written out once a pass: the loop's is
-  // the copy at loopStartTick, the last (markers keeps the last).
-  let loopStartIndex = trimmed.findIndex((e) => e.tick > loopStartTick || (e.cmd === "MARKER" && e.args?.id === to && e.tick === loopStartTick));
-  if (loopStartIndex < 0) loopStartIndex = trimmed.length;
-  return { events: trimmed, hasLoop: true, loopStartTick, loopStartIndex, loopDuration: Math.max(1, jumpTick - loopStartTick), endTick };
+  const flow = trackFlow(track.events);
+  if (!flow.loop) return { events: flow.events.filter((e) => e.cmd !== "JUMP"), hasLoop: false, endTick: flow.endTick };
+  // The loop's place among the events without the jumps a plan has no use for.
+  const head = flow.events[flow.loop.startIndex];
+  const events = flow.events.filter((e) => e.cmd !== "JUMP");
+  const { fromTick, toTick } = flow.loop;
+  return { events, hasLoop: true, loopStartTick: fromTick, loopStartIndex: events.indexOf(head), loopDuration: Math.max(1, toTick - fromTick), endTick: flow.endTick };
 }
 
 // A looping track's passes, up to `endTick`; each event knows its pass.
@@ -137,69 +124,6 @@ function unroll(f, endTick) {
     for (const e of body) if (e.tick + shift < endTick) out.push({ ...e, tick: e.tick + shift, _pass: k, _body: true });
   }
   return out.sort((a, b) => a.tick - b.tick);
-}
-
-// ── The tempo map ───────────────────────────────────────────────────────
-// Points { tick, bpm }, each holding to the next; a sweep a point a frame.
-function tempoMap(allEvents, frameHz, loopStart = null) {
-  const evs = allEvents.filter((e) => e.cmd === "TEMPO_SET" || e.cmd === "TEMPO_SWEEP").sort((a, b) => a.tick - b.tick);
-  const opening = evs.find((e) => e.tick === 0 && e.cmd === "TEMPO_SET")?.args?.bpm ?? 120;
-  let pts = [{ tick: 0, bpm: opening }];
-  for (const e of evs) {
-    pts = pts.filter((p) => p.tick < e.tick); // a set cancels what was ahead of it
-    if (e.cmd === "TEMPO_SET") {
-      const bpm = Number(e.args?.bpm);
-      if (bpm > 0) pts.push({ tick: e.tick, bpm, forced: e.tick === loopStart && !!e._body });
-      continue;
-    }
-    const { from, to, len, curve = "linear", params } = e.args ?? {};
-    if (!(from > 0) || !(to > 0) || !(len > 0)) continue;
-    // The length as frames at the average tempo, as the driver counts it.
-    const frames = Math.max(1, Math.round((len * 60 * frameHz) / (((from + to) / 2) * PPQN)));
-    let t = e.tick;
-    for (let i = 0; i < frames && t < e.tick + len; i++) {
-      const bpm = from + (to - from) * sampleCurveUnit(curve, frames <= 1 ? 1 : i / (frames - 1), params);
-      pts.push({ tick: t, bpm, forced: i === 0 && e.tick === loopStart && !!e._body });
-      t += (bpm * PPQN) / 60 / frameHz;
-    }
-    pts.push({ tick: e.tick + len, bpm: to });
-  }
-  if (!pts.length || pts[0].tick > 0) pts.unshift({ tick: 0, bpm: opening });
-  // Same tick: the last write stands.
-  const merged = [];
-  for (const p of pts) {
-    if (merged.length && Math.abs(merged.at(-1).tick - p.tick) < 1e-9) merged[merged.length - 1] = { ...p, forced: p.forced || merged.at(-1).forced };
-    else merged.push(p);
-  }
-  let sec = 0;
-  for (let i = 0; i < merged.length; i++) {
-    merged[i].sec = sec;
-    const next = merged[i + 1];
-    if (next) sec += ((next.tick - merged[i].tick) * 60) / (merged[i].bpm * PPQN);
-  }
-  const segAtTick = (tick) => {
-    let lo = 0, hi = merged.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (merged[mid].tick <= tick) lo = mid;
-      else hi = mid - 1;
-    }
-    return merged[lo];
-  };
-  const segAtSec = (s) => {
-    let lo = 0, hi = merged.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (merged[mid].sec <= s) lo = mid;
-      else hi = mid - 1;
-    }
-    return merged[lo];
-  };
-  return {
-    points: merged,
-    secAt: (tick) => { const p = segAtTick(tick); return p.sec + ((tick - p.tick) * 60) / (p.bpm * PPQN); },
-    tickAt: (s) => { const p = segAtSec(s); return p.tick + ((s - p.sec) * p.bpm * PPQN) / 60; },
-  };
 }
 
 // ── A parameter over time ───────────────────────────────────────────────
@@ -701,12 +625,14 @@ export function midiPlan(ir, { vals: given = {} } = {}) {
   }
   const played = flat.map((f) => unroll(f, endTick));
 
-  const tempo = tempoMap(played.flat(), frameHz, loopStart);
+  // A tempo written at the loop point is kept though it repeats the value: it
+  // is what a pass after the first starts from.
+  const tempo = tempoMap(played.flat(), frameHz, (e) => e.tick === loopStart && !!e._body);
   const ctx = {
     frameHz, endTick, note, loopStart, unnamed: new Set(),
     secAt: tempo.secAt,
     tickAt: tempo.tickAt,
-    bpmAt: (tick) => tempo.points.findLast((p) => p.tick <= tick)?.bpm ?? 120,
+    bpmAt: tempo.bpmAt,
     slotAt: () => 0,
     lenFromSlot: () => 1,
     master: [[0, VOL_UNITY]],

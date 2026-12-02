@@ -14,7 +14,7 @@ import { DEFAULT_TARGET as DEFAULT_TARGET_NAME, targetProfile, partsWithSetting,
 import { opllRomVoices } from "../machine/chips/ym2413.js";
 import { parse } from "./mmlisp-parser.js";
 import { WAVE } from "../ir/ranges.js";
-import { expandLoops, FRAME_HZ_NTSC, FRAME_HZ_PAL } from "../ir/timing.js";
+import { expandLoops, songTempo, FRAME_HZ_NTSC, FRAME_HZ_PAL } from "../ir/timing.js";
 import { resetDrawStreams, enterScoreSeeds, buildTempoSweepFromCurve } from "./compile/curves.js";
 import { collectDefs, resolveSampleExtends, parseSampleDef, resolveSampleEffects, SE_FORBIDDEN_TARGETS } from "./compile/defs.js";
 import { nodeSrc, atomValue, parseNumberLike, pushDiag, parseIntLike } from "./compile/diag.js";
@@ -84,7 +84,11 @@ export function compileMMLisp(src, filename = "untitled.mmlisp", options = {}) {
     // twice: the first pass finds every track's tempo changes, the second
     // converts each length at the tempo the song has at its tick (§4).
     const first = compileScore(src, filename, options, wantHz, null);
-    const tempoAt = songTempoMap(first.ir, first.openingBpm);
+    // (None when nothing changes the tempo after tick 0 and the song opens
+    // at the tempo the first pass read ahead: a tempo written as an
+    // expression, or in a let, is not.)
+    const tempo = songTempo(first.ir?.tracks, wantHz);
+    const tempoAt = tempo.points.length > 1 || tempo.opening !== first.openingBpm ? tempo.bpmAt : null;
     const { openingBpm: _o, ...result } = tempoAt
       ? compileScore(src, filename, options, wantHz, tempoAt)
       : first;
@@ -92,34 +96,6 @@ export function compileMMLisp(src, filename = "untitled.mmlisp", options = {}) {
   } finally {
     setCompileFrameHz(prevHz);
   }
-}
-
-// The song's tempo at a tick, from every track's TEMPO_SET / TEMPO_SWEEP
-// (a sweep counts at its end tempo from its start, as a track's own does),
-// last writer winning at a tick in track order — or null when nothing changes
-// the tempo after tick 0 and the song opens at the tempo the first pass read
-// ahead (`opening`: a tempo written as an expression, or in a let, is not).
-function songTempoMap(ir, opening) {
-  const changes = [];
-  (ir?.tracks ?? []).forEach((tr, ti) =>
-    !tr.se && (tr.events ?? []).forEach((ev, ei) => {
-      const bpm =
-        ev.cmd === "TEMPO_SET" ? Number(ev.args?.bpm)
-          : ev.cmd === "TEMPO_SWEEP" ? Number(ev.args?.to ?? ev.args?.from) : NaN;
-      if (bpm > 0) changes.push({ tick: ev.tick ?? 0, ti, ei, bpm });
-    }),
-  );
-  changes.sort((a, b) => a.tick - b.tick || a.ti - b.ti || a.ei - b.ei);
-  const atZero = changes.filter((c) => c.tick === 0).at(-1)?.bpm ?? 120;
-  if (!changes.some((c) => c.tick > 0) && atZero === opening) return null;
-  return (tick) => {
-    let bpm = null;
-    for (const c of changes) {
-      if (c.tick > tick) break;
-      bpm = c.bpm;
-    }
-    return bpm;
-  };
 }
 
 function compileScore(src, filename, options, frameHz, tempoAt) {

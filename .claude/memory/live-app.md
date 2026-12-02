@@ -200,33 +200,17 @@ sample-bank.js's (`playedSampleFiles`, `sliceSample`), a host reading and
 decoding — an unreadable file stops a build and a gate, and is a warning in
 the page's log and the MCP render's result.
 
-Found and reproduced (2026-12-02), waiting on the user's rulings below:
-- A `go` across a `(x N)`'s edge (a label inside one, jumped to from
-  outside, or a `go` out of one): the driver's LOOP_END acts on its control
-  stack's top (mmlispseq.c), so it falls through or leaks an entry; the
-  preview restarts from the first copy on the last copy's clock.
-- A forward `(go)` (the driver jumps, the preview / MIDI plan / score-port
-  play on), two backward ones (the driver loops the inner for ever), a count
-  over 255 (the exporter clamps with a warning; imports' folds have no cap).
-- "The tempo at a tick" has seven readers (mmlisp2ir `songTempoMap`,
-  export-mmb `buildTempoTimeline`, layers.js `warnSongWrites`, midi-plan
-  `tempoMap`, the player, voice-hoist, app.js `openingBpm` /
-  `irInitialBpm`): export-mmb's takes def-se tracks, it and the compiler's
-  read ticks before `(x N)` is played out, and each counts a sweep its own
-  way. The flow's reading has eight (ir-player, midi-plan, score-port twice,
-  layers.js, edit-tools, export-mmb, the MCP server). The plan: `trackFlow`
-  then `tempoMap` in ir/timing.js, flow first (a tempo is the one passed).
-  A note inside a folded `(x N)` has one length whatever the pass's tempo.
-- A curve macro's samples are not rounded in the preview (`:semi` slides,
-  where the driver steps semitones); an easing or `:phase` / `:rate` the
-  driver has not is lowered in silence (the warning belongs to the MMB
-  export, not the compile: the preview and the VGM play it as written).
-- `$time`: language.md says 60 Hz frames, ir.md and the driver the score's
-  frameHz; the preview counts 60.
+Flow and tempo have one reader each (ir/timing.js `trackFlow`, `tempoMap` /
+`songTempo`). What they leave:
+- The tempo map's ticks are the events' as written for the compiler's second
+  pass and the MMB export (a length's ticks → frames): a tempo written after
+  an `(x N)` on one track is read at its written tick by another, and a note
+  inside a folded `(x N)` has one length whatever the pass's tempo. The MIDI
+  plan hands the events as played and has neither.
+- voice-hoist's `maxTicksPerFrame` reads the fastest tempo itself (every
+  track's, an effect's too — a different question from the map's).
+- layers.js `loopOf` reads a layered channel's one loop from the written
+  form (its MARKER and JUMP events, to merge them), not from `trackFlow`.
 - MDX notes: `NOTE_MIDI = 15` is right if MXDRV writes KF 5 for a note
   ((n<<6)+5 — from memory, not checked against its source); the comment at
   import-mdx.js says KC 0.
-
-Rulings asked for, unanswered: a `go` across a `(x N)`'s edge as a compile
-error; a count over 255 as a compile error with imports folding to 255; a
-`:semi` curve stepping semitones in the preview; `$time` in frameHz.

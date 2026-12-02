@@ -1097,7 +1097,8 @@ host write ends the score's sweep of that slot.
   runtime parameter write (§5.1). `vel`/`oct` resolve at compile time — a
   number, a `let` name, an expression, or a curve or a vector read note by
   note (§5.4) — so a `$` there is `E_VALUE_COMPILE_TIME`.
-- `$time` is built in: elapsed 60 Hz frames since playback started, read-only.
+- `$time` is built in: elapsed frames since playback started — the machine's
+  refreshes, 60 a second and 50 on PAL (§4) — read-only.
 - An undefined `$name` raises `E_VAL_UNDEFINED`.
 - A slot is a signed 16-bit integer, and that is its only bound: a host
   `setVal` is rounded and clamped to i16, and a non-finite write is ignored,
@@ -2034,13 +2035,24 @@ the phrase.
   as `(x N …)`, so the label and the `go` may live in different forms of the
   same channel. The `#label` must **precede** the counted `go` (a backward
   jump); a forward counted `(go label N)` is unsupported (`E_GO_FORWARD_COUNT`).
-  Infinite `(go label)` may jump either direction.
+  Infinite `(go label)` may jump either direction: one ahead leaves out what
+  it passes, one back is the track's loop — the first the track reaches, so
+  what is written after it plays only if something jumps there.
+- **A `go` and its label are in the same counted loop.** A jump into an
+  `(x N …)` (or a `#label … (go label N)` section) from outside it, out of
+  one, or a counted `go` whose section starts inside one and ends outside, is
+  `E_GO_ACROSS_LOOP`: the loop's passes are counted in order, and a jump over
+  its edge has none to count. An endless `#a … (go a)` wholly inside a
+  counted loop, and a counted loop inside an endless one, are fine.
 - **A counted `go` closes its label.** It binds to the nearest `#label` of
   that name before it — always one, since it only jumps back — and the name
   is free again after it: `#a c (go a 2) #a e (go a 2)` is two loops, and a
   section or parametric def holding one may be written twice. Any other
   duplicate — a label an infinite `(go label)` jumps to, or one nothing
   closes — has no one place to jump to, and is `E_MARKER_DUP`.
+- A count has no limit of the language's; MMLispDRV's stream counts to 255,
+  so the MMB export refuses a longer loop (`E_MMB_LOOP_COUNT`) — write it as
+  two loops, or one inside another.
 - `go` arity: label plus optional positive count (`E_GO_NO_LABEL`,
   `E_GO_ARITY`, `E_GO_COUNT`). A `go` without a matching label is
   `E_JUMP_UNRESOLVED`. A label is a compile-time name: the jump is a resolved

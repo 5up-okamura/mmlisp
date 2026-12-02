@@ -2,7 +2,7 @@
 // shared onto one channel, counted loops written out, the checks a track
 // and the song's words must pass.
 
-import { expandLoops } from "../../ir/timing.js";
+import { expandLoops, songTempo } from "../../ir/timing.js";
 import { pushDiag } from "./diag.js";
 import { isSongTarget } from "./keywords.js";
 import { WHOLE_TICKS, PPQN, shiftPitch } from "./length.js";
@@ -49,11 +49,7 @@ export function warnSharedChannels(tracks, target, diagnostics) {
 }
 
 export function warnSongWrites(tracks, diagnostics, frameHz) {
-  const tempos = tracks
-    .flatMap((t) => t.events.filter((e) => e.cmd === "TEMPO_SET"))
-    .map((e) => [e.tick, e.args?.bpm ?? 120])
-    .sort((a, b) => a[0] - b[0]);
-  const bpmAt = (tick) => tempos.reduce((bpm, [t, b]) => (t <= tick ? b : bpm), 120);
+  const { bpmAt } = songTempo(tracks, frameHz);
   const ticksOf = (ev) => {
     const n = Number(ev.args?.frames ?? 1);
     return ev.args?.lenFrames ? (n * bpmAt(ev.tick) * PPQN) / (60 * frameHz) : n;
@@ -469,8 +465,29 @@ export function convertCountedJumps(track) {
 export function validateTrack(track, diagnostics) {
   const markers = new Map();
   const pendingJumps = [];
+  // The counted loops an event is written in, outermost first: a `go` and its
+  // label are in the same one — the driver's loop is a stack its stream
+  // pushes and pops in order (opcodes.md §3), which a jump over a loop's edge
+  // would leave a pass short or an entry deep.
+  const inside = [];
+  const loopsOf = new Map(); // a MARKER or JUMP → the loops it is in
+  const crossed = new Set(); // loops a mismatched end closed with its own
+  const across = (e, what) =>
+    pushDiag(diagnostics, "error", "E_GO_ACROSS_LOOP",
+      `${what} crosses the edge of a counted loop: a go and its label are written in the same (x N …) or #label … (go label N)`,
+      e.src, track.scoreChannel);
 
   for (const e of track.events) {
+    if (e.cmd === "LOOP_BEGIN") inside.push(e.args?.id);
+    else if (e.cmd === "LOOP_END") {
+      const at = inside.lastIndexOf(e.args?.id);
+      if (at === inside.length - 1) inside.pop();
+      else if (at >= 0) {
+        // It closes over loops still open: said once, here.
+        across(e, "a counted loop");
+        for (const id of inside.splice(at)) crossed.add(id);
+      } else if (!crossed.has(e.args?.id)) across(e, "a counted loop");
+    } else if (e.cmd === "MARKER" || e.cmd === "JUMP") loopsOf.set(e, inside.join(" "));
     if (e.cmd === "MARKER") {
       const id = e.args?.id;
       if (markers.has(id)) {
@@ -483,7 +500,7 @@ export function validateTrack(track, diagnostics) {
           track.scoreChannel,
         );
       } else {
-        markers.set(id, true);
+        markers.set(id, loopsOf.get(e));
       }
     }
     if (e.cmd === "JUMP") {
@@ -501,6 +518,8 @@ export function validateTrack(track, diagnostics) {
         j.src,
         track.scoreChannel,
       );
+    } else if (j.args.repeat == null && markers.get(j.args.to) !== loopsOf.get(j)) {
+      across(j, `(go ${j.args.to})`);
     } else if (j.args.repeat != null) {
       // A counted `(go label N)` whose marker is forward: convertCountedJumps
       // only rewrites *backward* counted jumps into LOOP_BEGIN/LOOP_END, and a

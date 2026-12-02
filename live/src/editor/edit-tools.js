@@ -12,6 +12,7 @@ import { macroCurveSteps } from "../lang/compile/curves.js";
 import { waveCurveSteps } from "../lang/compile/voices.js";
 import { dirnamePosix, importKeyOf, isAbsolutePath, resolveSamplePath } from "../lang/compile/imports.js";
 import { MACRO_TARGET_RANGE, WAVE } from "../ir/ranges.js";
+import { trackFlow } from "../ir/timing.js";
 import { channelForms, lineStarts, nodeSpan } from "../lang/score-text.js";
 
 // Labels written in a channel's forms, anywhere in them (#name atoms).
@@ -130,13 +131,8 @@ export function loopSelection(text, selFrom, selTo) {
 export function loopLengths(ir) {
   const out = {};
   for (const t of ir?.tracks ?? []) {
-    const marks = new Map();
-    for (const e of t.events) if (e.cmd === "MARKER") marks.set(e.args?.id, e.tick);
-    for (const e of t.events) {
-      if (e.cmd !== "JUMP" || !marks.has(e.args?.to)) continue;
-      const len = e.tick - marks.get(e.args.to);
-      if (len > 0) out[t.scoreChannel ?? t.channel] = len;
-    }
+    const { loop } = trackFlow(t.events);
+    if (loop && loop.toTick > loop.fromTick) out[t.scoreChannel ?? t.channel] = loop.toTick - loop.fromTick;
   }
   return out;
 }

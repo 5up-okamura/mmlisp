@@ -21,7 +21,7 @@ import { midiToHz, pitchToMidi } from "../ir/pitch.js";
 import { velK, levelSteps, levelGain, VOL_UNITY } from "../ir/levels.js";
 import { sampleCurveUnit } from "../ir/curves.js";
 import { buildChannelRegState, fmCarrierOpsForAlg } from "../machine/chips/opn-regs.js";
-import { KEY_OFF_LEAD_SECS, KEY_ORDER_EPS_SECS, HOLD_FRAMES, expandLoops } from "../ir/timing.js";
+import { KEY_OFF_LEAD_SECS, KEY_ORDER_EPS_SECS, HOLD_FRAMES, expandLoops, trackFlow, tempoMap } from "../ir/timing.js";
 import { toneLaneOf, targetProfile, notYet } from "../machine/targets.js";
 import { curveId, sweepFrameValue, bpmToTickIncrement, tickIncrementToBpm } from "../driver/mmb.js";
 import { FM_OPS, FM_OP_REGS, fmInitVoice, fmOpWord, fmChannelWord } from "../ir/fm-words.js";
@@ -265,19 +265,10 @@ export class IRPlayer {
     return this;
   }
 
+  // The opening tempo of the tracks played — the song's, or one effect's
+  // parts (songOrEffectIr) — on the driver's clock.
   _resolveInitialTempo(irObj) {
-    // Last tick-0 TEMPO_SET wins (track order), matching the last-writer-wins
-    // resolution of mid-track tempo dispatch across parallel tracks.
-    let bpm = 120;
-    for (const track of irObj?.tracks ?? []) {
-      for (const ev of track.events ?? []) {
-        if (ev?.cmd !== "TEMPO_SET") continue;
-        if ((ev.tick ?? 0) !== 0) continue;
-        const v = Number(ev.args?.bpm);
-        if (Number.isFinite(v) && v > 0) bpm = v;
-      }
-    }
-    return drvBpm(bpm);
+    return drvBpm(tempoMap((irObj?.tracks ?? []).flatMap((t) => t.events ?? [])).opening);
   }
 
   setPcmBankRate(rateHz) {
@@ -1677,16 +1668,16 @@ export class IRPlayer {
       // FM channel; a sample voice, which the worklet keys loop-voice
       // replacement on) or _psgCh.
       const isPsg = route.core === "psg";
-      const flatEvs = this._expandLoops(track.events ?? []);
-      const events = flatEvs
-        .map((ev) => ({
-          ...ev,
-          _route: route,
-          _chIndex: isPsg ? 0 : route.lane,
-          _trackIndex: ti,
-          _psgCh: isPsg ? route.lane : null,
-        }))
-        .sort((a, b) => a.tick - b.tick);
+      // The events in the order they play, and the track's loop (trackFlow).
+      const flow = trackFlow(track.events);
+      const events = flow.events.map((ev) => ({
+        ...ev,
+        _route: route,
+        _chIndex: isPsg ? 0 : route.lane,
+        _trackIndex: ti,
+        _psgCh: isPsg ? route.lane : null,
+      }));
+      const loopHead = flow.loop ? events[flow.loop.startIndex] : null;
       // Where the track's time is not a note's, a rest's or a tie's (a
       // layered `:prio` track's gaps), a rest — as the driver's stream has
       // one there (export-mmb.js syncClock) — and the track's end, where a
@@ -1703,71 +1694,14 @@ export class IRPlayer {
       }
       if (events.length) events.push({ tick: clock, cmd: "TRACK_END", ...own });
 
-      // For looped playback, restart from the last backward JUMP target marker
-      // (a backward jump is one whose target marker tick < the JUMP tick).
-      // Forward jumps (a `(go …)` to a later label) are ignored for loop detection.
-      let jumpTick = -1;
-      let jumpTarget = null;
-
-      // Build a quick label→tick map from MARKER events
-      const markerTicks = new Map();
-      for (const ev of events) {
-        if (ev.cmd === "MARKER" && ev.args?.id) {
-          markerTicks.set(ev.args.id, ev.tick);
-        }
-      }
-
-      // Pick the backward JUMP with the smallest target tick (outermost / main loop).
-      // Multiple backward JUMPs can exist (two `(go …)` to different labels);
-      // the one that jumps furthest back defines the structural loop boundary.
-      let bestTargetTick = Infinity;
-      for (let i = 0; i < events.length; i++) {
-        if (events[i].cmd === "JUMP") {
-          const to = events[i].args?.to ?? null;
-          const targetTick = to !== null ? (markerTicks.get(to) ?? -1) : -1;
-          if (
-            targetTick >= 0 &&
-            targetTick <= events[i].tick &&
-            targetTick < bestTargetTick
-          ) {
-            bestTargetTick = targetTick;
-            jumpTick = events[i].tick;
-            jumpTarget = to;
-          }
-        }
-      }
-
-      let loopStartTick = 0;
-      if (jumpTick >= 0 && jumpTarget) {
-        for (let i = events.length - 1; i >= 0; i--) {
-          if (
-            events[i].tick <= jumpTick &&
-            events[i].cmd === "MARKER" &&
-            events[i].args?.id === jumpTarget
-          ) {
-            loopStartTick = events[i].tick;
-            break;
-          }
-        }
-      }
-
-      // Truncate events after the backward JUMP so sections past it (reached
-      // only by a jump to their label) are not played in normal linear flow.
-      const trimmedEvents =
-        jumpTick >= 0 ? events.filter((ev) => ev.tick <= jumpTick) : events;
-
       // The loop resumes AT the label: what is written before it on the same
       // tick — a leading :tempo, :lfo-rate, voice or level — ran once and is
       // not replayed, as the driver resumes at the label's stream offset
-      // (export-mmb MARKER). Without a label (no backward jump) nothing loops.
-      let loopStartIndex = 0;
-      for (let i = 0; i < trimmedEvents.length; i++) {
-        const e = trimmedEvents[i];
-        if (e.tick > loopStartTick || (e.cmd === "MARKER" && e.args?.id === jumpTarget)) {
-          loopStartIndex = i;
-          break;
-        }
-      }
+      // (export-mmb MARKER). A track with no loop ends.
+      const trimmedEvents = events;
+      const jumpTick = flow.loop ? flow.loop.toTick : -1;
+      const loopStartTick = flow.loop ? flow.loop.fromTick : 0;
+      const loopStartIndex = loopHead ? events.indexOf(loopHead) : 0;
 
       const lastTick =
         trimmedEvents.length > 0

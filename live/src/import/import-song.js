@@ -16,8 +16,10 @@
 // ---------------------------------------------------------------------------
 
 import { targetProfile } from "../machine/targets.js";
+import { LOOP_COUNT_MAX } from "../ir/ranges.js";
+import { PPQN } from "../ir/timing.js";
 
-export const PPQN = 96; // must match mmlisp2ir.js
+export { PPQN };
 // A rhythm sound's ring time (rhythm-rom.js RHYTHM_SOUNDS) as the :gate its layer's hits hold the line for.
 export const ringGate = (s, bpm) => `:gate ${Math.max(1, Math.round((s.ringMs / 1000) * ((bpm ?? 120) / 60) * PPQN))}t`;
 /** The time base estimateGrid works in: onsets in samples at this rate. */
@@ -402,7 +404,7 @@ export function emitPhrased(song) {
     for (let i = 0; i < order.length; i++) {
       if (i === tr.loopIndex) items.push(["#top", ...(tr.loopTokens ?? [])].join(" "));
       let n = 1;
-      while (i + n < order.length && order[i + n] === order[i] && i + n !== tr.loopIndex) n++;
+      while (n < LOOP_COUNT_MAX && i + n < order.length && order[i + n] === order[i] && i + n !== tr.loopIndex) n++;
       items.push(n > 1 ? `(x ${n} ${order[i]})` : order[i]);
       i += n - 1;
     }
@@ -713,7 +715,7 @@ function foldRepeats(items) {
         for (let L = 1; L <= MAX_BLOCK && i + L <= items.length; L++) {
           if (items[i + L - 1].tieLoop) continue; // it must stay before the bar it ties into
           let n = 1;
-          while (i + (n + 1) * L <= items.length && sameRun(items, i, i + n * L, L)) n++;
+          while (n < LOOP_COUNT_MAX - 1 && i + (n + 1) * L <= items.length && sameRun(items, i, i + n * L, L)) n++; // − 1: a (break) pass
           let k = 0;
           while (!tieLed && k < L - 1 && i + n * L + k < items.length && items[i + n * L + k].key === items[i + k].key) k++;
           if (k && items[i + k - 1].tieLoop) k = 0;

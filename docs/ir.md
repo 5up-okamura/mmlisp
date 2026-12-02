@@ -275,7 +275,7 @@ the flattened runtime schedule.
 | Cmd      | Args                       | Semantics                                                                 |
 | -------- | -------------------------- | --------------------------------------------------------------------------- |
 | `MARKER` | `{ id }`                   | Label from `#name`, or the anchor of an uncounted `(x …)` (`"(x N)"`) — a `JUMP` target; emits no stream bytes. |
-| `JUMP`   | `{ to }`                   | `to`: marker id. A **backward** `JUMP` is the track's structural loop point. A counted `(go label N)` never reaches the IR as a `JUMP`: it becomes `LOOP_BEGIN`/`LOOP_END` (a forward one is `E_GO_FORWARD_COUNT` and dropped). |
+| `JUMP`   | `{ to }`                   | `to`: marker id. Followed where it is reached: one ahead leaves out what it passes, one back onto what has played is the track's loop. A counted `(go label N)` never reaches the IR as a `JUMP`: it becomes `LOOP_BEGIN`/`LOOP_END` (a forward one is `E_GO_FORWARD_COUNT` and dropped). |
 | `TRIG`   | `{ code }`                 | `(trig N)`: id 0..63 — a music→game sync point written to the track's status byte (opcodes.md §3.1). Never a jump target. |
 
 ```json
@@ -283,10 +283,13 @@ the flattened runtime schedule.
 { "tick": 768, "cmd": "JUMP",   "args": { "to": "loop" } }
 ```
 
-Notes: tracks loop **independently**; the player picks the backward `JUMP`
-with the earliest target tick as the loop boundary, trims events after it,
-and re-anchors each iteration. Duplicate marker ids and unresolved jump
-targets are compile diagnostics (`E_MARKER_DUP`, `E_JUMP_UNRESOLVED`).
+Notes: tracks loop **independently**. Every reader takes a track's flow from
+`trackFlow` (`live/src/ir/timing.js`), the driver's reading of its stream:
+the counted loops written out, each `JUMP` followed, the events on the ticks
+they play at — the first jump back onto what has played closes the loop, and
+what is written past it never plays. Duplicate marker ids, unresolved jump
+targets and a jump over a counted loop's edge are compile diagnostics
+(`E_MARKER_DUP`, `E_JUMP_UNRESOLVED`, `E_GO_ACROSS_LOOP`).
 
 ### 5.6 PARAM_SET
 

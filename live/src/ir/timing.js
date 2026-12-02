@@ -17,6 +17,9 @@ import { sampleCurveUnit } from "./curves.js";
 export const FRAME_HZ_NTSC = 60;
 export const FRAME_HZ_PAL = 50;
 
+// Ticks to a quarter note.
+export const PPQN = 96;
+
 // Lead time in seconds before gate boundary for FM key-off writes.
 // Gives the FM envelope time to start decaying before the note technically ends.
 export const KEY_OFF_LEAD_SECS = 0.005;
@@ -148,6 +151,121 @@ export function expandLoops(events) {
   return expand(events, 0).events;
 }
 
+// The tempo over a run of events, as the driver's clock moves (mmlispseq.c):
+// points { tick, bpm }, each holding to the next — a set at its tick, a
+// sweep a point a frame, a set ending a sweep under way; at one tick the last
+// written stands. The ticks are the events': a reader that wants the tempo a
+// loop's later pass plays at hands the events as played (trackFlow).
+// `forced(ev)` marks a write's first point for the caller (midi-plan).
+export function tempoMap(allEvents, frameHz = FRAME_HZ_NTSC, forced = () => false) {
+  const evs = allEvents.filter((e) => e.cmd === "TEMPO_SET" || e.cmd === "TEMPO_SWEEP").sort((a, b) => a.tick - b.tick);
+  const opening = evs.find((e) => e.tick === 0 && e.cmd === "TEMPO_SET")?.args?.bpm ?? 120;
+  let pts = [{ tick: 0, bpm: opening }];
+  for (const e of evs) {
+    pts = pts.filter((p) => p.tick < e.tick); // a set cancels what was ahead of it
+    if (e.cmd === "TEMPO_SET") {
+      const bpm = Number(e.args?.bpm);
+      if (bpm > 0) pts.push({ tick: e.tick, bpm, forced: forced(e) });
+      continue;
+    }
+    const { from, to, len, curve = "linear", params } = e.args ?? {};
+    if (!(from > 0) || !(to > 0) || !(len > 0)) continue;
+    // The length as frames at the average tempo, as the driver counts it.
+    const frames = Math.max(1, Math.round((len * 60 * frameHz) / (((from + to) / 2) * PPQN)));
+    let t = e.tick;
+    for (let i = 0; i < frames && t < e.tick + len; i++) {
+      const bpm = from + (to - from) * sampleCurveUnit(curve, frames <= 1 ? 1 : i / (frames - 1), params);
+      pts.push({ tick: t, bpm, forced: i === 0 && forced(e) });
+      t += (bpm * PPQN) / 60 / frameHz;
+    }
+    pts.push({ tick: e.tick + len, bpm: to });
+  }
+  if (!pts.length || pts[0].tick > 0) pts.unshift({ tick: 0, bpm: opening });
+  // Same tick: the last write stands.
+  const merged = [];
+  for (const p of pts) {
+    if (merged.length && Math.abs(merged.at(-1).tick - p.tick) < 1e-9) merged[merged.length - 1] = { ...p, forced: p.forced || merged.at(-1).forced };
+    else merged.push(p);
+  }
+  let sec = 0;
+  for (let i = 0; i < merged.length; i++) {
+    merged[i].sec = sec;
+    const next = merged[i + 1];
+    if (next) sec += ((next.tick - merged[i].tick) * 60) / (merged[i].bpm * PPQN);
+  }
+  const segAtTick = (tick) => {
+    let lo = 0, hi = merged.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (merged[mid].tick <= tick) lo = mid;
+      else hi = mid - 1;
+    }
+    return merged[lo];
+  };
+  const segAtSec = (s) => {
+    let lo = 0, hi = merged.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (merged[mid].sec <= s) lo = mid;
+      else hi = mid - 1;
+    }
+    return merged[lo];
+  };
+  return {
+    points: merged,
+    opening: merged[0].bpm,
+    bpmAt: (tick) => segAtTick(Math.max(0, tick)).bpm,
+    secAt: (tick) => { const p = segAtTick(tick); return p.sec + ((tick - p.tick) * 60) / (p.bpm * PPQN); },
+    tickAt: (s) => { const p = segAtSec(s); return p.tick + ((s - p.sec) * p.bpm * PPQN) / 60; },
+  };
+}
+
+// The song's tempo: its tracks' writes — an effect's part has a clock of its
+// own (def-se), and its tempo is no song's. `opening`: the last written at
+// tick 0, in track order.
+export const songTempo = (tracks, frameHz) =>
+  tempoMap((tracks ?? []).filter((t) => !t.se).flatMap((t) => t.events ?? []), frameHz);
+export const openingBpm = (ir) => songTempo(ir?.tracks).opening;
+
+// A track's events in the order they play — the driver's reading of its
+// stream (mmlispseq.c): the counted loops written out (expandLoops), a
+// `(go label)` followed where it is reached, each event on the tick it plays
+// at. A jump ahead leaves out what it passes; the first jump that lands on
+// something played already closes the track's loop, and what is written past
+// it never plays. `loop`: the label's place in `events` (the loop resumes AT
+// the label: what is written before it on its tick ran once) and the ticks
+// it goes round, or null for a track that ends. A label written out once a
+// pass by a counted loop is the copy the jump follows.
+export function trackFlow(events) {
+  const flat = expandLoops(events ?? []).sort((a, b) => a.tick - b.tick);
+  const isMark = (e, id) => e.cmd === "MARKER" && e.args?.id === id;
+  const out = [];
+  const placed = new Map(); // an index of `flat` → its place in `out`
+  let shift = 0; // written tick − played tick
+  let loop = null;
+  for (let i = 0; i < flat.length; i++) {
+    const e = flat[i];
+    placed.set(i, out.length);
+    out.push(shift ? { ...e, tick: e.tick - shift } : e);
+    if (e.cmd !== "JUMP") continue;
+    const id = e.args?.to;
+    let m = -1;
+    for (let k = i - 1; k >= 0 && m < 0; k--) if (isMark(flat[k], id)) m = k;
+    for (let k = i + 1; k < flat.length && m < 0; k++) if (isMark(flat[k], id)) m = k;
+    if (m < 0) continue; // no such label (E_JUMP_UNRESOLVED): played on
+    const at = e.tick - shift;
+    if (placed.has(m)) {
+      const startIndex = placed.get(m);
+      loop = { startIndex, fromTick: out[startIndex].tick, toTick: at, label: id };
+      break;
+    }
+    shift = flat[m].tick - at;
+    i = m - 1;
+  }
+  const endTick = out.reduce((end, e) => Math.max(end, e.tick + (Number(e.args?.length) || 0)), 0);
+  return { events: out, loop, endTick };
+}
+
 /**
  * A note's macro (`NOTE_ON`'s velMacro, wave) as the frames a key plays, for a
  * note whose length nobody knows yet: `held`, a value a frame while the key is
@@ -172,32 +290,6 @@ export function macroFrames(spec) {
   return { held, loop, released };
 }
 
-// Ticks a track takes to play once through, counted loops unrolled: the IR
-// holds one pass of an `(x N …)` body, so its last tick undercounts. A body
-// with a `(break)` stops there on its final pass. (The MCP's mmlisp_check
-// summary, Tools > Lessons' sameLength.)
-export function playedTicks(ev) {
-  const lastTick = ev.reduce((m, e) => Math.max(m, (e.tick ?? 0) + (e.args?.length ?? 0)), 0);
-  const root = { begin: 0, end: lastTick, children: [] };
-  const stack = [root];
-  for (const e of ev) {
-    const top = stack[stack.length - 1];
-    if (e.cmd === "LOOP_BEGIN") {
-      const node = { id: e.args?.id, begin: e.tick, children: [] };
-      top.children.push(node);
-      stack.push(node);
-    } else if (e.cmd === "LOOP_END" && top.id === e.args?.id && stack.length > 1) {
-      Object.assign(top, { end: e.tick, repeat: e.args?.repeat ?? 1 });
-      stack.pop();
-    } else if (e.cmd === "LOOP_BREAK") {
-      const loop = stack.findLast((n) => n.id === e.args?.id);
-      if (loop) loop.brk = e.tick;
-    }
-  }
-  const body = (n, to) =>
-    to - n.begin + n.children
-      .filter((c) => c.end != null && c.end <= to)
-      .reduce((sum, c) => sum + loop(c) - (c.end - c.begin), 0);
-  const loop = (n) => (n.repeat - 1) * body(n, n.end) + body(n, n.brk ?? n.end);
-  return body(root, lastTick);
-}
+// Ticks a track takes to play once through, to its end or to where it goes
+// round. (The MCP's mmlisp_check summary, Tools > Lessons' sameLength.)
+export const playedTicks = (events) => trackFlow(events).endTick;

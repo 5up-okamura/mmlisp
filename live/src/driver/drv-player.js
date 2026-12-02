@@ -67,6 +67,7 @@ import { midiToPsgPeriod, midiToFnumBlock, fnumBlockOf, psgPeriodOf } from "../i
 import { velSteps, VEL_FINE, VEL_FINE_MAX, faderSteps, VOL_UNITY } from "../ir/levels.js";
 import { OP_ADDR_OFFSET, encodeB0, encodeB4, encode60, encode30, detuneFromReg, encode80, fmCarrierOpsForAlg } from "../machine/chips/opn-regs.js";
 import { FRAME_HZ_NTSC } from "../ir/timing.js";
+import { scaleMacroSample } from "../ir/curves.js";
 
 // The channels the macro engine runs on: 0-9 and FM3's four operators
 // (mmlispseq.h MML_MACRO_CHANNELS).
@@ -120,16 +121,6 @@ const u32 = (b, o) =>
   (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
 const i8 = (v) => (v & 0x80 ? v - 0x100 : v);
 const i16 = (v) => (v & 0x8000 ? v - 0x10000 : v);
-
-// Scaled-macro sample (driver.md §13.2): `(sample × depth) >> 8`, depth = slot
-// low byte (0..255). The multiply is unsigned on magnitude then re-signed
-// (toward zero), as mmlispseq.c scale_macro_sample does, so the players agree
-// bit-for-bit. Depth 256 (≈×1) is not representable; 255 ≈ full.
-function scaleMacroSample(sample, slotValue) {
-  const depth = slotValue & 0xff;
-  const mag = (Math.abs(sample) * depth) >> 8;
-  return sample < 0 ? -mag : mag;
-}
 
 // Fresh per-FM-channel state (voiced values; driver.md §4.3).
 // The channel a YM write addresses (0-5), or -1 for a song-wide register:

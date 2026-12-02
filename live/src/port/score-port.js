@@ -45,7 +45,7 @@ import * as gbApu from "../machine/chips/lr35902.js";
 import * as pcePsg from "../machine/chips/huc6280.js";
 import { shapeOf, wave32, envelopeOf, WAVETABLE_SET, fdsAsPce, pceAsFds, pceFmsOf, fdsFreqAsPce, pceFreqAsFds, fdsCounter } from "./wave-port.js";
 import { pitchToMidi } from "../ir/pitch.js";
-import { expandLoops } from "../ir/timing.js";
+import { trackFlow } from "../ir/timing.js";
 import { bankedEngineImage } from "../driver/engine-banked-images.js";
 import { VEL_DB_PER_STEP } from "../ir/levels.js";
 import { waveformOf, carrierOctave, carrierMultiple, soundOf, FM_ROLE_SOUND, opnAs2op, ROLES, ROM_OF_WAVE, voiceTable, onOpll, romOn4op, romForRole, roleOf, opllDefAs4op, FM_ROLES_SET, OPLL_VIB_FMS, OPLL_AM_AMS, OPLL_LFO_RATE } from "./voice-port.js";
@@ -214,15 +214,9 @@ function playedNotes(ir) {
   const tracks = [];
   for (const t of ir?.tracks ?? []) {
     if (t.se) continue;
-    const evs = t.events.some((e) => e.cmd === "LOOP_BEGIN") ? expandLoops(t.events) : t.events;
-    const marks = new Map(evs.filter((e) => e.cmd === "MARKER" && e.args?.id).map((e) => [e.args.id, e.tick]));
-    // The backward JUMP that goes furthest back is the track's loop.
-    let from = null, to = null;
-    for (const e of evs) {
-      const m = e.cmd === "JUMP" ? marks.get(e.args?.to) : undefined;
-      if (m != null && m <= e.tick && (from == null || m < from)) [from, to] = [m, e.tick];
-    }
-    const notes = evs.filter((e) => e.cmd === "NOTE_ON" && (to == null || e.tick < to));
+    const flow = trackFlow(t.events);
+    const from = flow.loop?.fromTick ?? null, to = flow.loop?.toTick ?? null;
+    const notes = flow.events.filter((e) => e.cmd === "NOTE_ON");
     const end = to ?? notes.reduce((m, e) => Math.max(m, e.tick + (Number(e.args?.length) || 0)), 0);
     tracks.push({ head: t.scoreChannel ?? t.channel, notes, from, to, end });
   }
@@ -414,10 +408,8 @@ function planFor(text, toName, imports, heard = null, options = {}) {
     if (!loops) {
       loops = new Map();
       for (const t of s.compiled()?.tracks ?? []) {
-        const evs = t.events.some((e) => e.cmd === "LOOP_BEGIN") ? expandLoops(t.events) : t.events;
-        const jumps = evs.filter((e) => e.cmd === "JUMP");
-        const mark = jumps.length === 1 && evs.find((e) => e.cmd === "MARKER" && e.args?.id === jumps[0].args?.to);
-        if (mark) loops.set(t.scoreChannel ?? t.channel, `${mark.tick}-${jumps[0].tick}`);
+        const { loop } = trackFlow(t.events);
+        if (loop) loops.set(t.scoreChannel ?? t.channel, `${loop.fromTick}-${loop.toTick}`);
       }
     }
     return loops.get(head) ?? null;

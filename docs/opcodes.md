@@ -434,7 +434,10 @@ easing vocabulary onto it (output-side minimalism — the driver carries four
 easing shapes, not thirty). The mapping is `curveId()` in `live/src/driver/mmb.js`:
 each `ease-in-*` / `ease-out-*` / `ease-inout-*` family name collapses onto its
 base quad shape, `ramp` aliases `saw`, and an unknown
-name falls back to linear.
+name falls back to linear. A sweep written on a shape the driver has not, or
+with a `:phase` or `:rate` (the stream has no field for either), is the
+driver's nearest shape: the export says so (`W_MMB_CURVE_LOWERED`), since the
+preview and a VGM play the curve as written.
 
 | Id  | Curve      | Notes                                                     |
 | --- | ---------- | --------------------------------------------------------- |

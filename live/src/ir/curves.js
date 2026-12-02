@@ -413,3 +413,13 @@ export function sampleCurveUnit(curve, phase, params = null) {
       return t;
   }
 }
+
+// A macro's sample scaled by a slot (language.md §7.0): `(sample × depth) >> 8`,
+// depth the slot's low byte (0..255; 256, ×1, is not representable), toward
+// zero — as mmlispseq.c scale_macro_sample does, so the players agree bit for
+// bit.
+export function scaleMacroSample(sample, slotValue) {
+  const depth = slotValue & 0xff;
+  const mag = (Math.abs(sample) * depth) >> 8;
+  return sample < 0 ? -mag : mag;
+}

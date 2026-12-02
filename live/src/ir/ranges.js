@@ -190,3 +190,8 @@ export function toSlotValue(value) {
   if (!Number.isFinite(n)) return null;
   return n < -32768 ? -32768 : n > 32767 ? 32767 : n;
 }
+
+// The passes a counted loop's stream holds (opcodes.md LOOP_BEGIN: a byte).
+// The language counts past it — the preview and the other machines play any
+// count — so the MMB export says a longer one, and an import folds no further.
+export const LOOP_COUNT_MAX = 255;

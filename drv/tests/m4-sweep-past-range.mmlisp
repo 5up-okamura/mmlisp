@@ -1,0 +1,5 @@
+; A sweep whose end is past its word's range goes at the rate written and
+; stays at the range's end once there — not slowed to arrive on its last
+; frame: the stream holds the ends as written, the driver clamps each write.
+(fm1 :tempo 120 :len 2 :tl4 (linear 0..200 :len 2) c :fb (linear 0..14 :len 2) c)
+(sqr1 :len 2 :vol (linear 31..-20 :len 2) e e)

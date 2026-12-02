@@ -33,7 +33,7 @@ const { bakeSampleBank, hasSampleBank, sampleBankKind } = await load("render/sam
 const { bakeRhythmStandIn } = await load("machine/chips/rhythm-rom.js");
 const { loadSamplesForIr } = await import(path.join(ROOT, "drv", "tools", "wav.mjs"));
 const { pitchToMidi } = await load("ir/pitch.js");
-const { playedTicks } = await load("ir/timing.js");
+const { trackFlow } = await load("ir/timing.js");
 const { REFERENCE, REFERENCE_CATEGORIES, referenceFor, namesOf } = await load("lang/reference.js");
 const { portSnippet, portMode, fmVoiceNames } = await load("port/snippet-port.js");
 
@@ -136,9 +136,10 @@ function trackSummary(ir) {
       .filter(([m]) => Number.isFinite(m))
       .sort((a, b) => a[0] - b[0]);
     const range = pitched.length ? `, ${pitched[0][1]}..${pitched.at(-1)[1]}` : "";
-    const ticks = playedTicks(ev);
+    const flow = trackFlow(ev);
+    const ticks = flow.endTick;
     const bars = ticks % 384 ? `${(ticks / 384).toFixed(2)} bars` : `${ticks / 384} bars`;
-    const again = ev.some((e) => e.cmd === "JUMP") ? ", then jumps back" : "";
+    const again = flow.loop ? ", then jumps back" : "";
     const tag = t.se ? `se ${t.se}` : t.scoreChannel ?? t.channel;
     return `${tag}: ${notes.length} notes written${range}; plays ${ticks} ticks (${bars} of 4/4)${again}`;
   });

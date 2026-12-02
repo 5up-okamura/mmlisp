@@ -81,13 +81,6 @@ export const PCM_SWEEP_AFTER = 0.0005;
 export const PCM_POINT_TARGETS = new Set(["LOOP_START", "LOOP_END", "LOOP_LEN",
   "RANGE_START", "RANGE_END", "RANGE_LEN"]);
 
-// The curve names the driver computes as written (driver.md §8); a sweep on
-// one of these previews the driver's integer steps (_sweepAt).
-export const DRIVER_SWEEP_CURVES = new Set([
-  "linear", "ease-in", "ease-in-quad", "ease-out", "ease-out-quad",
-  "ease-inout", "ease-inout-quad", "sin", "triangle", "square", "saw", "ramp",
-]);
-
 // The tracks a playback takes from the IR: the song's (every track but an
 // effect's part), or one effect's parts alone — renumbered, since a track's
 // index is its id here.
@@ -138,15 +131,6 @@ export function gcd(a, b) {
     [a, b] = [b, a % b];
   }
   return a;
-}
-
-// Scaled-macro sample (language.md §7.0): `(sample × depth) >> 8`, depth =
-// slot low byte (0..255), toward zero. Kept byte-identical with drv-player's
-// copy and the sequencer's scale_macro_sample so all three players agree.
-export function scaleMacroSample(sample, slotValue) {
-  const depth = (slotValue & 0xff) >>> 0;
-  const mag = (Math.abs(sample) * depth) >> 8;
-  return sample < 0 ? -mag : mag;
 }
 
 export function lcm(a, b) {

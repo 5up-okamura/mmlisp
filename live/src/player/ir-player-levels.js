@@ -339,7 +339,10 @@ export const levelMethods = {
       this._scheduleMacro(spec, noteFrames, gateSecs, when, (v, t) => {
         if (P.note !== note) return; // the voice's next note took it over
         const base = spec.add ? P.offset : 0;
-        P.now = semi ? { note: P.midi + v, cents: base } : { note: P.midi, cents: base + v };
+        // A sample is the stream's integer (export-mmb macroSample): a curve
+        // on :semi steps by semitones — :pitch is the one that slides.
+        const n = Math.round(v);
+        P.now = semi ? { note: P.midi + n, cents: base } : { note: P.midi, cents: base + n };
         if (!live || live()) this._ptWrite(site, t);
       }, this._stepSecs(spec.step), null, undefined, { pastKeyOff: true });
     };

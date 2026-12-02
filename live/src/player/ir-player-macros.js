@@ -9,7 +9,8 @@ import { sampleCurveUnit } from "../ir/curves.js";
 import { KEY_OFF_LEAD_SECS } from "../ir/timing.js";
 // How far the panel lays out a note's macro whose gate is not yet known.
 const SHOWN_OPEN_SECS = 4;
-import { scaleMacroSample, MACRO } from "./ir-player-shared.js";
+import { MACRO } from "./ir-player-shared.js";
+import { scaleMacroSample } from "../ir/curves.js";
 
 // Whether a macro has a release region — `#rel`, `(wait key-off)`, or a
 // curve stage after a looping one (export-mmb.js lowerStages puts the

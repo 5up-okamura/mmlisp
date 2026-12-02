@@ -1,0 +1,8 @@
+; The flow a track's jumps make (ir/timing.js trackFlow, mmlispseq.c): a go
+; ahead leaves out what it passes; the first go back onto what has played is
+; the loop, whatever was jumped over on the way; a counted loop and its
+; (break) inside an endless one; what is written past the loop never plays.
+(fm1 :tempo 150 :len 8 c (go b) d d #a e #b g (go a) > c c)
+(fm2 :len 8 :oct 3 c #top (x 3 e (break) g) > c < (go top))
+(fm3 :len 8 :oct 5 #a c #b d (go b) e (go a))
+(sqr1 :len 8 c (go end) e g #end > c)

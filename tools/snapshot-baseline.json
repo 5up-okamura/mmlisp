@@ -739,7 +739,7 @@
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "bb625e207986a9e3",
   "regs": "acabf504f464eb0d",
-  "mmb": "c3163d6566f6335a",
+  "mmb": "99f51996d2383e62",
   "vgm": "a9ed678f9f6ab8a7",
   "mid": "ed932fedf47b42ea"
  },
@@ -747,7 +747,7 @@
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "6c55808ec992330c",
   "regs": "acabf504f464eb0d",
-  "mmb": "108463bf8ffd0ca0",
+  "mmb": "7dc39fe3a2fbfef3",
   "vgm": "a9ed678f9f6ab8a7",
   "mid": "ed932fedf47b42ea"
  },
@@ -1038,6 +1038,22 @@
   "mmb": "e081408ca6d6e1b4",
   "vgm": "ef719b21e7bfed44",
   "mid": "3e71b6e4db651ae4"
+ },
+ "drv/tests/m4-flow-go.mmlisp": {
+  "diagnostics": "e3b0c44298fc1c14",
+  "ir": "51f6b352e5aee8c3",
+  "regs": "cc9dd4d601ec11e8",
+  "mmb": "0704b6b2054041da",
+  "vgm": "a6431a4c3ab41422",
+  "mid": "8c2c789adc21d83e"
+ },
+ "drv/tests/m4-flow-go.mmlisp @pal": {
+  "diagnostics": "e3b0c44298fc1c14",
+  "ir": "81e471298d67ca86",
+  "regs": "cc9dd4d601ec11e8",
+  "mmb": "03e5aa08dd1bdf7f",
+  "vgm": "a6431a4c3ab41422",
+  "mid": "8c2c789adc21d83e"
  },
  "drv/tests/m4-fm3-voice-track.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
@@ -1711,6 +1727,38 @@
   "vgm": "598c92c6045cf89c",
   "mid": "5abeb4effe34e2d4"
  },
+ "drv/tests/m4-sweep-past-range.mmlisp": {
+  "diagnostics": "e3b0c44298fc1c14",
+  "ir": "fbdd7890f3c07fe0",
+  "regs": "169d63896403d32d",
+  "mmb": "3730a365d5ee0629",
+  "vgm": "3fb20a87457592cd",
+  "mid": "c5f24ac620eb9898"
+ },
+ "drv/tests/m4-sweep-past-range.mmlisp @pal": {
+  "diagnostics": "e3b0c44298fc1c14",
+  "ir": "c29d450e07f450a8",
+  "regs": "169d63896403d32d",
+  "mmb": "db0eb3cf7d181c73",
+  "vgm": "3fb20a87457592cd",
+  "mid": "9b0315911a79a374"
+ },
+ "drv/tests/m4-tempo-set-in-sweep.mmlisp": {
+  "diagnostics": "e3b0c44298fc1c14",
+  "ir": "201fa98827b1be8c",
+  "regs": "06b40c45d145e05f",
+  "mmb": "e9cb0b53d7a847fd",
+  "vgm": "375d60e54fe94021",
+  "mid": "bc50d29eca8728a6"
+ },
+ "drv/tests/m4-tempo-set-in-sweep.mmlisp @pal": {
+  "diagnostics": "e3b0c44298fc1c14",
+  "ir": "870000f59db5e59d",
+  "regs": "06b40c45d145e05f",
+  "mmb": "fe488bf3637c0089",
+  "vgm": "375d60e54fe94021",
+  "mid": "2ff7037231f6f809"
+ },
  "drv/tests/m4-tl-compose.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "27ba42b7b4fea8a4",
@@ -1779,7 +1827,7 @@
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "be4040927ddde074",
   "regs": "a1ec2b4e20b3ce3d",
-  "mmb": "cca5cdb0354ade17",
+  "mmb": "219e39b6690cb224",
   "vgm": "9934d007ec21ccc1",
   "mid": "f8e6f64d9c5d2d68"
  },
@@ -1787,7 +1835,7 @@
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "fa7475a8c93d03a8",
   "regs": "a1ec2b4e20b3ce3d",
-  "mmb": "4332813311d41766",
+  "mmb": "ecd9958738326c64",
   "vgm": "9934d007ec21ccc1",
   "mid": "f8e6f64d9c5d2d68"
  },
@@ -1987,7 +2035,7 @@
   "diagnostics": "ab77988e1a526bf3",
   "ir": "b4a1e7338d9adf7c",
   "regs": "0f1ff5c516364778",
-  "mmb": "712792bac8f78b2c",
+  "mmb": "4565c2b47661afe2",
   "vgm": "97ea9c8ec15e51f1",
   "mid": "3bec2f49056d3d5e"
  },
@@ -1995,7 +2043,7 @@
   "diagnostics": "ab77988e1a526bf3",
   "ir": "99bd7c475030fc9b",
   "regs": "0f1ff5c516364778",
-  "mmb": "ec4a5b08198cf62e",
+  "mmb": "fe5e21eaba690f91",
   "vgm": "522d0ed3b8e31dd1",
   "mid": "3bec2f49056d3d5e"
  },
@@ -2469,8 +2517,8 @@
  "tools/tests/msx/fm-pac-rhythm-pitch.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "1f4571424fa1ac6a",
-  "regs": "f9c15dde1850aa00",
-  "vgm": "8447ec93a1d13f61",
+  "regs": "a86ab1a8748e3d6b",
+  "vgm": "3cb861503c1e496e",
   "mid": "e5b1090db34f61c7"
  },
  "tools/tests/msx/fm-pac-rhythm.mmlisp": {
@@ -2532,8 +2580,8 @@
  "tools/tests/msx/scc.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "5ff805698757311d",
-  "regs": "c42113fd689167de",
-  "vgm": "37e9d295541a590d",
+  "regs": "4d6c54059fbea9d2",
+  "vgm": "18d85adf991e4eed",
   "mid": "c87214afcec3af73"
  },
  "tools/tests/pc88/adpcm.mmlisp": {
@@ -2627,8 +2675,8 @@
  "tools/tests/pce/wave.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "15ddb5c6b2809397",
-  "regs": "e718e97a379a46ae",
-  "vgm": "911acc272ce5d310",
+  "regs": "2c8a5172139267fe",
+  "vgm": "ae216474ec5f7527",
   "mid": "d9e61ec1c6195da2"
  },
  "tools/tests/pce/wave64.mmlisp": {

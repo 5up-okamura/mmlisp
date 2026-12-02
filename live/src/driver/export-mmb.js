@@ -20,7 +20,7 @@ import { bankedEngineImage } from "./engine-banked-images.js";
 // - Pitch: note names → u8 MIDI at compile time (pitchToMidi).
 // - Tempo: BPM → 8.8 tick increment (bpmToTickIncrement); BPM is metadata.
 // - Sweep lengths: IR tick lengths → frames (at the score's frame rate) at the
-//   tempo active at the event's tick (a global tick→BPM timeline is prescanned from TEMPO events).
+//   tempo active at the event's tick (ir/timing.js songTempo; an effect's part on its own).
 // ---------------------------------------------------------------------------
 
 import {
@@ -36,6 +36,8 @@ import {
   TARGET_ID,
   targetWidth,
   curveId,
+  CURVE_ID,
+  sweepAsWritten,
   resolveChannelId,
   encodeDuration,
   bpmToTickIncrement,
@@ -47,9 +49,9 @@ import {
   HEADER_FLAG,
 } from "./mmb.js";
 import { pitchToMidi, YM2612_MASTER_CLOCK } from "../ir/pitch.js";
-import { clampForTarget } from "../ir/ranges.js";
+import { clampForTarget, LOOP_COUNT_MAX } from "../ir/ranges.js";
 import { sampleCurveUnit } from "../ir/curves.js";
-import { FRAME_HZ_NTSC, FRAME_HZ_PAL } from "../ir/timing.js";
+import { FRAME_HZ_NTSC, FRAME_HZ_PAL, songTempo, tempoMap } from "../ir/timing.js";
 import { VEL_FINE, VEL_FINE_MAX } from "../ir/levels.js";
 
 // The PCM point targets (:loop-* and :pcm-*), and the largest byte offset one
@@ -303,40 +305,6 @@ class Writer {
   }
 }
 
-// ── Global tick → BPM timeline ────────────────────────────────────────────
-// Sweep/tempo lengths are converted ticks → frames at the tempo active at the
-// event's tick. Tempo is score-global, so the timeline is built from TEMPO
-// events across all tracks (a TEMPO_SWEEP contributes its endpoints).
-function buildTempoTimeline(ir) {
-  const points = [];
-  for (const track of ir.tracks ?? []) {
-    for (const ev of track.events ?? []) {
-      if (ev.cmd === "TEMPO_SET") {
-        const bpm = Number(ev.args?.bpm);
-        if (bpm > 0) points.push({ tick: ev.tick ?? 0, bpm });
-      } else if (ev.cmd === "TEMPO_SWEEP") {
-        const from = Number(ev.args?.from);
-        const to = Number(ev.args?.to);
-        const tick = ev.tick ?? 0;
-        const len = Math.max(0, Number(ev.args?.len ?? 0));
-        if (from > 0) points.push({ tick, bpm: from });
-        if (to > 0) points.push({ tick: tick + len, bpm: to });
-      }
-    }
-  }
-  points.sort((a, b) => a.tick - b.tick);
-  return points;
-}
-
-function bpmAt(timeline, tick) {
-  let bpm = 120;
-  for (const p of timeline) {
-    if (p.tick > tick) break;
-    bpm = p.bpm;
-  }
-  return bpm;
-}
-
 function ticksToFrames(ticks, bpm, frameHz) {
   // frames = ticks × secsPerTick × frameHz = ticks × frameHz × 60 / (bpm × 96)
   return Math.max(1, Math.round((Number(ticks) * frameHz * 60) / (bpm * 96)));
@@ -420,7 +388,9 @@ export function encodeMmb(ir, opts = {}) {
   // would silently retime them.
   const frameHz = ir.metadata?.frameHz === FRAME_HZ_PAL ? FRAME_HZ_PAL : FRAME_HZ_NTSC;
 
-  const timeline = buildTempoTimeline(ir);
+  // Sweep and tempo lengths go ticks → frames at the song's tempo at the
+  // event's tick (ir/timing.js songTempo).
+  const { bpmAt } = songTempo(ir.tracks, frameHz);
   const valSlots = new Map(
     (ir.metadata?.vals ?? []).map((v) => [v.name, v.slot]),
   );
@@ -468,6 +438,21 @@ export function encodeMmb(ir, opts = {}) {
     PCM_LOOP_TARGETS.has(target)
       ? Math.max(0, Math.min(PCM_LOOP_MAX, Math.round(Number(v ?? 0) * rateHz)))
       : Math.round(clampForTarget(target, Number(v ?? 0)));
+
+  // A sweep's curve as the stream's id — and, where the driver has not the
+  // curve as written (mmb.js sweepAsWritten), said once a curve: the preview
+  // and the VGM play it as written, the driver its nearest shape.
+  const lowered = new Set();
+  const sweepCurve = (a, trackLabel) => {
+    const key = `${a.curve}${a.params?.phase != null ? " :phase" : ""}${a.params?.rate != null || a.dyn?.rate != null ? " :rate" : ""}`;
+    if (!(sweepAsWritten(a.curve, a.params) && a.dyn?.rate == null) && !lowered.has(key)) {
+      lowered.add(key);
+      const shape = Object.keys(CURVE_ID).find((k) => CURVE_ID[k] === curveId(a.curve));
+      diag("warning", "W_MMB_CURVE_LOWERED",
+        `a sweep on ${key}: the driver plays ${shape}${key.includes(" :") ? ", without the :phase / :rate" : ""}`, trackLabel);
+    }
+    return curveId(a.curve);
+  };
 
   // Resolve a dynamic-value source name to a slot id (0xFF = $time).
   const slotId = (src, trackLabel) => {
@@ -551,7 +536,7 @@ export function encodeMmb(ir, opts = {}) {
     if (d.len != null) {
       const n = Math.max(1, init(d.len));
       const inTicks = valsByName.get(d.len)?.unit === "tick";
-      const bpm = bpmAt(timeline, 0);
+      const bpm = bpmAt(0);
       out.frames = tick
         ? (inTicks ? n : Math.max(1, Math.round((n * bpm * 96) / (frameHz * 60))))
         : (inTicks ? ticksToFrames(n, bpm, frameHz) : n);
@@ -746,6 +731,8 @@ export function encodeMmb(ir, opts = {}) {
 
   for (const track of ir.tracks ?? []) {
     const trackSeq = trackEntries.length; // this track's index (pushed at tail)
+    // The clock its lengths are on: the song's, or an effect's part's own.
+    const trackBpmAt = track.se ? tempoMap(track.events ?? [], frameHz).bpmAt : bpmAt;
     const vplan = voices.plans.get(trackSeq) ?? null;
     const hoistAt = voiceHoists.get(trackSeq) ?? null; // marker idx → voice emit idx
     const hoisted = new Set(); // voice emit indices already written before a marker
@@ -1002,14 +989,15 @@ export function encodeMmb(ir, opts = {}) {
             );
             break;
           }
-          if (repeat > 255) {
+          if (repeat > LOOP_COUNT_MAX) {
+            // Not clamped and passed: the track would come out short.
             diag(
-              "warning",
-              "W_MMB_LOOP_COUNT_CLAMPED",
-              `loop count ${repeat} clamped to 255`,
+              "error",
+              "E_MMB_LOOP_COUNT",
+              `a loop of ${repeat} passes: the driver counts ${LOOP_COUNT_MAX} — write it as two loops, or one inside another`,
               label,
             );
-            repeat = 255;
+            repeat = LOOP_COUNT_MAX;
           }
           // repeat 1 = body plays once — no loop needed; the matching LOOP_END
           // is dropped by the same rule, and a break's dead tail never got
@@ -1295,10 +1283,10 @@ export function encodeMmb(ir, opts = {}) {
           }
           const frames = lenSrc.lenFrames
             ? Math.max(1, Math.round(Number(lenSrc.frames ?? 1)))
-            : ticksToFrames(lenSrc.frames ?? 1, bpmAt(timeline, ev.tick ?? 0), frameHz);
+            : ticksToFrames(lenSrc.frames ?? 1, trackBpmAt(ev.tick ?? 0), frameHz);
           stream.u8(OPCODE.PARAM_SWEEP);
           stream.u8(id);
-          stream.u8(curveId(a.curve));
+          stream.u8(sweepCurve(a, label));
           stream.u8(flags);
           stream.i16(Math.round(Number(from ?? 0)));
           stream.i16(Math.round(Number(to ?? 0)));
@@ -1332,7 +1320,7 @@ export function encodeMmb(ir, opts = {}) {
           stream.u16(bpmToTickIncrement(from, frameHz));
           stream.u16(bpmToTickIncrement(to, frameHz));
           stream.u16(Math.min(0xffff, frames));
-          stream.u8(curveId(a.curve));
+          stream.u8(sweepCurve(a, label));
           break;
         }
         case "CSM_ON": {
@@ -1360,10 +1348,10 @@ export function encodeMmb(ir, opts = {}) {
             stream.u16(
               Math.min(
                 0xffff,
-                ticksToFrames(a.len ?? 1, bpmAt(timeline, ev.tick ?? 0), frameHz),
+                ticksToFrames(a.len ?? 1, trackBpmAt(ev.tick ?? 0), frameHz),
               ),
             );
-            stream.u8(curveId(a.curve));
+            stream.u8(sweepCurve(a, label));
           }
           break;
         }
@@ -1519,7 +1507,7 @@ export function encodeMmb(ir, opts = {}) {
   putMeta("composer", ir.metadata?.composer ?? "");
   putMeta("author", ir.metadata?.author ?? "");
   putMeta("compiler_version", opts.compilerVersion ?? "mmlisp v0.7");
-  putMeta("bpm", bpmAt(timeline, 0));
+  putMeta("bpm", bpmAt(0));
   // The host's names for the slots it may write: the `:public` ones only.
   for (const v of ir.metadata?.vals ?? []) if (v.public) putMeta(`val_${v.slot}`, v.name);
   sections.push({

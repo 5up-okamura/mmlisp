@@ -35,7 +35,7 @@
     import { compileForMidi } from './src/midi/midi-plan.js';
     import { VOL_UNITY, levelGain } from './src/ir/levels.js';
 import { pitchToMidi } from './src/ir/pitch.js';
-import { macroFrames } from './src/ir/timing.js';
+import { macroFrames, openingBpm as irInitialBpm } from './src/ir/timing.js';
     import { compileMMLisp } from './src/lang/mmlisp2ir.js';
 import { collectImports, readImportsAsync, importPath, importKeyOf, dirnamePosix } from './src/lang/compile/imports.js';
     import { CorrelationTrigger } from './src/synth/scope-trigger.js';
@@ -9993,12 +9993,8 @@ import { channelForms } from './src/lang/score-text.js';
     let _openingBpmIR, _openingBpm = 120;
     function openingBpm() {
       if (_lastGoodIR === _openingBpmIR) return _openingBpm;
-      let bpm = 120;
-      for (const t of _lastGoodIR?.tracks ?? [])
-        for (const e of t.events ?? []) if (e.cmd === 'TEMPO_SET' && !e.tick && e.args?.bpm > 0) bpm = e.args.bpm;
       _openingBpmIR = _lastGoodIR;
-      _openingBpm = bpm;
-      return bpm;
+      return (_openingBpm = irInitialBpm(_lastGoodIR));
     }
 
     function findVectorAtCursor() {
@@ -12554,18 +12550,6 @@ import { channelForms } from './src/lang/score-text.js';
     };
     document.addEventListener('pointerup', endRangeTouch);
     document.addEventListener('pointercancel', endRangeTouch);
-
-    function irInitialBpm(ir) {
-      for (const t of ir?.tracks ?? []) {
-        for (const ev of t.events ?? []) {
-          if (ev.cmd === 'TEMPO_SET') {
-            const b = Number(ev.args?.bpm);
-            if (Number.isFinite(b) && b > 0) return b;
-          }
-        }
-      }
-      return 120;
-    }
 
     // =====================================================================
     // Playback visualizers. The piano roll (a pane under the editor) is driven
