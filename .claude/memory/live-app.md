@@ -205,6 +205,10 @@ Flow and tempo have one reader each (ir/timing.js `trackFlow`, `tempoMap` /
 - The song's tempo map is in played ticks (`songTempo`: a track's written
   tick is read where it first plays). A note inside a folded `(x N)` still
   has one length whatever the pass's tempo — the body is written once.
+  Two more it does not reach: a tempo an endless loop writes again on its
+  later passes (the map has each track's first), and a `:prio` layer's own
+  ticks past its counted loop (the layer is written out before the merge, so
+  the merged track has no step for it).
 - voice-hoist's `maxTicksPerFrame` reads the fastest tempo itself (every
   track's, an effect's too — a different question from the map's).
 - layers.js `loopOf` reads a layered channel's one loop from the written

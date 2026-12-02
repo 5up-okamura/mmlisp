@@ -258,7 +258,10 @@ export function songTempo(tracks, frameHz) {
   };
   return { ...map, bpmAt: (tick, track) => map.bpmAt(track ? playedAt(track, tick) : tick) };
 }
-export const openingBpm = (ir) => songTempo(ir?.tracks).opening;
+// (The opening alone: the writes at tick 0, with no track played out — the
+// page asks on every compile.)
+export const openingBpm = (ir) =>
+  tempoMap((ir?.tracks ?? []).filter((t) => !t.se).flatMap((t) => (t.events ?? []).filter((e) => !e.tick))).opening;
 
 // A track's events in the order they play — the driver's reading of its
 // stream (mmlispseq.c): the counted loops written out (expandLoops), a
