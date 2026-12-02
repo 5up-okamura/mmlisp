@@ -1248,8 +1248,15 @@ export function encodeMmb(ir, opts = {}) {
           // id in its low byte, and the driver reads the slot at sweep-dispatch
           // time (drv-player _startSweep, mmlispseq.c). A slot-fed `:len` is
           // baked to the slot's init and a `:rate` has no field (warned below).
-          let from = targetValue(a.target, a.from);
-          let to = targetValue(a.target, a.to);
+          // The ends as written, i16 (opcodes.md §6): the driver clamps a
+          // value where it writes it, as it does a slot-fed end's, so a sweep
+          // to past the range arrives at the range's end early — not slowed
+          // to reach it on its last frame.
+          const end = (v) => PCM_LOOP_TARGETS.has(a.target)
+            ? targetValue(a.target, v)
+            : Math.max(-32768, Math.min(32767, Math.round(Number(v ?? 0))));
+          let from = end(a.from);
+          let to = end(a.to);
           let flags = a.loop ? 1 : 0;
           // No :from (and no slot-fed one): bit3, start where the parameter
           // is now — the driver reads it at dispatch (language.md §11).
