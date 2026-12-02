@@ -71,6 +71,12 @@ What the app does is `docs/guide.md`; what is ahead is `docs/roadmap.md`.
   layout).
 - playwright-core's WebKit with `devices['iPhone 13']` reproduces iPhone
   issues headless.
+- **A gate's case that pins a behaviour is a ruling.** Before rewriting one
+  to fit a change, say so and ask: the MIDI gate's "a label inside (x 2 …)
+  loops from its last copy" was rewritten with `E_GO_ACROSS_LOOP`
+  (2026-12-02) and only surfaced in a later re-read.
+- A new drv/tests score with a frame-counted note (`c20f`) fails pal-gate by
+  design (a frame count is longer on PAL): keep those out of A/B scores.
 
 ## The panel and the players — how it is built, and what is open
 
@@ -173,43 +179,31 @@ voice-specific copy of any of these; extend the adapter instead:
 - `tools npm run check:note-path` holds all of it on every channel of every
   machine, sample ones included (closes, retriggers, mutes): 107 channels.
 
-## One rule, one owner — the 2026-11-30 audit (in flight)
+## One rule, one owner — how the 2026-11/12 audit was run, and what it left
 
 The user's ruling: no re-filing of app.js or `live/src/`; what changes is
 who owns a rule, one point at a time, **each point's approach confirmed with
 the user before it is touched**. A behaviour change and a no-change tidy go
-in separately. `check:owners` holds an owner once it exists.
+in separately. `check:owners` holds an owner of the page's once it exists.
+The aim is less code and one place a function — whether a copy does harm is
+low priority, so "it does no harm" is not a reason to leave one.
 
-Done: the page's compile (`compileText`); a run that sounds
-(`soundingPlayer` → `readyRun`, and `soundingRun()` for what follows one:
-the MIDI output, the look-ahead, Release Holds) — both held by
-`check:owners`; Play is the song unless its entry names an effect (the
-cursor's only from `playAtCursor`, a line number's from
-`playFromLineNumber`); the editor's score replaced (`replaceScore`: the
-run, the folder, the held files, the names, the document, in one order —
-the startup draft alone sets its names itself); a playing score swapped
-(`swapRun`: Build bakes the samples always, a drag only when `sampleKey`
-changed; the last swap asked for wins; an effect's run stays that effect).
-An export from the source is `exportFile` (compile, where to save, the
-file made, written, `logPreviewOnly`), the WAV's and the stems' render
-`renderOptions`. The Library's ▶ takes neither the panel nor the lock
-screen: those are the editor's run's (`own`). A score's imports are one
-walk (`readImports` / `readImportsAsync` in compile/imports.js) every host
-gives only its read to; a played sample's file, slice and rate are
-sample-bank.js's (`playedSampleFiles`, `sliceSample`), a host reading and
-decoding — an unreadable file stops a build and a gate, and is a warning in
-the page's log and the MCP render's result.
-
-Flow and tempo have one reader each (ir/timing.js `trackFlow`, `tempoMap` /
-`songTempo`). What they leave:
-- The song's tempo map is in played ticks (`songTempo`: a track's written
-  tick is read where it first plays). A note inside a folded `(x N)` still
-  has one length whatever the pass's tempo — the body is written once.
-  Two more it does not reach: a tempo an endless loop writes again on its
-  later passes (the map has each track's first), and a `:prio` layer's own
-  ticks past its counted loop (the layer is written out before the merge, so
-  the merged track has no step for it).
-- voice-hoist's `maxTicksPerFrame` reads the fastest tempo itself (every
-  track's, an effect's too — a different question from the map's).
+Left as they are, by choice — not copies to fold:
+- voice-hoist's `maxTicksPerFrame` reads the fastest tempo itself: every
+  track's, an effect's too. The song's map would drop a point a later set
+  cancels, and an effect's is not in it.
 - layers.js `loopOf` reads a layered channel's one loop from the written
-  form (its MARKER and JUMP events, to merge them), not from `trackFlow`.
+  form: it needs the MARKER and JUMP events themselves to merge the layers,
+  and `trackFlow` hands back copies as played.
+- The player's parts stay mixins (the panel section's open item 3).
+
+What the song's tempo map (`songTempo`, played ticks) does not reach:
+- A note inside a folded `(x N)` has one length whatever the pass's tempo —
+  the body is written once.
+- A tempo an endless loop writes again on its later passes: the map has
+  each track's first pass.
+- A `:prio` layer's own ticks past its counted loop: the layer is written
+  out before the merge, so the merged track has no step for it.
+- Its cost: ~10 ms a call on a song of 26 000 played events (it plays every
+  track out when the song both loops and changes tempo) — why the page's
+  `openingBpm` reads tick 0 alone.

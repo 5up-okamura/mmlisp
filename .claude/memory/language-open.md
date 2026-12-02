@@ -24,6 +24,26 @@
   Live ≡ hardware is reached by growing the driver's reads, not shrinking
   the preview.
 
+## Flow and the stream's limits (ruled 2026-12-02/03; language.md §13)
+
+- **`E_GO_ACROSS_LOOP` stays one rule**: a `go` and its label in the same
+  counted loop. One crossing has a meaning on the driver — a jump back into
+  an `(x N …)` that has finished, which falls through its LOOP_END and
+  plays from the label on — and was not let through: it parts from the
+  preview with a `(break)` after the label, and breaks inside an outer
+  loop still counting, so allowing it is three rules for one. The label
+  goes outside the loop. (The importers never write the form: mucom writes
+  a loop holding `L` out, the folds split at the loop point first.)
+- **A count past 255 is the MMB export's error, not the compiler's**: the
+  limit is the stream's byte, and the preview and the other machines play
+  any count. The exporter does not split a long loop itself — a `(break)`
+  and nested loops' ids would have to be rewritten.
+- **A curve the driver has not is said at export** (`W_MMB_CURVE_LOWERED`),
+  not at compile, for the same reason; the driver gains no shapes.
+- **A forward `(go)` is the language's**, not an error: every reader jumps.
+- **`$time` in the preview counts 60 a second**: its whole frame clock is
+  NTSC, PAL being a bake for the driver. Only the wording was wrong.
+
 ## Value kinds × positions (built 2026-11-30; language.md §5.4, §7.1, §11.1, §12)
 
 The aim: what a composer tries should work — a value kind is refused in a

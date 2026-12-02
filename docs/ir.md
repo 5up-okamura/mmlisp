@@ -44,8 +44,8 @@ asymmetries matter for the Z80 driver.
 
 There is **no top-level tempo field.** The initial tempo travels as a
 `TEMPO_SET` event at tick 0, emitted by the track that carries the leading
-`:tempo` (the player scans all tracks for a tick-0 `TEMPO_SET` and falls back
-to 120 BPM); `:lfo-rate` likewise emits a `PARAM_SET LFO_RATE` on its own
+`:tempo` (the song's opening tempo is the last tick-0 `TEMPO_SET` of its
+tracks in track order — an effect's part sets its own clock — or 120 BPM); `:lfo-rate` likewise emits a `PARAM_SET LFO_RATE` on its own
 track. The compiler injects two init events: the presence of any
 `fm3-1..fm3-4` track prepends a tick-0 `FM3_MODE { mode: "op" }` into
 `tracks[0]` (`"csm-op"` when a note-less `fm3-csm` track stands beside them) (and into an effect's first part when the effect has operator
