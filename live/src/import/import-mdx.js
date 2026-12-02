@@ -77,7 +77,10 @@ const PCM8_SCALE = [2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64, 80];
 const pcm8Gain = (atten) => PCM8_SCALE[PCM8_VOLUME[atten]] / 16;
 // F0-F4: the ADPCM's rates (Hz), 15.6 kHz the one MXDRV starts at.
 const PCM_RATES = [3906, 5208, 7812, 10417, 15625];
-const NOTE_MIDI = 15; // note $80 is o0 d+ (KC 0 at the X68000's 4 MHz)
+// Note $80 is o0 d+: MXDRV writes it as KC 0 with KF 5 — (n << 6) + 5 — and
+// the 5/64 of a semitone is what makes the 4 MHz clock's 192 cents over the
+// OPM's own tuning two semitones exactly.
+const NOTE_MIDI = 15;
 const MAX_CLOCKS = 48 * 4 * 4000; // a track that never ends is cut here
 const LFO_WAVES = ["saw", "square", "triangle", "noise"];
 

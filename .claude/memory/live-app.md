@@ -202,15 +202,10 @@ the page's log and the MCP render's result.
 
 Flow and tempo have one reader each (ir/timing.js `trackFlow`, `tempoMap` /
 `songTempo`). What they leave:
-- The tempo map's ticks are the events' as written for the compiler's second
-  pass and the MMB export (a length's ticks → frames): a tempo written after
-  an `(x N)` on one track is read at its written tick by another, and a note
-  inside a folded `(x N)` has one length whatever the pass's tempo. The MIDI
-  plan hands the events as played and has neither.
+- The song's tempo map is in played ticks (`songTempo`: a track's written
+  tick is read where it first plays). A note inside a folded `(x N)` still
+  has one length whatever the pass's tempo — the body is written once.
 - voice-hoist's `maxTicksPerFrame` reads the fastest tempo itself (every
   track's, an effect's too — a different question from the map's).
 - layers.js `loopOf` reads a layered channel's one loop from the written
   form (its MARKER and JUMP events, to merge them), not from `trackFlow`.
-- MDX notes: `NOTE_MIDI = 15` is right if MXDRV writes KF 5 for a note
-  ((n<<6)+5 — from memory, not checked against its source); the comment at
-  import-mdx.js says KC 0.

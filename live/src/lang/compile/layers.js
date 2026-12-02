@@ -50,9 +50,9 @@ export function warnSharedChannels(tracks, target, diagnostics) {
 
 export function warnSongWrites(tracks, diagnostics, frameHz) {
   const { bpmAt } = songTempo(tracks, frameHz);
-  const ticksOf = (ev) => {
+  const ticksOf = (ev, t) => {
     const n = Number(ev.args?.frames ?? 1);
-    return ev.args?.lenFrames ? (n * bpmAt(ev.tick) * PPQN) / (60 * frameHz) : n;
+    return ev.args?.lenFrames ? (n * bpmAt(ev.tick, t) * PPQN) / (60 * frameHz) : n;
   };
   // A channel runs two sweeps at once; a third evicts one (driver.md §4).
   for (const t of tracks) {
@@ -69,7 +69,7 @@ export function warnSongWrites(tracks, diagnostics, frameHz) {
           ev.src, t.scoreChannel);
         break;
       }
-      live.set(target, ev.args?.loop ? Infinity : ev.tick + ticksOf(ev));
+      live.set(target, ev.args?.loop ? Infinity : ev.tick + ticksOf(ev, t));
     }
   }
   // Two channels writing one song-wide value on one tick, differently: the

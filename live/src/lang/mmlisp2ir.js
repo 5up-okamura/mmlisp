@@ -88,7 +88,10 @@ export function compileMMLisp(src, filename = "untitled.mmlisp", options = {}) {
     // at the tempo the first pass read ahead: a tempo written as an
     // expression, or in a let, is not.)
     const tempo = songTempo(first.ir?.tracks, wantHz);
-    const tempoAt = tempo.points.length > 1 || tempo.opening !== first.openingBpm ? tempo.bpmAt : null;
+    // A track's tick is read where it first plays (songTempo): by its head.
+    const byHead = new Map((first.ir?.tracks ?? []).filter((t) => !t.se).map((t) => [t.scoreChannel ?? t.channel, t]));
+    const tempoAt = tempo.points.length > 1 || tempo.opening !== first.openingBpm
+      ? (tick, head) => tempo.bpmAt(tick, byHead.get(head)) : null;
     const { openingBpm: _o, ...result } = tempoAt
       ? compileScore(src, filename, options, wantHz, tempoAt)
       : first;
@@ -402,7 +405,7 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
     // song-wide map is known (second pass), else this track's own.
     ownTempo: bpm,
     get currentTempo() {
-      return (tempoAt && tempoAt(this.tick)) ?? this.ownTempo;
+      return (tempoAt && tempoAt(this.tick, head)) ?? this.ownTempo;
     },
     set currentTempo(v) {
       this.ownTempo = v;

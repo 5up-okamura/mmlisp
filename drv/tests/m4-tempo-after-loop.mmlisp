@@ -1,0 +1,8 @@
+; The song's tempo is read where a tick plays, not where it is written
+; (ir/timing.js songTempo): fm1's :tempo 60 is written after an (x 4 …), at
+; tick 48, and comes at 192. fm2's sweep at 96 is still at 120; fm3's, written
+; at 24 after its own (x 8 …) and played at 192, is at 60.
+(fm1 :tempo 120 :len 8 (x 4 c) :tempo 60 e e e e)
+(fm2 :len 4 c :tl1 (linear 0..40 :len 4) e g > c < g)
+(fm3 :len 16 (x 8 c) :tl1 (linear 0..40 :len 4) e4 g4)
+(sqr1 :len 2 c e g)

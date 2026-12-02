@@ -222,9 +222,42 @@ export function tempoMap(allEvents, frameHz = FRAME_HZ_NTSC, forced = () => fals
 
 // The song's tempo: its tracks' writes — an effect's part has a clock of its
 // own (def-se), and its tempo is no song's. `opening`: the last written at
-// tick 0, in track order.
-export const songTempo = (tracks, frameHz) =>
-  tempoMap((tracks ?? []).filter((t) => !t.se).flatMap((t) => t.events ?? []), frameHz);
+// tick 0, in track order. The map is in the ticks the song plays at: a tempo
+// written after an `(x 4 …)` comes when the four passes have played, on
+// every track. `bpmAt(tick, track)` takes a tick as `track` writes it (an
+// event's own) and reads the map where that tick first plays; with no track,
+// a played tick. (A loop's later passes have the first's: a note in a folded
+// loop is written once.)
+export function songTempo(tracks, frameHz) {
+  const song = (tracks ?? []).filter((t) => !t.se);
+  const has = (test) => song.some((t) => (t.events ?? []).some(test));
+  // Written and played ticks part only past a loop or a jump, and matter
+  // only to a tempo written after the top.
+  if (!has((e) => (e.cmd === "TEMPO_SET" || e.cmd === "TEMPO_SWEEP") && e.tick > 0)
+    || !has((e) => e.cmd === "LOOP_BEGIN" || e.cmd === "JUMP")) {
+    const map = tempoMap(song.flatMap((t) => t.events ?? []), frameHz);
+    return { ...map, bpmAt: (tick) => map.bpmAt(tick) };
+  }
+  const flows = new Map(song.map((t) => [t, trackFlow((t.events ?? []).map((e) => ({ ...e, _written: e.tick }))).events]));
+  const map = tempoMap([...flows.values()].flat(), frameHz);
+  // A track's written ticks → how much later they first play, in steps.
+  const steps = new Map();
+  const playedAt = (track, tick) => {
+    if (!flows.has(track)) return tick;
+    if (!steps.has(track)) {
+      const s = [];
+      let last = -1;
+      for (const e of flows.get(track)) {
+        if (e._written <= last) continue; // a later pass, or the same tick
+        last = e._written;
+        if (!s.length || s.at(-1)[1] !== e.tick - e._written) s.push([e._written, e.tick - e._written]);
+      }
+      steps.set(track, s);
+    }
+    return tick + (steps.get(track).findLast(([written]) => written <= tick)?.[1] ?? 0);
+  };
+  return { ...map, bpmAt: (tick, track) => map.bpmAt(track ? playedAt(track, tick) : tick) };
+}
 export const openingBpm = (ir) => songTempo(ir?.tracks).opening;
 
 // A track's events in the order they play — the driver's reading of its

@@ -732,7 +732,7 @@ export function encodeMmb(ir, opts = {}) {
   for (const track of ir.tracks ?? []) {
     const trackSeq = trackEntries.length; // this track's index (pushed at tail)
     // The clock its lengths are on: the song's, or an effect's part's own.
-    const trackBpmAt = track.se ? tempoMap(track.events ?? [], frameHz).bpmAt : bpmAt;
+    const trackBpmAt = track.se ? tempoMap(track.events ?? [], frameHz).bpmAt : (tick) => bpmAt(tick, track);
     const vplan = voices.plans.get(trackSeq) ?? null;
     const hoistAt = voiceHoists.get(trackSeq) ?? null; // marker idx → voice emit idx
     const hoisted = new Set(); // voice emit indices already written before a marker

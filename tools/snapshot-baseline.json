@@ -1743,6 +1743,22 @@
   "vgm": "3fb20a87457592cd",
   "mid": "9b0315911a79a374"
  },
+ "drv/tests/m4-tempo-after-loop.mmlisp": {
+  "diagnostics": "e3b0c44298fc1c14",
+  "ir": "8c7d9bd58585aaed",
+  "regs": "76ae0f1603e83842",
+  "mmb": "9d620f35156f72b8",
+  "vgm": "cd32d58b7bb01c9b",
+  "mid": "b42ffc486ad6eec8"
+ },
+ "drv/tests/m4-tempo-after-loop.mmlisp @pal": {
+  "diagnostics": "e3b0c44298fc1c14",
+  "ir": "95d2c026d14589eb",
+  "regs": "76ae0f1603e83842",
+  "mmb": "cf5b1bdb44ca2f15",
+  "vgm": "cd32d58b7bb01c9b",
+  "mid": "b42ffc486ad6eec8"
+ },
  "drv/tests/m4-tempo-set-in-sweep.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "201fa98827b1be8c",
