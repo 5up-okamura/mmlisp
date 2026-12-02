@@ -2530,10 +2530,14 @@ static void dispatch(MMLSeq *s, MMLTrack *t) {
       }
       case OP_TEMPO_SET:
         /* Tempo is score-global: a TEMPO_SET on any track replaces the
-         * increment for every track of its MMB (driver.md §3.2) — except an
-         * effect's, which sets its own part's clock, the same in every song. */
+         * increment for every track of its MMB (driver.md §3.2), and ends a
+         * tempo sweep under way — except an effect's, which sets its own
+         * part's clock, the same in every song. */
         if (t->flags & TRACK_FLAG_IS_SE) t->inc = rd16(st, t->pc + 1);
-        else s->increment = rd16(st, t->pc + 1);
+        else {
+          s->increment = rd16(st, t->pc + 1);
+          s->tempo_sweep.active = 0;
+        }
         t->pc += 3;
         break;
       default:

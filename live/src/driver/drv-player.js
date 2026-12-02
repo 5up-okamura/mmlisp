@@ -1305,9 +1305,12 @@ export class DrvPlayer {
         case OPCODE.TEMPO_SET: {
           // The panel's tempo, while it holds it, waits the score's out
           // (hold). An effect's part sets its own clock, the same in
-          // every song.
+          // every song. The song's ends a tempo sweep under way.
           if (trk.flags & TRACK_FLAG.isSe) trk.inc = u16(s, trk.pc + 1);
-          else if (this._scoreWrites("tempo")) this._increment = u16(s, trk.pc + 1);
+          else if (this._scoreWrites("tempo")) {
+            this._increment = u16(s, trk.pc + 1);
+            this._tempoSweep = null;
+          }
           trk.pc += 3;
           break;
         }

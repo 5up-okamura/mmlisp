@@ -131,8 +131,9 @@ that, e.g. a full-gate `#loop` head note plays short on iterations 2+.
 the shadow-register queue (driver.md §4).
 
 **0x80 TEMPO_SET** — replace the per-frame tick increment for **all tracks
-of the containing MMB** (tempo is score-global; language.md §5). 8.8 fixed
-point, precomputed at compile time (mmb.md §7.5).
+of the containing MMB** (tempo is score-global; language.md §5), and end a
+TEMPO_SWEEP under way. 8.8 fixed point, precomputed at compile time
+(mmb.md §7.5).
 
 ## 4. NOTE_ON velocity and gate
 
