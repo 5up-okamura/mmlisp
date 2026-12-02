@@ -2,9 +2,9 @@
 // live/src toolchain the browser uses. Usage:
 //   node mmb-build.mjs <in.mmlisp> <out.mmb>
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, posix, relative, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { collectImports } from "../../live/src/lang/compile/imports.js";
+import { readImports } from "../../live/src/lang/compile/imports.js";
 import { compileMMLisp } from "../../live/src/lang/mmlisp2ir.js";
 import { encodeMmb } from "../../live/src/driver/export-mmb.js";
 import { loadSamplesForIr } from "./wav.mjs";
@@ -21,33 +21,14 @@ export function locateFile(path) {
   return null;
 }
 
-/* The sources of every file a score imports, transitively, keyed the way the
- * compiler looks them up (language.md §9.2): the importing file's directory
- * joined with the literal path, as a normalized posix path, or — when nothing
- * is there — the literal path itself, read from the repository root. The file
- * then counts as being where it was found, so its own imports and samples
- * resolve from there. The compiler does no I/O — the browser reads the files
- * ahead of it and so does this. A path found nowhere is left out, so the
- * compiler's own E_IMPORT_NOT_FOUND names it. */
+/* The sources of every file a score imports, as the compiler looks them up
+ * (readImports, language.md §9.2): the compiler does no I/O, so they are read
+ * ahead of it, each where locateFile finds it. */
 export function readImportSources(sourcePath, src = readFileSync(sourcePath, "utf8")) {
-  const map = new Map();
-  const walk = (filePath, text) => {
-    const dir = dirname(filePath).replace(/\\/g, "/");
-    for (const p of collectImports(text)) {
-      let key = posix.normalize(posix.isAbsolute(p) ? p : posix.join(dir, p));
-      let at = locateFile(key);
-      if (!at && !posix.isAbsolute(p)) {
-        key = posix.normalize(p);
-        at = locateFile(key);
-      }
-      if (!at || map.has(key)) continue;
-      const t = readFileSync(at, "utf8");
-      map.set(key, t);
-      walk(key, t);
-    }
-  };
-  walk(sourcePath.replace(/\\/g, "/"), src);
-  return map;
+  return readImports(src, sourcePath, (path) => {
+    const at = locateFile(path);
+    return at ? readFileSync(at, "utf8") : null;
+  });
 }
 
 /* A score's source with the game's effects (a def-se file) imported — on its

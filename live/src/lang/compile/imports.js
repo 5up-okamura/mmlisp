@@ -73,9 +73,9 @@ export const IMPORT_DEF_KINDS = ["defs", "paramDefs", "typedDefs", "sampleDefs",
 // from the rest by its part, so the two can share a name (`piano`).
 const hiddenKinds = (kind) => IMPORT_DEF_KINDS.filter((k) => (k === "waveDefs") === (kind === "waveDefs"));
 
-// Scan source text for its top-level (import "path") forms. Exported so the host
-// can drive async file resolution (recursing through nested imports) before the
-// synchronous compileMMLisp — the compiler itself never does I/O.
+// Scan source text for its top-level (import "path") forms: what readImports
+// walks ahead of the synchronous compileMMLisp — the compiler itself never
+// does I/O.
 export function collectImports(src) {
   const parsed = parse(src);
   const paths = [];
@@ -87,6 +87,57 @@ export function collectImports(src) {
       paths.push(pathNode.value);
   }
   return paths;
+}
+
+// An import as a path from the root: `spec` as `fromFile` wrote it, joined with
+// that file's folder — or, with no file, the spec itself from the root.
+export function importPath(spec, fromFile = "") {
+  return importedFilePath(spec, dirnamePosix(fromFile));
+}
+
+// Every file `src` (compiled as `fileName`) imports, transitively, as the map
+// the compiler looks them up in (importKeyOf): next to the importing file,
+// else from the root, keyed where it was found. One walk for every host: it
+// yields each path to try (and the import's root path), and is sent the text
+// there or null. A file found nowhere is left out, so the compile's own
+// E_IMPORT_NOT_FOUND names it.
+function* importWalk(src, fileName) {
+  const map = new Map();
+  const seen = new Set();
+  const queue = collectImports(src).map((spec) => [importPath(spec, fileName), spec]);
+  while (queue.length) {
+    const [joined, spec] = queue.shift();
+    if (seen.has(joined)) continue;
+    seen.add(joined);
+    const root = importPath(spec);
+    let path = joined;
+    let text = map.get(path) ?? (yield [path, root]);
+    if (text == null && root !== joined) {
+      path = root;
+      text = map.get(path) ?? (yield [path, root]);
+    }
+    if (text == null) continue;
+    map.set(path, text);
+    for (const nested of collectImports(text)) queue.push([importPath(nested, path), nested]);
+  }
+  return map;
+}
+
+// The walk with the host's `read(path, root)`: the file's text, or null. A
+// host that reads at once (node) and one that waits (the page: a folder, an
+// archive, a fetch) differ in nothing else.
+export function readImports(src, fileName, read) {
+  const walk = importWalk(src, fileName);
+  let step = walk.next();
+  while (!step.done) step = walk.next(read(...step.value));
+  return step.value;
+}
+
+export async function readImportsAsync(src, fileName, read) {
+  const walk = importWalk(src, fileName);
+  let step = walk.next();
+  while (!step.done) step = walk.next(await read(...step.value));
+  return step.value;
 }
 
 // Merge `incoming` def bundle into `base` with strict conflict detection. A name

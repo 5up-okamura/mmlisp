@@ -34,19 +34,9 @@ import { analyzeTracker, defaultTrackerOptions, trackerToMmlisp } from "../../li
 import { parseDmf } from "../../live/src/import/import-dmf.js";
 import { parseFur } from "../../live/src/import/import-fur.js";
 import { compileMMLisp } from "../../live/src/lang/mmlisp2ir.js";
-import { collectImports } from "../../live/src/lang/compile/imports.js";
+import { readImportSources } from "../../drv/tools/mmb-build.mjs";
 import { IRPlayer } from "../../live/src/player/ir-player.js";
 
-// A preset an imported score names, read from live/ (and what it imports).
-const LIVE = new URL("../../live/", import.meta.url);
-function importsOf(src, acc = new Map()) {
-  for (const p of collectImports(src)) {
-    if (acc.has(p)) continue;
-    try { acc.set(p, fs.readFileSync(new URL(p, LIVE), "utf8")); } catch { continue; }
-    importsOf(acc.get(p), acc);
-  }
-  return acc;
-}
 // The samples a score writes beside itself are not written here.
 const UNWRITTEN = new Set(["E_PCM_SAMPLE_REQUIRED"]);
 
@@ -153,7 +143,7 @@ for (const { root, f, k } of files) {
     text = res.source;
     const notes = [...(res.warnings ?? []).map((w) => `; warning: ${w}`)];
     if (!noCompile) {
-      const { diagnostics } = compileMMLisp(res.source, name, { imports: importsOf(res.source) });
+      const { diagnostics } = compileMMLisp(res.source, name, { imports: readImportSources(name, res.source) });
       const bad = diagnostics.filter((d) => (d.severity === "error" || /^E_/.test(d.code)) && !UNWRITTEN.has(d.code));
       if (bad.length) c.errors++;
       const byCode = new Map();
@@ -175,7 +165,7 @@ for (const [k, c] of Object.entries(counts)) console.log(`  ${k}: ${c.ok} writte
 // note, and of the notes played legato.
 function movingNotes(file) {
   const src = fs.readFileSync(file, "utf8");
-  const { ir } = compileMMLisp(src, path.basename(file), { imports: importsOf(src) });
+  const { ir } = compileMMLisp(src, path.basename(file), { imports: readImportSources(path.basename(file), src) });
   const tracks = new Map();
   for (const tr of ir.tracks ?? []) {
     const sweepAt = new Set();
@@ -220,7 +210,7 @@ function compareMoves(a, b) {
 // A score's register writes as the preview plays it, a line each.
 function registerLog(file) {
   const src = fs.readFileSync(file, "utf8");
-  const { ir } = compileMMLisp(src, path.basename(file), { imports: importsOf(src) });
+  const { ir } = compileMMLisp(src, path.basename(file), { imports: readImportSources(path.basename(file), src) });
   const player = new IRPlayer(() => {});
   player.loadJSON(ir);
   return player.captureRegisterLog({ maxSec: 90 }).writes.map((w) => `${w.sec.toFixed(4)} ${w.chip ?? ""}${w.port ?? ""}:${w.addr}=${w.data ?? w.val}`);

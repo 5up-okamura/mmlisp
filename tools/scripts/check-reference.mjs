@@ -3,15 +3,12 @@
 // example must compile clean and play something (▶ plays it), every insert
 // must parse, every entry must sit in a known category, and every word the
 // editor's completion offers (completion-names.js) must have an entry.
-import fs from "node:fs";
-import { fileURLToPath } from "node:url";
 import { compileMMLisp } from "../../live/src/lang/mmlisp2ir.js";
-import { collectImports } from "../../live/src/lang/compile/imports.js";
+import { readImportSources } from "../../drv/tools/mmb-build.mjs";
 import { parse } from "../../live/src/lang/mmlisp-parser.js";
 import { REFERENCE, REFERENCE_CATEGORIES, referenceFor, namesOf } from "../../live/src/lang/reference.js";
 import { AC_FORMS, AC_TRACKS, AC_PARAMS, AC_MODE_VALUES } from "../../live/src/editor/completion-names.js";
 
-const root = fileURLToPath(new URL("../../", import.meta.url));
 const cats = new Set(REFERENCE_CATEGORIES.map(([id]) => id));
 const fields = ["name", "cat", "syntax", "summary", "insert", "example", "section"];
 // Which entries claim each name and alias. Several may claim one word, and
@@ -34,11 +31,7 @@ for (const e of REFERENCE) {
   if (e.tracks != null && !(Array.isArray(e.tracks) && e.tracks.every((t) => ["fm", "psg", "pcm", "wave", "midi"].includes(t))))
     fail(`tracks must be null or a list of fm / psg / pcm / wave / midi`);
   try { parse(e.insert); } catch (err) { fail(`insert does not parse: ${err.message}`); }
-  let imports;
-  try {
-    imports = new Map(collectImports(e.example).map((p) => [p, fs.readFileSync(root + p, "utf8")]));
-  } catch (err) { fail(`example import: ${err.message}`); continue; }
-  const { ir, diagnostics } = compileMMLisp(e.example, "reference.mmlisp", { imports });
+  const { ir, diagnostics } = compileMMLisp(e.example, "reference.mmlisp", { imports: readImportSources("reference.mmlisp", e.example) });
   for (const d of diagnostics) fail(`example ${d.severity} ${d.code} ${d.message}`);
   if (!ir.tracks.some((t) => t.events.some((ev) => /NOTE_ON$/.test(ev.cmd)))) fail("example plays no note");
 }

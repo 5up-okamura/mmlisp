@@ -18,7 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { importMucom } from "../../live/src/import/import-mucom.js";
 import { compileMMLisp } from "../../live/src/lang/mmlisp2ir.js";
-import { collectImports } from "../../live/src/lang/compile/imports.js";
+import { readImportSources } from "../../drv/tools/mmb-build.mjs";
 import { IRPlayer } from "../../live/src/player/ir-player.js";
 import { renderVgm } from "../../live/src/export/export-vgm.js";
 
@@ -38,17 +38,7 @@ const beside = (name, ext) => {
   return hit ? fs.readFileSync(path.join(path.dirname(file), hit)) : null;
 };
 const res = importMucom(bytes, beside(meta("voice"), ".dat") ?? beside("voice.dat"), beside(meta("pcm"), ".bin"), { unfold: flat });
-// The presets the score imports, from live/.
-const LIVE = new URL("../../live/", import.meta.url);
-const importsOf = (src, acc = new Map()) => {
-  for (const p of collectImports(src)) {
-    if (acc.has(p)) continue;
-    try { acc.set(p, fs.readFileSync(new URL(p, LIVE), "utf8")); } catch { continue; }
-    importsOf(acc.get(p), acc);
-  }
-  return acc;
-};
-const { ir, diagnostics } = compileMMLisp(res.source, "import.mmlisp", { imports: importsOf(res.source) });
+const { ir, diagnostics } = compileMMLisp(res.source, "import.mmlisp", { imports: readImportSources("import.mmlisp", res.source) });
 const errors = diagnostics.filter((d) => d.severity === "error" || /^E_/.test(d.code));
 if (errors.length) { for (const d of errors) console.error(`${d.code} ${d.line}:${d.column} ${d.message}`); process.exit(1); }
 const player = new IRPlayer(() => {});

@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { decodeWav } from "../../live/src/audio/wav-decode.js";
-import { bakeSampleBank, sampleBankKind } from "../../live/src/render/sample-bank.js";
+import { bakeSampleBank, sampleBankKind, playedSampleFiles, sliceSample } from "../../live/src/render/sample-bank.js";
 
 // Returns { data: Float32Array (mono, -1..1), sampleRate }.
 export function loadWav(path) {
@@ -35,42 +35,28 @@ function loadWavCached(path) {
   return wav;
 }
 
-// Build the encodeMmb `opts.samples` map from an IR's metadata.samples list.
-// `diagnostics`, when given, collects {severity, message} the caller prints.
-export function loadSamplesForIr(ir, diagnostics = null) {
+// The samples `ir` plays, read and cut as the bake takes them (sample-bank.js:
+// playedSampleFiles, sliceSample) — encodeMmb's `opts.samples`, bakeSampleBank's
+// blobs. `diagnostics`, when given, collects {severity, message} the caller
+// prints. A file that cannot be read stops a build; with `skipUnreadable` it
+// is a warning and the rest are read (a render says what it left out).
+export function loadSamplesForIr(ir, diagnostics = null, { skipUnreadable = false } = {}) {
   const warn = (message) => {
     if (diagnostics) diagnostics.push({ severity: "warning", message });
     else console.warn(`wav: ${message}`);
   };
   const samples = {};
-  for (const s of ir.metadata?.samples ?? []) {
-    const { data, sampleRate } = loadWavCached(s.resolvedFile);
-    // A def may slice one file into many samples (`:offset` / `:frames`, in
-    // frames — mirrors sliceDecodedSample in the browser host). Without this a
-    // banked import embeds the whole bank once per def and every sample plays
-    // from the bank's start. The loop points are the exporter's, off the IR.
-    const total = data.length;
-    const offset = Number.isFinite(s.offset) ? Math.max(0, s.offset) : 0;
-    const want = Number.isFinite(s.frames) ? Math.max(0, s.frames) : total - offset;
-    if (offset >= total || want === 0) {
-      warn(
-        `sample "${s.name}": :offset ${offset} is past the end of ` +
-          `${s.file} (${total} frames) — empty, skipped`,
-      );
+  for (const { def, path } of playedSampleFiles(ir)) {
+    let wav;
+    try {
+      wav = loadWavCached(path);
+    } catch (e) {
+      if (!skipUnreadable) throw e;
+      warn(`sample "${def.name}" was not read: ${e.message}`);
       continue;
     }
-    const end = Math.min(total, offset + want);
-    if (offset + want > total) {
-      warn(
-        `sample "${s.name}": :offset ${offset} + :frames ${want} exceeds ` +
-          `${total} frames — clamped to ${end - offset}`,
-      );
-    }
-    const slice = offset === 0 && end === total ? data : data.subarray(offset, end);
-    samples[s.name] = {
-      data: slice,
-      baseRate: s.rate ?? sampleRate,
-    };
+    const blob = sliceSample(wav, def, warn);
+    if (blob) samples[def.name] = blob;
   }
   return samples;
 }
@@ -84,8 +70,7 @@ export function loadSamplesForIr(ir, diagnostics = null) {
  */
 export function bakedChipSamples(ir, target) {
   const kind = sampleBankKind(target);
-  const samples = (ir.metadata?.samples ?? []).filter((s) => s.file);
-  if (!samples.length || !kind || kind === "mmb") return { adpcm: null, frames: null };
-  const { bake } = bakeSampleBank(ir, loadSamplesForIr({ ...ir, metadata: { ...ir.metadata, samples } }), target);
+  if (!(ir.metadata?.samples ?? []).some((s) => s.file) || !kind || kind === "mmb") return { adpcm: null, frames: null };
+  const { bake } = bakeSampleBank(ir, loadSamplesForIr(ir), target);
   return kind === "adpcm" ? { adpcm: bake, frames: null } : { adpcm: null, frames: bake };
 }

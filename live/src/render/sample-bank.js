@@ -8,7 +8,48 @@
 //   "mmb"    the Mega Drive's soft-mix bank, as an .mmb ships it
 import { bakeAdpcmB } from "../machine/chips/adpcm-b.js";
 import { bakePcm8 } from "../machine/chips/msm6258.js";
-import { encodeMmb } from "../driver/export-mmb.js";
+import { encodeMmb, collectPcmUsage } from "../driver/export-mmb.js";
+
+/**
+ * The samples `ir` plays that are read from a file, as [{ def, path }] — what
+ * a host reads and decodes for the bake. Only what the score plays: importing
+ * a kit declares every sample in it, and every bake leaves the unplayed ones
+ * out. `played` narrows it further (one sample tried alone).
+ */
+export function playedSampleFiles(ir, played = collectPcmUsage(ir)) {
+  return (ir?.metadata?.samples ?? [])
+    .filter((def) => def?.name && played.has(def.name) && (def.resolvedFile || def.file))
+    .map((def) => ({ def, path: def.resolvedFile || def.file }));
+}
+
+/**
+ * One def's sample off its decoded file ({ data, sampleRate }), as the bake
+ * takes it: { data, baseRate }, or null for an empty one. A def may slice one
+ * file into many samples (`:offset` / `:frames`, in the file's frames) — how
+ * an imported instrument bank becomes many defs off one wav; the loop points
+ * are the bake's, off the IR. A slice is a copy, never a view: a view posted
+ * to the worklet would ship the whole bank once per def. `warn(message)`
+ * hears of a slice the file does not hold.
+ */
+export function sliceSample(decoded, def, warn = () => {}) {
+  const total = decoded.data.length;
+  const offset = Number.isFinite(def.offset) ? Math.max(0, def.offset) : 0;
+  const want = Number.isFinite(def.frames) ? Math.max(0, def.frames) : total - offset;
+  const baseRate = Number(def.rate) || decoded.sampleRate;
+  if (offset === 0 && want >= total) return { data: decoded.data, baseRate }; // the whole file
+  if (want === 0) return null;
+  // A slice past the file's end most often means the wav is not the one the
+  // defs were written for (an older bank of the same name).
+  const of = `${def.file ?? "its file"} (${total} frames)`;
+  const ask = "is that wav the one this score was written for?";
+  if (offset >= total) {
+    warn(`sample "${def.name}": :offset ${offset} is past the end of ${of} — silent; ${ask}`);
+    return null;
+  }
+  if (offset + want > total)
+    warn(`sample "${def.name}": :offset ${offset} + :frames ${want} exceeds ${of} — clamped to ${total - offset}; ${ask}`);
+  return { data: decoded.data.slice(offset, Math.min(total, offset + want)), baseRate };
+}
 
 /** How the machine bakes its samples, or null for one with no sample bank. */
 export function sampleBankKind(target) {

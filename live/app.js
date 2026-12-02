@@ -1,6 +1,6 @@
     import { IRPlayer, songOrEffectIr } from './src/player/ir-player.js';
     import { DrvPlayer } from './src/driver/drv-player.js';
-    import { encodeMmb, collectPcmUsage, bakeAuditionBank, bakeAuditionBlob } from './src/driver/export-mmb.js';
+    import { encodeMmb, bakeAuditionBank, bakeAuditionBlob } from './src/driver/export-mmb.js';
     import { abCompare, formatAbReport } from './src/render/ab-compare.js';
     import { renderVgm, configurePcmRate } from './src/export/export-vgm.js';
     import { exportMidi } from './src/export/export-midi.js';
@@ -9,7 +9,7 @@
     import { opllRomVoices } from './src/machine/chips/ym2413.js';
     import { bakeAdpcmB } from './src/machine/chips/adpcm-b.js';
     import { bakePcm8, PCM8_RATE, PCM8_VOICES } from './src/machine/chips/msm6258.js';
-    import { bakeSampleBank, hasSampleBank, sampleBankKind } from './src/render/sample-bank.js';
+    import { bakeSampleBank, hasSampleBank, sampleBankKind, playedSampleFiles, sliceSample } from './src/render/sample-bank.js';
     import { bakeRhythmStandIn } from './src/machine/chips/rhythm-rom.js';
     import { Mp4Muxer } from './src/export/mp4-mux.js';
     import { renderWav } from './src/export/export-wav.js';
@@ -37,7 +37,7 @@
 import { pitchToMidi } from './src/ir/pitch.js';
 import { macroFrames } from './src/ir/timing.js';
     import { compileMMLisp } from './src/lang/mmlisp2ir.js';
-import { collectImports } from './src/lang/compile/imports.js';
+import { collectImports, readImportsAsync, importPath, importKeyOf, dirnamePosix } from './src/lang/compile/imports.js';
     import { CorrelationTrigger } from './src/synth/scope-trigger.js';
     import { parse } from './src/lang/mmlisp-parser.js';
     import { SAMPLE_EFFECTS, applySampleEffects } from './src/audio/sample-fx.js';
@@ -3809,34 +3809,6 @@ import { channelForms } from './src/lang/score-text.js';
       return '/' + path;
     }
 
-    // A def may slice one file into many samples (`:offset` / `:frames`, in
-    // frames) — that is how an imported instrument bank becomes many defs off
-    // one wav. The decode is cached per path (one decode per bank,
-    // shared by every def), so the slice is applied per def here rather than
-    // being cached. Copies with `.slice()` — never `.subarray()`: postMessage
-    // structured-clones a view's whole backing buffer, which would ship the
-    // entire bank once per def. Returns null when the slice is empty.
-    function sliceDecodedSample(decoded, def) {
-      const total = decoded.data.length;
-      const offset = Number.isFinite(def?.offset) ? Math.max(0, def.offset) : 0;
-      const want = Number.isFinite(def?.frames) ? Math.max(0, def.frames) : total - offset;
-      if (offset === 0 && want >= total) return decoded; // whole file
-      if (want === 0) return null;
-      // A slice past the file's end most often means the wav on disk is not the
-      // one the defs were written for (an older bank of the same name).
-      if (offset >= total) {
-        log(`PCM ${def?.name}: :offset ${offset} is past the end of ${def?.file ?? 'its file'} (${total} frames) — silent; is that wav the one this score was written for?`, 'err');
-        return null;
-      }
-      if (offset + want > total) {
-        log(`PCM ${def?.name}: :offset ${offset} + :frames ${want} exceeds ${total} frames of ${def?.file ?? 'its file'} — clamped; is that wav the one this score was written for?`, 'err');
-      }
-      return {
-        data: decoded.data.slice(offset, Math.min(total, offset + want)),
-        sampleRate: decoded.sampleRate,
-      };
-    }
-
     // Read a sample through the opened source folder. `:file` is relative to the
     // score (language.md §PCM), and a file picked with showOpenFilePicker exposes
     // no parent directory — so a local score's sibling wav is only reachable once
@@ -3901,23 +3873,6 @@ import { channelForms } from './src/lang/score-text.js';
       return _droppedImportSources.get(path) ?? null;
     }
 
-    // Join an import path with the folder of the file that wrote it, so a set
-    // that imports a sibling set is found next to itself, not next to the
-    // score. The map is keyed by these score-relative paths; the compiler
-    // resolves each import the same way (docs/language.md §9.2).
-    function joinImportPath(fromPath, spec) {
-      if (/^([a-zA-Z]:)?[\\/]/.test(spec) || /^[a-zA-Z][\w+.-]*:\/\//.test(spec)) return spec;
-      const dir = fromPath.replace(/\\/g, '/').replace(/\/[^/]*$/, '');
-      const segs = (dir && dir !== fromPath ? dir + '/' + spec : spec).split('/');
-      const out = [];
-      for (const seg of segs) {
-        if (!seg || seg === '.') continue;
-        if (seg === '..' && out.length && out[out.length - 1] !== '..') out.pop();
-        else out.push(seg);
-      }
-      return out.join('/');
-    }
-
     async function refreshImportSources(src) {
       const epoch = _docEpoch;
       const imports = await readImportSources(src, _lastFileName);
@@ -3935,40 +3890,15 @@ import { channelForms } from './src/lang/score-text.js';
     // The imported files' text for `src` compiled as `fileName` — the editor's
     // score, or one the Library plays without opening it.
     async function readImportSources(src, fileName) {
-      const map = new Map();
-      const seen = new Set();
-      // A top-level import resolves against the score's own folder, exactly as
-      // the compiler resolves it (docs/language.md §9.2). The score's name only
-      // HAS a folder when it came from the served tree (the Library); a bare file
-      // name leaves the spec untouched, which is what the opened folder wants.
-      const queue = collectImports(src).map((spec) => [joinImportPath(fileName, spec), spec]);
-      while (queue.length) {
-        const [joined, spec] = queue.shift();
-        if (seen.has(joined)) continue;
-        seen.add(joined);
-        // Next to the importing file, else from the root — keyed where it was
-        // found, which is where the compiler then resolves its samples from.
-        // A preset set the app serves (presets/index.json) is asked for at the
-        // root straight away unless the score's own folder holds one: a step or
-        // a snippet in the served tree has no presets/ beside it, and asking
-        // there first only fetches a 404.
-        const root = joinImportPath('', spec);
-        let path = joined;
-        let text = null;
-        if (joined !== root && (await servedPresetSets()).has(root)) text = await importTextHeld(joined);
-        else text = await importTextForPath(joined);
-        if (text == null) {
-          path = root;
-          text = await importTextForPath(path);
-        }
-        if (text == null) continue; // absent → E_IMPORT_NOT_FOUND at compile
-        map.set(path, text);
-        for (const nested of collectImports(text)) {
-          const nestedPath = joinImportPath(path, nested);
-          if (!seen.has(nestedPath)) queue.push([nestedPath, nested]);
-        }
-      }
-      return map;
+      // A score's name only HAS a folder when it came from the served tree
+      // (the Library); a bare file name leaves the spec as written, which is
+      // what the opened folder wants. A preset set the app serves
+      // (presets/index.json) is asked for at the root straight away unless the
+      // score's own folder holds one: a step or a snippet in the served tree
+      // has no presets/ beside it, and asking there first only fetches a 404.
+      const served = await servedPresetSets();
+      return readImportsAsync(src, fileName, (path, root) =>
+        path !== root && served.has(root) ? importTextHeld(path) : importTextForPath(path));
     }
 
     // Resolve the current doc's imports, then compile: refreshImportsAndCompile,
@@ -4022,28 +3952,14 @@ import { channelForms } from './src/lang/score-text.js';
       return { mono, entries, rate: entries[0]?.rate };
     }
 
-    async function pcmSampleBlobsForMmb(ir, played = collectPcmUsage(ir)) {
-      const defs = ir?.metadata?.samples;
-      if (!Array.isArray(defs) || defs.length === 0) return null;
-      // Only what the score plays. Importing a kit declares every sample in it;
-      // fetching and decoding the whole kit to build a bank that leaves the
-      // unplayed ones out (export-mmb buildSampleBank) is work for nothing.
+    async function pcmSampleBlobsForMmb(ir, played) {
       const blobs = {};
-      for (const def of defs) {
-        if (!def?.name) continue;
-        if (!played.has(def.name)) continue;
+      for (const { def, path } of playedSampleFiles(ir, played)) {
         try {
-          const sourcePath = def?.resolvedFile || def?.file;
-          if (!sourcePath) continue;
-          // decodePcmSample returns the whole file (cached per path); a banked
-          // def takes its slice.
-          const whole = await decodePcmSample(sourcePath);
-          const decoded = whole && sliceDecodedSample(whole, def);
-          if (!decoded) continue;
-          blobs[def.name] = {
-            data: decoded.data,
-            baseRate: Number(def.rate) || decoded.sampleRate,
-          };
+          // The whole file, decoded once per path; a banked def takes its slice.
+          const whole = await decodePcmSample(path);
+          const blob = whole && sliceSample(whole, def, (message) => log(message, 'err'));
+          if (blob) blobs[def.name] = blob;
         } catch (e) {
           // The commonest cause is a relative :file with no folder open — the
           // fetch fallback then 404s against the server root. Say what to do.
@@ -4590,11 +4506,11 @@ import { channelForms } from './src/lang/score-text.js';
       // The score's imports, and those of the imported files already held —
       // each looked for next to its importer, then from the root
       // (readImportSources), so it is missing only under both names.
-      const held = (from, spec) => _importSources.has(joinImportPath(from, spec)) || _importSources.has(joinImportPath('', spec));
+      const held = (from, spec) => _importSources.has(importKeyOf(spec, dirnamePosix(from), _importSources));
       const imports = [...new Set([
         ...collectImports(src).filter((spec) => !held(_lastFileName, spec)),
         ...[..._importSources].flatMap(([path, text]) => collectImports(text).filter((spec) => !held(path, spec))),
-      ].map((spec) => joinImportPath('', spec)))].filter((p) => !reachable(p));
+      ].map((spec) => importPath(spec)))].filter((p) => !reachable(p));
       _missingFiles = [
         ...samples.map((path) => ({ kind: 'sample', path })),
         ...imports.map((path) => ({ kind: 'import', path })),
@@ -10258,9 +10174,9 @@ import { channelForms } from './src/lang/score-text.js';
       decodePcmSample(path).then((decoded) => {
         if (want !== _pcmWave) return;
         want.whole = _pcmSampleCache.get(path); // a slice that fails is not asked for again
-        const slice = decoded && sliceDecodedSample(decoded, ir);
+        const slice = decoded && sliceSample(decoded, ir);
         if (!slice) throw new Error('no data');
-        want.rate = Number(ir.rate) || decoded.sampleRate;
+        want.rate = slice.baseRate;
         want.frames = slice.data.length;
         want.data = applySampleEffects(slice.data, want.rate, ir.fx);
       }).catch(() => { want.failed = true; }).finally(() => {

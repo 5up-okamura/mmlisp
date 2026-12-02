@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { compileMMLisp } from "../../live/src/lang/mmlisp2ir.js";
-import { collectImports } from "../../live/src/lang/compile/imports.js";
+import { readImportSources } from "../../drv/tools/mmb-build.mjs";
 import { parse } from "../../live/src/lang/mmlisp-parser.js";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -14,7 +14,7 @@ const blocks = [...md.matchAll(/```lisp\n([\s\S]*?)```/g)].map((m) => m[1]);
 if (!blocks.length) throw new Error("no lisp blocks in docs/cheatsheet.md");
 
 const [song, ...rest] = blocks;
-const imports = new Map(collectImports(song).map((p) => [p, fs.readFileSync(root + p, "utf8")]));
+const imports = readImportSources("cheatsheet.mmlisp", song);
 const { diagnostics } = compileMMLisp(song, "cheatsheet.mmlisp", { imports });
 if (diagnostics.length) {
   for (const d of diagnostics) console.error(`${d.code} ${d.line}:${d.column} ${d.message}`);

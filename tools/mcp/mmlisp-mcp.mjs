@@ -23,7 +23,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 const SRC = path.join(ROOT, "live", "src");
 const load = (file) => import(path.join(SRC, file));
 const { compileMMLisp } = await load("lang/mmlisp2ir.js");
-const { collectImports } = await load("lang/compile/imports.js");
+const { readImports } = await load("lang/compile/imports.js");
 const { parse } = await load("lang/mmlisp-parser.js");
 const { formatMMLisp } = await load("lang/mmlisp-formatter.js");
 const { IRPlayer } = await load("player/ir-player.js");
@@ -65,21 +65,6 @@ function readScore(args) {
   throw new Error("give either `source` (score text) or `path` (a .mmlisp file)");
 }
 
-// Same rule as the live app's joinImportPath: a spec is relative to the folder
-// of the file that wrote it.
-function joinImportPath(fromPath, spec) {
-  if (path.isAbsolute(spec)) return spec;
-  const dir = fromPath.replace(/\\/g, "/").replace(/\/[^/]*$/, "");
-  const segs = (dir && dir !== fromPath ? dir + "/" + spec : spec).split("/");
-  const out = [];
-  for (const seg of segs) {
-    if (!seg || seg === ".") continue;
-    if (seg === ".." && out.length && out[out.length - 1] !== "..") out.pop();
-    else out.push(seg);
-  }
-  return (fromPath.startsWith("/") ? "/" : "") + out.join("/");
-}
-
 function readText(p) {
   try {
     return fs.readFileSync(path.resolve(ROOT, p), "utf8");
@@ -88,34 +73,10 @@ function readText(p) {
   }
 }
 
-// The host side of (import "…"): read every imported file ahead of the
-// synchronous compile, following nested imports. A score given as text has no
-// folder, so its specs resolve against the repo root — `presets/…` works.
-function readImportSources(src, name) {
-  const map = new Map();
-  const seen = new Set();
-  const queue = collectImports(src).map((spec) => [joinImportPath(name, spec), spec]);
-  while (queue.length) {
-    const [joined, spec] = queue.shift();
-    if (seen.has(joined)) continue;
-    seen.add(joined);
-    // Next to the importing file, else from the root — keyed where it was
-    // found, which is where the compiler then resolves its samples from.
-    let p = joined;
-    let text = readText(joined);
-    if (text == null) {
-      p = joinImportPath("", spec);
-      text = readText(p);
-    }
-    if (text == null) continue; // E_IMPORT_NOT_FOUND at compile
-    map.set(p, text);
-    for (const nested of collectImports(text)) {
-      const np = joinImportPath(p, nested);
-      if (!seen.has(np)) queue.push([np, nested]);
-    }
-  }
-  return map;
-}
+// The host side of (import "…"): every imported file read ahead of the
+// synchronous compile. A score given as text has no folder, so its specs
+// resolve against the repo root — `presets/…` works.
+const readImportSources = (src, name) => readImports(src, name, readText);
 
 function compile(args) {
   const { src, name } = readScore(args);
@@ -622,18 +583,16 @@ const TOOLS = [
         if (rhythmRom.length !== 0x2000)
           return { isError: true, text: `not rendered — a YM2608 rhythm ROM is 8192 bytes; ${args.rhythmRom} is ${rhythmRom.length}` };
       }
+      const notes = [];
       if (hasSampleBank(ir, target)) {
         // Baked as Live bakes them (sample-bank.js), the WAVs read from the
-        // repo: the Mega Drive's bank takes every def, a chip's own sample
-        // part the ones with a :file (pc88's kit sounds may have none).
-        const kind = sampleBankKind(target);
-        const defs = kind === "mmb" ? sampleDefs : sampleDefs.filter((s) => s.file);
-        if (defs.length) {
-          const abs = defs.map((s) => ({ ...s, resolvedFile: path.resolve(ROOT, s.resolvedFile) }));
-          const blobs = loadSamplesForIr({ ...ir, metadata: { ...ir.metadata, samples: abs } }, []);
+        // repo. One that cannot be read is left out and said.
+        const abs = sampleDefs.map((s) => (s.resolvedFile ? { ...s, resolvedFile: path.resolve(ROOT, s.resolvedFile) } : s));
+        const blobs = loadSamplesForIr({ ...ir, metadata: { ...ir.metadata, samples: abs } }, notes, { skipUnreadable: true });
+        if (Object.keys(blobs).length) {
           pcm = bakeSampleBank(ir, blobs, target).pcm;
           // The kit stands in for a rhythm ROM the user has not given.
-          if (kind === "adpcm") rhythmRom ??= bakeRhythmStandIn(ir, blobs)?.rom ?? null;
+          if (sampleBankKind(target) === "adpcm") rhythmRom ??= bakeRhythmStandIn(ir, blobs)?.rom ?? null;
         }
       }
       // :target midi: no chip to play; its SoundFont's (gm-render.js).
@@ -649,7 +608,7 @@ const TOOLS = [
       fs.mkdirSync(path.dirname(out), { recursive: true });
       fs.writeFileSync(out, wav.bytes);
       const unrendered = wav.pcmCount ? `\nnote: ${wav.pcmCount} PCM events were not rendered (the samples did not load)` : "";
-      return `wrote ${out}\n${wav.durationSec.toFixed(2)} s, ${levels(wav.bytes)}${unrendered}`;
+      return `wrote ${out}\n${wav.durationSec.toFixed(2)} s, ${levels(wav.bytes)}${unrendered}${notes.map((d) => `\nwarning: ${d.message}`).join("")}`;
     },
   },
   {

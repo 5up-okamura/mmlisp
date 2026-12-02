@@ -193,14 +193,15 @@ changed; the last swap asked for wins; an effect's run stays that effect).
 An export from the source is `exportFile` (compile, where to save, the
 file made, written, `logPreviewOnly`), the WAV's and the stems' render
 `renderOptions`. The Library's ▶ takes neither the panel nor the lock
-screen: those are the editor's run's (`own`).
+screen: those are the editor's run's (`own`). A score's imports are one
+walk (`readImports` / `readImportsAsync` in compile/imports.js) every host
+gives only its read to; a played sample's file, slice and rate are
+sample-bank.js's (`playedSampleFiles`, `sliceSample`), a host reading and
+decoding — an unreadable file stops a build and a gate, and is a warning in
+the page's log and the MCP render's result.
 
-Not yet confirmed with the user — entries of the page that are written per
-road (app.js):
-- Import resolution has three copies (app.js, mmlisp-mcp.mjs,
-  drv/tools/mmb-build.mjs); sample loading two (Live, drv/tools/wav.mjs —
-  MCP render throws on one unreadable sample). MCP render's LPF is off by
-  default, Live's on.
+Not yet confirmed with the user:
+- MCP render's LPF is off by default, Live's on.
 
 Found, reproduced, not yet confirmed (player / compiler / driver):
 - A seek drops the notes starting exactly at its point (`seek({sec:0})`).
