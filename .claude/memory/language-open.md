@@ -118,7 +118,8 @@ Open:
 - **An audit of the other features by "one rule, no exception without
   harm"** (asked 2026-12-03, to do later; the word vectors themselves are
   "mostly OK"). Propose, do not remove: an exception the user agreed to
-  stays.
+  stays. It became the survey of all of `live/` — its handoff, with the
+  leads, is live-app.md's last section.
 
 - `W_LOOP_BAKES` watches `(x N …)` only: a counted `(go label N)` over a
   moving word replays its first pass unsaid, for every word.

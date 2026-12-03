@@ -207,3 +207,96 @@ What the song's tempo map (`songTempo`, played ticks) does not reach:
 - Its cost: ~10 ms a call on a song of 26 000 played events (it plays every
   track out when the song both loops and changes tempo) — why the page's
   `openingBpm` reads tick 0 alone.
+
+## The next survey — structure, models, exceptions (asked 2026-12-03; surveyed, being worked through)
+
+A handoff: the session that was asked had read the compiler alone, so it
+answered nothing and left this. Delete the section when the survey's
+outcome is recorded.
+
+**What was asked** (the user, of the whole of `live/`): is it structured,
+built on models, implemented concisely? Exceptions, limits and special
+specs are to be cut down to plain rules; the source split, if it can be.
+
+**Settle first, with the user.** "Split if it can be" meets two standing
+rulings above — *app.js is not split further* and the audit's *no
+re-filing of app.js or `live/src/`*. Their reasons are still facts (95 of
+app.js's 235 top-level lets are written from another section; only the
+boot smoke checks the page). Ask whether the ruling is reopened, and for
+which parts, before proposing any split: `live/src/` files that have grown
+(below) are a different question from the page.
+
+**How to judge a point** (the user's, 2026-12-03):
+- One rule a composer can guess; an exception is a private rule to learn.
+- An exception stays where it lightens the driver — a `:voice` vector not
+  re-sending the voice already on is the model case. ROM bytes alone were
+  not the reason there; run-time load was.
+- "The result could be unmusical" is not harm and not ours to judge (a
+  curve on `:len` goes off the grid: allowed).
+- Nothing is added to be friendly.
+- Propose, do not remove: an exception the user agreed to stays until they
+  say otherwise. Each point's approach is confirmed before it is touched; a
+  behaviour change and a no-change tidy go in separately.
+
+**What to hand back first: a survey, no code.** A layer at a time — its
+model in a sentence or two (or that it has none), then each exception,
+limit and special case with what it is for: the driver's load, the chip's
+own behaviour, a convenience, or history. Then what is bound to what,
+measured, for the split. The user picks from that.
+
+**Leads the last session left** (compiler only — nothing here is a survey
+of the players, the importers, the exports or the page):
+- `track.js` (1,624 lines): a word's reader is a case in one switch; "a
+  word holds a value" is the model now, and the words are not a table.
+- Two mechanisms for one rule: `perNote` (a note's own words, values
+  folded) and `keyOnWrites` (every other word, writes emitted) in
+  `per-note.js`, and `lenHeld` a third for `:len`'s reader.
+- Of a note's own words only `:vel` and `:oct` have `+` / `*`; the gate
+  and `:len` have none (free since the rename, not built: no use yet).
+- `W_LOOP_BAKES` watches `(x N …)` and not a counted `(go label N)`.
+- A wrong `+` on a word that holds a vector is said at the next note, and
+  not at all with no note after it.
+- Sizes to start from: app.js 13,754; drv-player.js 3,610; ir-player.js
+  3,387; import-mucom.js 3,004; score-port.js 2,609; import-tracker.js
+  2,176; import-vgm.js 2,129; export-mmb.js 2,124 (`live/` ≈ 80,000).
+
+**The first pass (2026-12-03): every layer at outline depth, handed back
+in chat; the user had not yet picked.** Read closely: `keywords.js`,
+`parts.js`' model, the IR player's dispatch, the diagnostics' messages.
+Outline only (function lists, imports, greps): the importers, drv-player,
+export-mmb, the synths, app.js's contents. What it measured:
+- The layers hold: no import climbs, and outside `machine/` / `synth/` a
+  machine's name is written in few places — `voice-hoist.js` (`"md"`'s FM
+  heads), the IR player (`_target.name === "midi"`, 3), `export-wav.js`
+  (`pc88TailSec`), then score-port (24) and import-tracker (40), whose
+  work is machines by name.
+- A word's facts are in four places: `keywords.js` (the keyword, and 13
+  sets a word is in or not), `ir/ranges.js` (its range), the parts
+  (`words`, `songWords`), and the song words' list again in
+  `ir-player-shared.js` and `score-port.js`. The FM words are the one
+  table (`ir/fm-words.js`).
+- The word rule is written three times: the IR player's `_word`, the
+  driver's `_paramSet`, `midi-plan.js`' `paramLine`.
+- The mucom importer alone does not go through `import-song.js`' song.
+- app.js, by acorn + eslint-scope (a top-level statement a node, an edge a
+  name used): 1,345 statements, 235 lets (137 with one writer, 12 with
+  four or more). With a let's write bound both ways, one mass of 685
+  statements / 8,334 lines (71%), even over the file; with reads alone
+  (the state held as one object's), 135 / 2,652 lines, and 5,435 lines
+  reach nothing in it.
+
+**The second pass (2026-12-03): a workflow, seven readers by area, the
+three language areas checked against language.md and a compile.** 254
+findings, every one in [survey.md](survey.md) — the work list from here:
+the user rules a point (ask with a recommendation, a few at a time), it is
+changed, and it is deleted there. Corrected from the leads above: `:oct`
+has `+` only; a macro's `+` is `:vel`'s, `:pitch`'s and `:semi`'s. Not
+surveyed: app.js itself.
+
+**Holding a change that must not move the output:** `node
+tools/scripts/check-snapshot.mjs --dump DIR` before and after, then compare
+— for a rename the IR differs in source columns alone, and every MMB, VGM,
+register log and MIDI is byte for byte (how `:gate-ratio` was checked).
+
+The survey is wide: fanning it out a layer an agent is the user's to ask
+for ("use a workflow"), not ours to start.

@@ -38,3 +38,6 @@ Rules:
 - [live-app.md](live-app.md) — the live app: decided against, and lessons; how the players are built and what is open; the note path's design; how to work here.
 - [targets.md](targets.md) — machines beyond the Mega Drive, `:target midi`
   and the machine conversion: rulings, traps, what is open.
+- [survey.md](survey.md) — the 2026-12-03 survey of `live/`: every
+  exception, limit and copy found, with what it is for and a proposal. A
+  work list: a point is deleted when it is settled.
