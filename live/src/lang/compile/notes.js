@@ -7,7 +7,7 @@ import { makeEvalCtx } from "./curves.js";
 import { parseNumberLike, pushDiag, nodeSrc } from "./diag.js";
 import { targetDiag, PITCHED_PCM_MACRO_ARG_KEYS, PCM_MACRO_ARG_KEYS } from "./keywords.js";
 import { resolveGateTicks, resolveMacroLen, midiToNoteParts, resolveLengthNode, shiftPitch } from "./length.js";
-import { keyOnWords, noteMomentCtx } from "./per-note.js";
+import { keyOnWords, noteMomentCtx, takeLength } from "./per-note.js";
 import { scaleMacroValues, addMacroValues } from "./macros.js";
 import { resolveTaps } from "./taps.js";
 import { evalScalarValue } from "../mmlisp-eval.js";
@@ -292,7 +292,7 @@ function emitNoteForTrack(
     if (prev && pitchToMidi(cmpPitch) === pitchToMidi(String(prev))) {
       pushTie(trackState, events, lengthTicks, src);
       // Re-resolve the tied group head's gate against the full tied length. A
-      // relative gate (`:gate-` / `:gate*`) means "cut/fraction of the whole
+      // relative gate (`:gate-cut` / `:gate-ratio`) means "cut/fraction of the whole
       // tied note", not of just the first segment, so the key-off must land near
       // the tied end — otherwise the head keys off mid-tie and the tie breaks.
       const head = trackState.tiedHead;
@@ -465,7 +465,7 @@ export function emitEvalNote(node, trackState, events, diagnostics, trackName, t
   const hasLen = items.length === 3;
   const lengthTicks = hasLen
     ? resolveLengthNode(items[2], trackState, ctx, env, "(note …)'s length")
-    : trackState.defaultLength;
+    : takeLength(trackState);
   if (lengthTicks === null) return; // the length's diagnostic is said
   // The shuffle warps the written length (§5.2).
   const ticks = resolveShuffleTicks(lengthTicks, trackState, diagnostics, nodeSrc(node), trackName);

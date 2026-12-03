@@ -10,7 +10,7 @@
 (fm2 :oct 5 :len 2 :vel 12
   (macro :step 16 :semi [#sus 0 7 12]) g e-)
 
-(sqr1 :oct 5 :len 4 :gate* 0.5
+(sqr1 :oct 5 :len 4 :gate-ratio 0.5
   (macro :step 32 :vel [(linear 4..15 :len 8) (triangle 12..15 :len 16) #rel (linear 15..6 :len 8)])
   c e g c)
 

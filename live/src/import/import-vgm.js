@@ -1613,7 +1613,7 @@ export function vgmToMmlisp(parsed, options, a = analyzeVgm(parsed)) {
 
   const order = [...dests.fm, ...dests.opll, ...dests.psg, ...dests.wave, ...dests.noises, dests.noise];
   tracks.sort((x, y) => order.indexOf(x.d) - order.indexOf(y.d));
-  const gateCut = timing?.gate ? [`:gate- ${timing.gate}f`] : [];
+  const gateCut = timing?.gate ? [`:gate-cut ${timing.gate}f`] : [];
   const out = tracks.map((tr) => {
     const { d, notes } = tr;
     const head = notes[0].pre;
@@ -1712,7 +1712,7 @@ function rhythmTracks(parsed, rows, target, tickOf, endTick, bpm) {
     const panned = rom && notes.some((n) => n.pan !== "center");
     const gate = rom ? null : ringGate(s, bpm);
     tracks.push({ channel: d, open: rom ? [] : [`:prio ${s.prio}`], notes, marks: [],
-      state: (n) => [roles[k], gate, gated && ":mode gate", gated && (n.gate ? `:gate ${n.gate}t` : ":gate* 1"), panned && `:pan ${n.pan}`].filter(Boolean) });
+      state: (n) => [roles[k], gate, gated && ":mode gate", gated && (n.gate ? `:gate ${n.gate}t` : ":gate-ratio 1"), panned && `:pan ${n.pan}`].filter(Boolean) });
   }
   return tracks;
 }

@@ -7,4 +7,4 @@
 (def-pcm pad :file "pad.wav" :loop-start 16ms :loop-end 45ms)
 (def-score :pcm-voices 1)
 (pcm1 pad :mode loop :tempo 120 :oct 4 :len 2 :vel 15
-  c :gate* 0.5 e c _)
+  c :gate-ratio 0.5 e c _)

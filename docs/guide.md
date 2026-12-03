@@ -95,7 +95,7 @@ different-pitch `~` is just a new note.
 ## 4. Length Syntax
 
 These formats are accepted wherever a length value appears — `:len`, note/rest
-suffix, `:gate` / `:gate-`, curve `:len`, macro `:step`, `(wait N)`,
+suffix, `:gate` / `:gate-cut`, curve `:len`, macro `:step`, `(wait N)`,
 `(glide T)`, `(delay … :time T)`, `:shuffle-base`:
 
 | Form  | Meaning                                                          |
@@ -144,7 +144,7 @@ stays open and follows the marker as you edit above it (see §22).
 ## 5. Inline Modifiers (Persistent State)
 
 ```lisp
-(fm1 :oct 4 :len 8 :gate* 0.8
+(fm1 :oct 4 :len 8 :gate-ratio 0.8
   c e g e
   :oct 5
   c e g e)
@@ -155,8 +155,8 @@ Common modifiers:
 - `:oct N` — octave (an integer ≥ 0; `4` holds middle C)
 - `:len token` — default note length (length token); `0` holds the note and stops the track until the key-off (§15)
 - `:gate token` — gate time as an absolute length token (e.g. `8`, `12t`); `0` holds until runtime KEY-OFF
-- `:gate* ratio` — gate as a fraction of the note length (`0.0`–`1.0`)
-- `:gate- token` — shorten the gate: note length **minus** this time (key off early / staccato)
+- `:gate-ratio ratio` — gate as a fraction of the note length (`0.0`–`1.0`)
+- `:gate-cut token` — shorten the gate: note length **minus** this time (key off early / staccato)
 - `:vel N` — note-on velocity (`0`–`15`); a ~2 dB/step musical ladder (PMD /
   MDSDRV style). `15` plays at the patch level, `0` is a ~-30 dB floor —
   velocity **never mutes** (use a rest for silence)
@@ -427,14 +427,14 @@ root places it. `presets/chords` names the common ones:
 ```
 
 **A note's own words move note by note.** Write a curve or a vector on
-`:vel`, `:oct` or `:gate*` and each note reads it as it strikes — a curve at
+`:vel`, `:oct` or `:gate-ratio` and each note reads it as it strikes — a curve at
 the note's time, a vector one element a note. Inside a `(macro …)` a value
 moves within a note; on the word it moves from note to note:
 
 ```lisp
 (fm1 :len 16 :vel [15 9 12 9] c c c c c c c c)                 ; an accent pattern
 (fm2 :len 8 :vel (linear 8..15 :len 2/1) c d e f g a b > c)    ; a crescendo over two bars
-(fm3 :len 8 :gate* (linear 1..0.3 :len 1/1) c d e f g a b > c) ; legato into staccato
+(fm3 :len 8 :gate-ratio (linear 1..0.3 :len 1/1) c d e f g a b > c) ; legato into staccato
 ```
 
 Every other word holds a vector too, each note reading its next element: `:pan`,
@@ -649,7 +649,7 @@ track's next note — so a vibrato keeps going while the note dies away. End it
 with `(wait key-off)` to stop it there:
 
 ```lisp
-(fm1 (macro :pitch (triangle -30..30 :len 1/16)) :gate- 1/8 c4 e4)          ; vibrato through the release
+(fm1 (macro :pitch (triangle -30..30 :len 1/16)) :gate-cut 1/8 c4 e4)          ; vibrato through the release
 (fm1 (macro :pitch [(triangle -30..30 :len 1/16) (wait key-off)]) c4 e4)   ; still at key-off
 ```
 
@@ -952,8 +952,8 @@ operation is chosen by the keyword so the argument is never ambiguous:
 
 ```lisp
 (fm1 :len 8 :gate  24t  c d e f)  ; absolute: KEY-OFF 24 ticks into each slot
-(fm1 :len 8 :gate* 0.5  c d e f)  ; ratio:    KEY-OFF at 50% of each slot
-(fm1 :len 8 :gate- 2t   c d e f)  ; minus:    KEY-OFF 2 ticks before each slot ends
+(fm1 :len 8 :gate-ratio 0.5  c d e f)  ; ratio:    KEY-OFF at 50% of each slot
+(fm1 :len 8 :gate-cut 2t   c d e f)  ; minus:    KEY-OFF 2 ticks before each slot ends
 ```
 
 > **Every note attacks; `~` is how you join them.** A note at full gate sounds
@@ -2630,7 +2630,7 @@ its own loop, `#top … (go top)`, as the drivers loop each track on its own.
 
 - **MDX:** FM A–H go to `fm1`–`fm8`, each voice a `def-fm` with its DT2 (and
   the track's `MH` sensitivities as `:fms` / `:ams`); `v` / `@v` become
-  `:vel` (0.75 dB a TL step), `p` `:pan`, `q` / `@q` `:gate*` / `:gate-` on
+  `:vel` (0.75 dB a TL step), `p` `:pan`, `q` / `@q` `:gate-ratio` / `:gate-cut` on
   notes written their whole length, `&` a tie or slur, `k` a late key-on,
   `D` `:pitch`, `_` a portamento — one that lands on a note as that note
   glided to from its own over the length (`c_e` as `(glide c4 T) e`), else a
@@ -2671,7 +2671,7 @@ its own loop, `#top … (go top)`, as the drivers loop each track on its own.
   (`fm1`–`fm6` beside the rhythm, `#opll_mode 1`): `@0`–`@14` are the ROM's
   voices 1–15 (`violin` …, as `@#` assigns them), a tone on the original
   voice its `@v` as a `def-fm mgs-vNN` on the OPLL's words; `so` / `sf` are
-  `:sus`, and `q0` holds a note to the next `/`. `q` is `:gate*` on notes
+  `:sus`, and `q0` holds a note to the next `/`. `q` is `:gate-ratio` on notes
   written their whole length, `&` a tie or slur, `\` / `@\` `:pitch`, `h` a `:pitch+` triangle — one `(def vib-…)`
   a setting, its depth the middle of its notes' swings (in cents a setting's
   swing grows with the pitch) — `_` a portamento as `(glide <base> T)` over

@@ -501,7 +501,7 @@ function tokenizeBody(body, state, warn, partLetter, macros, depth = 0) {
       continue;
     }
 
-    // Quantize/gate: q<n> keys off n clocks early (staccato) -> :gate- (note
+    // Quantize/gate: q<n> keys off n clocks early (staccato) -> :gate-cut (note
     // length minus that time). Sticky like mucom's q.
     if (c === "q") { i++; const n = readInt() ?? 0; push({ t: "gateCut", n, wholeClocks: state.wholeClocks }); continue; }
 
@@ -1875,7 +1875,7 @@ function renderOps(ops, ctx, out, depth = 0) {
         if (ctx.vel != null) pushVel(ctx, out, ctx.vel);
         break;
       case "gateCut":
-        // mucom q<n> -> :gate- (key off n clocks early); convert clocks to ticks.
+        // mucom q<n> -> :gate-cut (key off n clocks early); convert clocks to ticks.
         ctx.qCut = Math.round(op.n * (WHOLE_TICKS / op.wholeClocks));
         emitGate(ctx, out);
         break;
@@ -2397,10 +2397,10 @@ function pcmNoteUse(ctx, op, continuation) {
   ctx.pcmUse.set(cur.sample, Math.max(ctx.pcmUse.get(cur.sample) ?? 0, frames));
 }
 
-// The :gate- in force: the part's q, or none while FM reverb holds notes on.
+// The :gate-cut in force: the part's q, or none while FM reverb holds notes on.
 function emitGate(ctx, out) {
   const cut = ctx.reverb ? 0 : ctx.qCut ?? 0;
-  if (cut !== ctx.gateCut || ctx.verbose || stale(ctx, "gateCut")) { out.push(`:gate- ${cut}t`); ctx.gateCut = cut; }
+  if (cut !== ctx.gateCut || ctx.verbose || stale(ctx, "gateCut")) { out.push(`:gate-cut ${cut}t`); ctx.gateCut = cut; }
 }
 
 // --- slot detune (part C's `S`) ---------------------------------------------

@@ -39,7 +39,7 @@
     "id": "04-finish",
     "title": "Movement and finishing",
     "steps": [
-      {"file": "01-articulation", "title": "Articulation", "check": {"match": ":gate\\*\\s+0?\\.[0-5]\\d*"}, "answer": "(fm1 :gate* 0.3 c d e f g f e d c ~ d ~ e ~ f g2)"},
+      {"file": "01-articulation", "title": "Articulation", "check": {"match": ":gate-ratio\\s+0?\\.[0-5]\\d*"}, "answer": "(fm1 :gate-ratio 0.3 c d e f g f e d c ~ d ~ e ~ f g2)"},
       {"file": "02-shuffle", "title": "Shuffle", "check": {"match": "\\(fm1[^)]*:shuffle\\s+[5-9]\\d[\\s\\S]*\\(fm2[^)]*:shuffle\\s+[5-9]\\d"}, "answer": "(fm1 :shuffle 66 :shuffle-base 8 e g a g e g a g)\n(fm2 :shuffle 66 :shuffle-base 8 :oct 2 c _ c e g _ g a)"},
       {"file": "03-vibrato", "title": "Vibrato", "check": {"match": "-100\\.\\.100\\b"}, "answer": "(def vib (macro :pitch (sin -100..100 :len 8f)))\n(fm1 vib c2 g2)"},
       {"file": "04-glide", "title": "Glide", "check": {"match": "\\(glide\\s+\\d"}, "answer": "(fm1 (glide 16) c4 g4 e4 > c4)"},

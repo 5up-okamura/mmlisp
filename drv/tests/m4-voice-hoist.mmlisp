@@ -1,6 +1,6 @@
 ; Voice changes move into the silence before their note (live/src/voice-hoist.js).
 ; One case a channel: after a rest; after a note that ran into the next (cut
-; about 40 ms short); after a :gate- note (its own silence); after a tie chain;
+; about 40 ms short); after a :gate-cut note (its own silence); after a tie chain;
 ; after a loop that ends in a rest (the rest is peeled out of the final pass);
 ; and a voice change inside a slur, which stays where it was written.
 ; Then the spread: fm1, fm2 and fm3 all change voice before the beat at 384
@@ -22,7 +22,7 @@
 
 (fm1 :tempo 150 :oct 4 :len 4 :vel 12 lead c _ stab :vel 10 e _ lead g)
 (fm2 :oct 3 :len 4 :vel 12 lead c stab e lead g _ stab c)
-(fm3 :oct 4 :len 4 :vel 11 :gate- 10t lead e stab g lead > c stab _ c)
+(fm3 :oct 4 :len 4 :vel 11 :gate-cut 10t lead e stab g lead > c stab _ c)
 (fm4 :oct 3 :len 4 :vel 12 lead c ~ c ~ c stab e lead g)
 (fm5 :oct 4 :len 8 :vel 11 lead (x 3 c _) stab :pan -1 e4 lead :pan 0 g4 stab _ (x 2 _ c))
 (fm6 :oct 3 :len 4 :vel 12 lead c ~ stab e lead g)

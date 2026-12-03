@@ -13,10 +13,19 @@ import { readTapArgs, resolveTaps } from "./taps.js";
 import { warnEnvLevel, readValue, valueCtx, writeSnap, writeVelSens, writeLfoTable, writePcmPoint, writeParam } from "./params.js";
 import { emitWave, waveExpr, warnWaveLen, waveIndexOf, emitVoice } from "./voices.js";
 import { makeEnv, evalScalarValue, isEvalHead, lookupBound, evalLet, evalFor, evalIf } from "../mmlisp-eval.js";
-import { movingValue, startMoving, writeNumber, endMoving, setOctave, loopOverWords, keyOnElements, startWriting, addWriting, holdsVector, endWriting, isOwnWord } from "./per-note.js";
+import { movingValue, startMoving, writeNumber, endMoving, setOctave, loopOverWords, keyOnElements, startWriting, addWriting, holdsVector, endWriting, isOwnWord, holdLength, endLength, takeLength, REFUSED } from "./per-note.js";
 import { ALL_CHANNEL_NAMES } from "../../machine/targets.js";
 
 // A tuplet's next share of its slot.
+// A written vector of lengths, `[8 4. 24t]`, in ticks — each element read
+// as one length is, null where it is none (said); null when the node is no
+// such vector.
+function writtenLengths(node, trackState, ctx, env, what) {
+  if (node?.kind !== "list" || node.bracket !== "[]") return null;
+  const elems = node.items.filter((n) => n.kind !== "comment");
+  return elems.length ? elems.map((n) => resolveLengthNode(n, trackState, ctx, env, what)) : null;
+}
+
 function tupletShare(state) {
   const t = state.tuplet;
   t.acc += t.total;
@@ -173,8 +182,9 @@ export function compileChannelBody(
             const target = canonicalTarget(stem);
             // A word the language has not is said now, by its own reader:
             // a vector is not held for a key-on that may never come.
-            // (`:voice` holds names: there is no `:voice+`, and its reader says so.)
-            const known = (isLanguageKeyword(stem.slice(1)) || vals?.has(stem.slice(1))) && !(op && stem === ":voice");
+            // (A word with no `+` / `*` of its own — `:voice`, the gate,
+            // `:len` — is not one with it: its reader says so.)
+            const known = (isLanguageKeyword(stem.slice(1)) || vals?.has(stem.slice(1))) && !(op && (stem === ":voice" || isOwnWord(stem)));
             const elems = known && keyOnElements(stem === ":shuffle" || target === "SNAP" || target === "WAVE" || target === "LFO_WAVE",
               items[i], evalEnv, trackState, makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs));
             const held = holdsVector(trackState, stem);
@@ -242,22 +252,47 @@ export function compileChannelBody(
               break;
             }
             case ":len": {
-              const t = resolveLengthNode(items[i], trackState,
-                makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs), evalEnv, val);
-              if (t !== null) trackState.defaultLength = t;
+              const ctx = makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs);
+              // A written vector is its lengths, each read as a length is; a
+              // curve, or an expression's vector, is read by each reader (§5.4).
+              const written = writtenLengths(items[i], trackState, ctx, evalEnv, val);
+              if (written) {
+                if (!written.includes(null)) holdLength(trackState, written);
+                break;
+              }
+              const moving = movingValue(items[i], evalEnv, trackState, ctx);
+              if (moving) { holdLength(trackState, moving); break; }
+              const t = resolveLengthNode(items[i], trackState, ctx, evalEnv, val);
+              if (t !== null) {
+                endLength(trackState);
+                trackState.defaultLength = t;
+              }
               break;
             }
             case ":gate":
-            case ":gate*":
-            case ":gate-": {
-              // `:gate` and `:gate-` take a length (§7.4); `:gate*` a ratio,
+            case ":gate-ratio":
+            case ":gate-cut": {
+              // `:gate` and `:gate-cut` take a length (§7.4), `:gate-ratio` a ratio —
               // or a curve or a vector of them, read note by note (§5.4).
-              if (val !== ":gate*") {
-                const t = resolveLengthNode(items[i], trackState,
-                  makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs), evalEnv, val);
+              // The gate holds the one written last.
+              if (val !== ":gate-ratio") {
+                const ctx = makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs);
+                const kind = val === ":gate-cut" ? "cut" : "ticks";
+                const written = writtenLengths(items[i], trackState, ctx, evalEnv, val);
+                if (written) {
+                  if (!written.includes(null))
+                    startMoving(trackState, "gate", null, { value: written, kind, label: val, reads: 0, len: written.length });
+                  break;
+                }
+                const moving = movingValue(items[i], evalEnv, trackState, ctx);
+                if (moving) {
+                  startMoving(trackState, "gate", null, moving === REFUSED ? moving : { ...moving, kind, label: val });
+                  break;
+                }
+                const t = resolveLengthNode(items[i], trackState, ctx, evalEnv, val);
                 if (t !== null) {
                   endMoving(trackState, "gate");
-                  trackState.defaultGate = { type: val === ":gate-" ? "cut" : "ticks", value: t };
+                  trackState.defaultGate = { type: kind, value: t };
                 }
                 break;
               }
@@ -709,7 +744,8 @@ export function compileChannelBody(
 
       // Rest atom: "_", "_4", "_4.", "_14t", "_16f"
       if (isRestAtom(val)) {
-        const nominal = trackState.tuplet ? tupletShare(trackState) : parseRestLength(val, trackState.defaultLength, trackState.currentTempo);
+        const nominal = trackState.tuplet ? tupletShare(trackState)
+          : val === "_" ? takeLength(trackState) : parseRestLength(val, trackState.defaultLength, trackState.currentTempo);
         const ticks = resolveShuffleTicks(
           nominal,
           trackState, diagnostics, nodeSrc(node), trackName,
@@ -754,7 +790,7 @@ export function compileChannelBody(
 
       // Bare note: c, d, e, f, g, a, b (with optional + or -)
       if (isNoteAtom(val)) {
-        emitEditableNote(trackState, val, trackState.tuplet ? tupletShare(trackState) : trackState.defaultLength,
+        emitEditableNote(trackState, val, trackState.tuplet ? tupletShare(trackState) : takeLength(trackState),
           events, diagnostics, nodeSrc(node), trackName);
         i++;
         continue;
@@ -792,7 +828,7 @@ export function compileChannelBody(
         const rawHz = parseNumberLike(val);
         if (rawHz !== null) {
           const ticks = resolveShuffleTicks(
-            trackState.defaultLength,
+            takeLength(trackState),
             trackState, diagnostics, nodeSrc(node), trackName,
           );
           emitCsmRateNoteHz(
@@ -858,10 +894,10 @@ export function compileChannelBody(
           continue;
         }
         if (n > 0) {
-          trackState.tuplet = { total: trackState.defaultLength, n, acc: 0 };
+          trackState.tuplet = { total: takeLength(trackState), n, acc: 0 };
           compileChannelBody(elems, trackState, events, diagnostics, trackName, typedDefs, loopCounter, vals, evalEnv);
           trackState.tuplet = null;
-        } else trackState.tick += trackState.defaultLength; // refused: the rest of the score stays in place
+        } else trackState.tick += takeLength(trackState); // refused: the rest of the score stays in place
         i++;
         continue;
       }
@@ -1236,7 +1272,7 @@ export function compileChannelBody(
             pushDiag(diagnostics, "error", "E_DELAY_ARGS",
               "(delay …) needs :time T, the spacing of its taps", nodeSrc(items[0]), trackName);
           }
-        } else if (tap && oneCount(trackState.defaultLength)) {
+        } else if (tap && oneCount(takeLength(trackState))) { // one spacing for all its taps
           const back = Math.max(1, parseIntLike(tap.opts[":back"]) ?? 1);
           // Echo replays a note already written; before the first one it has
           // nothing to play — likely meant as (delay …), which is sticky.

@@ -28,9 +28,9 @@
   :vel 15
   (x 2 c d e (break) f g)
   :tempo 96
-  :gate* 0.5
+  :gate-ratio 0.5
   a g f e
-  :gate* 1.0
+  :gate-ratio 1.0
   d2
 )
 

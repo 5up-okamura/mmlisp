@@ -1,5 +1,5 @@
-; :gate* is how much of its length a note sounds: 1 is all of it, 0.3 a
+; :gate-ratio is how much of its length a note sounds: 1 is all of it, 0.3 a
 ; short staccato. ~ between two different notes is a slur: the pitch moves
 ; on with no new attack.
-; Try: play it staccato, :gate* 0.3.
+; Try: play it staccato, :gate-ratio 0.3.
 (fm1 c d e f g f e d c ~ d ~ e ~ f g2)

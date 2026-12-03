@@ -74,6 +74,21 @@ position only where the driver's shape refuses it. Rulings from the talk:
   rest end. A word's `+` is this same arithmetic, so `:w a :w+ b` ≡
   `:w (+ a b)`; two rounds of two lengths on one word went with it. If one
   is wanted, a builtin that repeats a vector to n — not a second rule.
+- **`:len` holds a vector or a curve** (2026-12-03): its reader is whatever
+  takes its length from it — a rest too, a tuplet and an echo one for all
+  (a tap count needs one spacing); a note with its own length reads none.
+  So a rest moves the rhythm on and not `:vel`'s accents: the rule's own
+  result, kept. A curve is not left out for going off the grid — how it is
+  used is the composer's, not ours to refuse.
+- **The gate is one value written three ways** (2026-12-03): `:gate` a
+  time, `:gate-ratio` a ratio of the note's length, `:gate-cut` that length
+  less a time — it holds the one written last, vector, curve or number, all
+  three a note's own word. The two were `:gate*` and `:gate-`, renamed the
+  same day: a suffix is arithmetic on what a word holds, and those set the
+  gate from the note's length instead (language.md had called the gate
+  "the one exception"). No alias — nobody had scores yet. A tap's `:gate*`
+  stays: it is the suffix. A track's `:gate*` / `:gate+` (on what the gate
+  holds) is free now and not built: no use yet.
 - **`:voice` is the name as a word; its vector only switches** (the voice
   already on is not re-sent): an FM switch is ~48 writes, and the rule is
   there to keep the driver's work light. Agreed — it stays.
@@ -105,14 +120,13 @@ Open:
   "mostly OK"). Propose, do not remove: an exception the user agreed to
   stays.
 
+- `W_LOOP_BAKES` watches `(x N …)` only: a counted `(go label N)` over a
+  moving word replays its first pass unsaid, for every word.
+
 - **Seeing the value a note reads** (raised 2026-12-03, set aside): with
   words holding vectors and their `+` / `*`, one wants to check the `:vel`
   — and every other word's value — a note gets. `:vol` shows in the GUI;
   nothing shows the rest. A Live feature, not a language one; not designed.
-
-- `:len [8 16 16]`, rhythm apart from pitch — to be talked through: does a
-  rest use an element (a rhythm wants it; the key-on rule says no), does a
-  note with its own length (`c4`), and how tuplets and the shuffle meet it.
 
 - The encoder's sharing of a transposed repeat: `:pitch 500 riff` per pass
   measured 166 B for a 16-note riff once, 240 B four times, 364 B eight —

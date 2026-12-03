@@ -12,7 +12,7 @@
   :ar3 31 :rr3 15 :ks3 3 :tl3 30 :ml3 1
   :ar4 31 :rr4 15 :ks4 3 :tl4 36 :ml4 1)
 (fm3-csm :tempo 120 voice)
-(fm3-1 :oct 5 :len 4 :gate* 0.75
+(fm3-1 :oct 5 :len 4 :gate-ratio 0.75
   c (macro :vol [31 24 #sus 16 #rel 12 8 4]) c (macro none) _ :vol 24 c)
 (fm3-2 :oct 6 :len 2
   e (macro :pitch [0 40 80 40]) g (macro :pitch none))

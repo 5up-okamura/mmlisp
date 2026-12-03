@@ -23,7 +23,7 @@
   (x 2 c :vel 9 d :vel 12 (break) e f ~) g2 a2)
 
 (fm2 brass :oct 4 :vel 12 :len 8
-  (x 2 c :gate- 12t d :gate- 0t (break) e f) g2 a2)
+  (x 2 c :gate-cut 12t d :gate-cut 0t (break) e f) g2 a2)
 
 (fm3 brass :oct 3 :vel 12 :len 8
-  (x 3 c d e :vel 6 :gate- 12t f :vel 12 :gate- 0t) g2)
+  (x 3 c d e :vel 6 :gate-cut 12t f :vel 12 :gate-cut 0t) g2)

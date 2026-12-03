@@ -616,8 +616,8 @@ const MAX_BLOCK = 16; // units in one repeated block or phrase
 // A switch's kind: a keyword by its name, a macro (or an `env-`, `trem-`,
 // `vol-`, `vib-` or `bend-` def, an imported envelope or bend) by its target, a
 // glide, any other name — the voice or the sample — as "name".
-// :gate, :gate* and :gate- set the one gate: one kind.
-const switchKind = (t) => t.startsWith(":") ? t.split(" ")[0].replace(/^:gate[*-]$/, ":gate")
+// :gate, :gate-ratio and :gate-cut set the one gate: one kind.
+const switchKind = (t) => t.startsWith(":") ? t.split(" ")[0].replace(/^:gate-(ratio|cut)$/, ":gate")
   : t.startsWith("(glide") ? "glide"
   : t.startsWith("(macro") ? `macro${t.match(/^\(macro\s+(:[a-z-]+|none)/)?.[1] ?? ""}`
     : /^(env|trem|pcm-fade)-/.test(t) ? "macro:vel" : /^vol-/.test(t) ? "macro:vol"

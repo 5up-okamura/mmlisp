@@ -10,4 +10,4 @@
   (macro :pitch (square 0..200 :len 16))            c g   ; a whole-tone trill
   (macro :pitch (saw 0..-100 :len 8))               c g
   (macro :pitch [(wait key-off) (linear 0..-1200 :len 4)])
-  :gate* 0.5 c1)
+  :gate-ratio 0.5 c1)

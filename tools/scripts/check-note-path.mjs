@@ -20,7 +20,7 @@ import { CORE_OF_KIND } from "../../live/src/player/ir-player-shared.js";
 // half gate (its own end), a full gate, a hold (the rest ends it), a rest,
 // and a half note rolled by :keyon on the eighths, which the track's end
 // closes. One pitch: a rhythm sound has none.
-const PHRASE = ":len 4 c :gate* 0.5 c :gate* 1 c :gate 0 c _ :gate* 1 (macro :step 1/8 :keyon [0 1 1 1]) :len 2 c";
+const PHRASE = ":len 4 c :gate-ratio 0.5 c :gate-ratio 1 c :gate 0 c _ :gate-ratio 1 (macro :step 1/8 :keyon [0 1 1 1]) :len 2 c";
 // A sample channel's score sits beside drv/tests' wavs, which its :file reads.
 const SAMPLE_SCORE = fileURLToPath(new URL("../../drv/tests/note-path.mmlisp", import.meta.url));
 const RHYTHM = new Set(["rhythm", "opll-rhythm", "midi-drums"]); // a sound or a kit role by name

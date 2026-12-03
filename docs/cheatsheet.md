@@ -20,7 +20,7 @@ which wins wherever the two differ; the [guide](guide.md) is the tutorial.
   (glide 16) g4 ~ a4 e2 | (glide none) c1 |
   (go top))                             ; loop forever from #top
 
-(fm2 gm-bass-syn1 :oct 2 :len 8 :gate* 0.7
+(fm2 gm-bass-syn1 :oct 2 :len 8 :gate-ratio 0.7
   #top (x 8 c c g g) | (go top))
 
 (sqr1 :oct 5 :len 16 :vel 9 pluck
@@ -76,10 +76,10 @@ eighth), `N.` dotted, `N/M` a fraction of a whole note, `Nt` `Nf` `Nms`.
 | Keyword | Default | |
 | --- | --- | --- |
 | `:oct` | 4 | octave, 0 up; under 0 (`:oct -1`, `<` from 0) or a note past MIDI 127 (`:oct 11 c`) is `E_NOTE_RANGE` |
-| `:len` | 8 | default note length; `0` = hold; the track waits for the key-off (§17) |
-| `:gate` `:gate*` `:gate-` | full | sounding part: absolute, a ratio (`0.7`), or length minus (`12t`) |
+| `:len` | 8 | default note length; `0` = hold; the track waits for the key-off (§17); `:len [8 16 16]` or a curve: each note or rest without a length takes the next (§5.4) |
+| `:gate` `:gate-ratio` `:gate-cut` | full | sounding part: absolute, a ratio (`0.7`), or length minus (`12t`) |
 | `:vel` | 15 | 0–15, 2 dB a step, in eighths (`14.5`); never mutes |
-| `:vel` `:oct` `:gate*` + a curve or vector | | note by note: a curve at each note's time, `[15 9 12 9]` one a key-on (§5.4) |
+| `:vel` `:oct` `:gate` `:gate-ratio` `:gate-cut` + a curve or vector | | note by note: a curve at each note's time, `[15 9 12 9]` one a key-on (§5.4) |
 | any other word + a vector | | the word's value, a note reading its next element: `:pan [left right]`, `:tl1 [30 45]`, `:mode [white0 periodic0]`, `:voice [kick hat]`; a `+` / `*` after it is arithmetic on it — `:tl1 [30 45] :tl1+ 5` holds `[35 50]` (§5.4) |
 | `:vel1`–`:vel4` | role | an FM operator's velocity sensitivity, 0–1: carriers 1, modulators 0 unless set (§6) |
 | `:vol` / `:master` | 31 | 0–31 fader, `0` mutes; `:master` is song-wide |
@@ -183,7 +183,7 @@ a number, a `let` name or an expression (`:to (* 2 top)`); `:from :to :len
 
 Where a curve goes: a macro (per note), an inline sweep (`:tl1 (linear 40..0
 :len 2)`, `:vol`, `:pan`), `:tempo`, `(delay …)`, a note's word (`:vel`
-`:oct` `:gate*`, read at each note). A macro curve needs its
+`:oct` `:gate-ratio`, read at each note). A macro curve needs its
 start written (`40..0`, not `:to 0` alone) — but the release's curve, right
 after `#rel` / `(wait key-off)`: without `:from` it falls from where the macro
 is at the key-off. Where a number is needed,

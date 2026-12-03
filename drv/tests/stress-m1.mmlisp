@@ -33,9 +33,9 @@
 
 (sqr1 :oct 6 :len 16 :vel 9
   (x 3 c e g e (break) c d)
-  :gate* 0.25
+  :gate-ratio 0.25
   a8 g8 f8 e8
-  :gate* 1.0
+  :gate-ratio 1.0
   c1)
 
 (noise :len 4 :vel 10

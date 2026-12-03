@@ -91,7 +91,7 @@ async function main() {
     {
       label: "a note's words take a curve or a vector",
       src: "(fm1 :len 8 :vel [15 9 12 9] c c _ c ~ c :vel+ (linear 0..-4 :len 1) c c " +
-        ":oct [4 5] c c > c :gate* (linear 1..0.5 :len 1/2) c c :vel (noise 8..15) c c " +
+        ":oct [4 5] c c > c :gate-ratio (linear 1..0.5 :len 1/2) c c :vel (noise 8..15) c c " +
         "(let [line (linear 0..12 :len 1/1) acc [15 9]] (for [i 0..3] (note (+ 60 line))) :vel (+ acc -1) c c))",
       expected: [],
     },
@@ -106,8 +106,8 @@ async function main() {
       expected: ["E_EVAL_TYPE"],
     },
     {
-      label: "a :gate* vector outside 0..1",
-      src: "(fm1 :gate* [1 1.5] c c)",
+      label: "a :gate-ratio vector outside 0..1",
+      src: "(fm1 :gate-ratio [1 1.5] c c)",
       expected: ["E_GATE_INVALID"],
     },
     // Vectors (language.md §7.1): elementwise arithmetic, bound by a let,
@@ -119,8 +119,8 @@ async function main() {
     },
     {
       label: "vectors refused where one value decides",
-      src: "(fm1 (let [v [1 2 3]] (if (= v 1) c) (note v) :len v c))",
-      expected: ["E_EVAL_TYPE", "E_EVAL_TYPE", "E_EVAL_TYPE"],
+      src: "(fm1 (let [v [1 2 3]] (if (= v 1) c) (note v) c))",
+      expected: ["E_EVAL_TYPE", "E_EVAL_TYPE"],
     },
     {
       // Vectors meet from their first; where one has no element the others
@@ -141,6 +141,42 @@ async function main() {
       sameAs: "(fm1 :len 8 :pan left c :pan right c :pan left c :pan right :tl1 30 c :pan left :tl1 45 d ~ d :pan right :tl1 30 e " +
         ":pan left :tl1 45 :tl2 30 c :pan right :tl1 30 :tl2 35 :tl3 30 c :pan left :tl1 45 :tl2 30 :tl3 35 c)",
       expected: [],
+    },
+    {
+      // The gate is one value written three ways: it holds the one written
+      // last, a vector or a curve as a number.
+      label: "the gate holds the one written last, vector or number",
+      src: "(sqr1 :len 4 :gate [16 8] c c :gate-ratio 0.5 c c :gate-cut [16 8.] c c c :gate-ratio [0.5 0.25] :gate [8] c c :gate 16 c)",
+      sameAs: "(sqr1 :len 4 :gate 16 c :gate 8 c :gate-ratio 0.5 c c :gate-cut 16 c :gate-cut 8. c :gate-cut 16 c :gate 8 c c :gate 16 c)",
+      expected: [],
+    },
+    {
+      label: ":gate and :gate-cut take a curve; a denominator below 0; a loop that bakes",
+      src: "(sqr1 :len 4 :gate (linear 16..4 :len 1/1) c c :gate-cut (linear 16..8 :len 1/1) c c " +
+        ":gate [16 8.] (x 2 c c c) :gate (linear 4..-4 :len 1/1) c c c c)",
+      expected: ["W_LOOP_BAKES", "E_GATE_INVALID"],
+    },
+    {
+      // A ratio and a cut are words of their own; the gate has no suffix
+      // forms on a track (a tap's :gate* is the suffix as anywhere).
+      label: "the gate has no * or - or + form on a track",
+      src: "(fm1 :gate* 0.5 c :gate- 16 c :gate+ 1 c :gate* [0.5 1] c (delay 2 :gate-ratio 0.5 :time 16) c)",
+      expected: ["E_UNKNOWN_KEYWORD", "E_UNKNOWN_KEYWORD", "E_UNKNOWN_KEYWORD", "E_UNKNOWN_KEYWORD", "E_DELAY_TARGET"],
+    },
+    {
+      // :len holds a vector or a curve: whatever takes its length from it
+      // reads the next — a rest too, a tuplet and an echo one for all; a
+      // note with its own length reads none. One length ends it.
+      label: ":len holds a vector: a rhythm apart from its pitches",
+      src: "(sqr1 :len [8 16 4.] c _ g c e4 g (t c d e) (note 60) c (echo 1 :vel+ -3) :len 8 c c " +
+        "(let [r [8 16]] :len (* r 2) c c c))",
+      sameAs: "(sqr1 c8 _16 g4. c8 e4 g16 :len 4. (t c d e) (note 60 8) c16 :len 4. (echo 1 :vel+ -3) :len 8 c c c16 c32 c16)",
+      expected: [],
+    },
+    {
+      label: ":len takes a curve; a loop that bakes it is said; an element that is no length",
+      src: "(sqr1 :len (linear 16..4 :len 1/1) c c (x 2 c c) :len [8 16] (x 2 c c) :len [8 bogus] c)",
+      expected: ["W_LOOP_BAKES", "E_LENGTH_INVALID"],
     },
     {
       // A + while the word holds a vector is arithmetic on what it holds:
@@ -252,14 +288,14 @@ async function main() {
     },
     {
       label: "length positions refuse what is not a length",
-      src: "(def-val s 4) (fm1 :len $s c :len [3 5] c :len (linear 3..9 :len 1) c :len 8x c " +
-        ":gate $s c :gate- [8x] c :shuffle-base nonsense c (note 60 $s) (glide 8x) c " +
+      src: "(def-val s 4) (fm1 :len $s c :len 8x c " +
+        ":gate $s c :gate-cut [8x] c :shuffle-base nonsense c (note 60 $s) (glide 8x) c " +
         "(delay 2 :vel+ -1 :time $s) c)",
-      expected: Array(10).fill("E_LENGTH_INVALID"),
+      expected: Array(8).fill("E_LENGTH_INVALID"),
     },
     {
       label: "length positions take a let name and an expression",
-      src: "(fm1 (let [half 2 step 16] :len half c :gate step c :gate- (ticks 12) c (note 60 half) " +
+      src: "(fm1 (let [half 2 step 16] :len half c :gate step c :gate-cut (ticks 12) c (note 60 half) " +
         "(glide step) c (delay 2 :vel+ -1 :time step) c :shuffle-base step c))",
       expected: [],
     },
@@ -402,7 +438,7 @@ async function main() {
     },
     {
       label: "every compile-time number takes an expression",
-      src: "(def-score :pcm-voices (+ 1 0))\n(def-val g (+ 10 10) :from 0 :to (* 4 10))\n(def-mod :ch fm2 :vel+ (- 2))\n(def-se hit :prio (+ 1 2) (fm1 c))\n(fm4 :shuffle (+ 50 10) c c)\n(fm2 :gate* (/ 1 2) c :gate- (ticks 12) c (x (+ 1 2) c) #a c (go a (+ 1 1)) (trig (+ 1 2)) (echo (+ 1 1) :vel+ -3) c (delay (+ 1 2) :vel+ -4 :time (* 2 4)) c :oct (round (noise 4..6)) c)",
+      src: "(def-score :pcm-voices (+ 1 0))\n(def-val g (+ 10 10) :from 0 :to (* 4 10))\n(def-mod :ch fm2 :vel+ (- 2))\n(def-se hit :prio (+ 1 2) (fm1 c))\n(fm4 :shuffle (+ 50 10) c c)\n(fm2 :gate-ratio (/ 1 2) c :gate-cut (ticks 12) c (x (+ 1 2) c) #a c (go a (+ 1 1)) (trig (+ 1 2)) (echo (+ 1 1) :vel+ -3) c (delay (+ 1 2) :vel+ -4 :time (* 2 4)) c :oct (round (noise 4..6)) c)",
       expected: [],
     },
     {

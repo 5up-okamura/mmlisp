@@ -215,7 +215,7 @@ relative gate on that note resolves over each way on alone — into the body
 on the passes that loop, out of the loop on the last.
 
 The left note of a slur always sounds its **full slot**: its gate (`:gate`,
-`:gate*`, `:gate-`) is ignored, so it never keys off before the connection (a
+`:gate-ratio`, `:gate-cut`) is ignored, so it never keys off before the connection (a
 hold, gate 0, stays a hold). The right note keeps its own gate — end a slurred
 run staccato and only the last note is cut. Slur/legato is an **FM/PSG** feature (the macro/keying
 model of channels 0–9); on other channels a different-pitch `~` is treated as a
@@ -285,7 +285,7 @@ Length token grammar:
 | `0`   | Hold: KEY-ON, and the track waits for the runtime key-off (§17) | 0    |
 
 Accepted wherever a length appears: `:len`, note/rest suffix, `:gate`,
-`:gate-`, curve `:len`, macro `:step`, `(wait N)`, `(glide T)`,
+`:gate-cut`, curve `:len`, macro `:step`, `(wait N)`, `(glide T)`,
 `(delay … :time T)`, `:shuffle-base`.
 
 A **computed** length is also allowed at `:len`, `:gate`, and a note's second
@@ -347,10 +347,10 @@ keywords at the form's first tick.
 | Keyword    | Value                     | Effect                                                   |
 | ---------- | ------------------------- | -------------------------------------------------------- |
 | `:oct`     | integer ≥ 0               | Octave (also `:oct+`, §7; a curve or a vector moves it note by note, §5.4); under 0 (`:oct -1`, a `<` or `o-` from 0) and a note it puts past MIDI 127 are `E_NOTE_RANGE` |
-| `:len`     | length token              | Default note length; `0` = hold, the track waits for the key-off (§17) |
+| `:len`     | length token, a vector or a curve | Default note length; `0` = hold, the track waits for the key-off (§17); a vector or a curve gives each note its own (§5.4) |
 | `:gate`    | length token              | Absolute sounding time per slot; `0` = hold until runtime KEY-OFF |
-| `:gate*`   | ratio `0.0`–`1.0`         | Gate as a fraction of the note length (`1.0` = full; above 0 it keeps at least one tick); a curve or a vector moves it note by note (§5.4) |
-| `:gate-`   | length token              | Gate = note length minus this time; a note no longer than it is not cut (full gate). A `:gate` / `:gate-` value that is not a length is `E_LENGTH_INVALID` (§7.4), a `:gate*` ratio outside 0–1 `E_GATE_INVALID` |
+| `:gate-ratio` | ratio `0.0`–`1.0`       | Gate as a fraction of the note length (`1.0` = full; above 0 it keeps at least one tick) |
+| `:gate-cut` | length token              | Gate = note length minus this time; a note no longer than it is not cut (full gate). A `:gate` / `:gate-cut` value that is not a length is `E_LENGTH_INVALID` (§7.4), a `:gate-ratio` ratio outside 0–1 `E_GATE_INVALID` |
 | `:vel`     | 0–15                      | Note-on velocity (also `:vel+` / `:vel*`); a curve or a vector moves it note by note (§5.4) |
 | `:vel1`–`:vel4` | ratio `0`–`1`        | An FM operator's velocity sensitivity (§6); a voice param, also in a `def-fm` |
 | `:voice`   | a voice, sample or wave name, or a vector of them | The name written bare, as a word; a vector switches note by note (§5.4) |
@@ -375,8 +375,8 @@ note into the next is `~` (§3, *Tie and slur*). This is what FM needs — the k
 transition is the envelope's attack — and it costs nothing on PSG or PCM, which
 re-assert attenuation / restart the sample on every note-on anyway.
 
-The relative gates (`:gate*` / `:gate-`) resolve against the **whole tied note**,
-not just its first segment: for `c4 ~ c8` with `:gate- 1f` the key-off lands one
+The relative gates (`:gate-ratio` / `:gate-cut`) resolve against the **whole tied note**,
+not just its first segment: for `c4 ~ c8` with `:gate-cut 1f` the key-off lands one
 frame before the tied end, so the tie stays connected. Absolute `:gate N` is
 unaffected by ties.
 
@@ -493,7 +493,7 @@ dotted eighth on a sixteenth base ends where the third sixteenth would begin,
 a note of two base lengths spans a whole pair, and a tuplet's notes divide
 their warped span. What the warp moves is the score's timeline — notes,
 rests, ties, tuplets, `(echo …)` taps; what is measured from a note stays in
-real time: `:gate` and `:gate-` (`:gate*` is a share of the warped slot),
+real time: `:gate` and `:gate-cut` (`:gate-ratio` is a share of the warped slot),
 `(glide T)`, `(delay … :time T)`, a macro's `:step` and a curve's `:len`.
 
 Each track sets its own shuffle, anywhere in the body; the cycle starts at the
@@ -553,8 +553,8 @@ channel's `SNAP` parameter (driver.md §8).
 
 ### 5.4 A note's words, note by note
 
-`:vel`, `:oct` and `:gate*` are each note's own: a note takes the value in
-force when it strikes. Written a **curve** or a **vector**, they move from
+`:vel`, `:oct` and the gate — `:gate`, `:gate-ratio`, `:gate-cut` — are each note's
+own: a note takes the value in force when it strikes. Written a **curve** or a **vector**, they move from
 note to note, read again at every key-on:
 
 - a **curve** gives its value at the note's time, counted from where it is
@@ -566,7 +566,7 @@ note to note, read again at every key-on:
 ```lisp
 (fm1 :len 8 :vel (linear 8..15 :len 2/1) c d e f g a b > c)  ; a crescendo over two bars
 (fm2 :len 16 :vel [15 9 12 9] c c c c c c c c)               ; an accent on every fourth
-(fm3 :len 8 :gate* (linear 1..0.3 :len 4/1) (x 1 c d e f))    ; legato into staccato
+(fm3 :len 8 :gate-ratio (linear 1..0.3 :len 4/1) (x 1 c d e f))    ; legato into staccato
 (sqr1 :len 16 :oct [4 5] c c c c)                            ; octaves leaping
 (sqr2 :len 8 :vel (noise 11..15) c c c c)                    ; a hand's unevenness
 ```
@@ -586,9 +586,14 @@ it moves **from note to note**.
   a number; `:vel+ (linear 0..-4 :len 1)` moves relative to the value now.
   A `+` written between notes changes what the next note reads; the round
   is counted from where the word's vector was written. A number written absolute — `:vel 10`, `:oct 5` —
-  ends the movement, as `:gate` and `:gate-` end a moving `:gate*`.
+  ends the movement, as `:gate` and `:gate-cut` end a moving `:gate-ratio`.
+- **The gate is one value**: `:gate`, `:gate-ratio` and `:gate-cut` each
+  set it, and it holds the one written last. On `:gate` and `:gate-cut` a
+  vector is lengths (`:gate [16 8.]`), and a number a curve or an
+  expression gives is a note denominator, rounded (below 0 is
+  `E_GATE_INVALID`).
 - **Where a value lands** it is held to the word's range: `:vel` to 0–15 on its
-  eighths, `:oct` rounded (below 0 is `E_NOTE_RANGE`), `:gate*` to 0–1 (a value
+  eighths, `:oct` rounded (below 0 is `E_NOTE_RANGE`), `:gate-ratio` to 0–1 (a value
   outside it is `E_GATE_INVALID`).
 - **The clock is the written stream.** `(x N …)` compiles its body once and
   the driver plays it N times, so every pass reads the first pass's values; a
@@ -599,6 +604,28 @@ it moves **from note to note**.
   driver reads it each pass). Nothing is unrolled on its own.
 - Everything is decided when the score compiles: each note carries its value,
   and the driver reads nothing new. A `$value` is not one (`E_VALUE_COMPILE_TIME`).
+
+**`:len` holds a vector or a curve too**, and what reads it is whatever
+takes its length from it — a rhythm written apart from its pitches:
+
+```lisp
+(sqr1 :len [8 16 16] c e g  c e g  c e g)           ; long short short, three times round
+(sqr1 :len [8 16 16] c _ g  c e4 g)                 ; the rest takes the 16; e4 takes none, so g has it
+(sqr2 :len (linear 16..4 :len 2/1) c c c c c c c c) ; notes that lengthen
+```
+
+- **A reader** is a note or a rest written without a length, a `(note …)`
+  without one, a tuplet — one slot for all its notes — and an `(echo …)`,
+  one spacing for all its taps. A note that writes its length (`c4`, `_8`)
+  reads nothing and uses nothing up.
+- **A rest reads `:len` and no key-on word**: beside `:vel [15 9 9]` it
+  moves the rhythm on, not the accents.
+- **An element** is anything `:len` takes — `8`, `4.`, `24t`, `20f`, `0`, an
+  expression. A number an expression or a curve gives is a note
+  denominator, rounded (`(* [8 16 16] 2)` halves each; below 0 is
+  `E_LENGTH_INVALID`).
+- **The loop's rule** is the one above (`W_LOOP_BAKES`); `:len 8` ends the
+  vector. It costs nothing: each note carries its length.
 
 **Every other word holds a vector the same way**: the vector is the word's
 value, and each note reads its next element — written there as the word by
@@ -613,7 +640,7 @@ hand would be, so the driver reads nothing new.
 ```
 
 - **An element is anything the word takes**: a number, a symbol (`left`,
-  `white0`), a length (`:gate [16 8]`), an expression (`[k (+ k 5)]`), even
+  `white0`), an expression (`[k (+ k 5)]`), even
   a curve — that note starts the sweep. An expression that yields a vector
   (`(+ 30 [0 5])`, a `let`'s name) gives its numbers. `:snap`, `:shuffle`
   and a wave's data are one value written as a list, so theirs is a list of
@@ -637,8 +664,8 @@ hand would be, so the driver reads nothing new.
   the vector first, or the sum itself — `:tl1 (+ 30 [0 5])`.
 - **A value written to the word itself ends its vector** — `:tl1 20`, a
   sweep, `none`.
-- **A curve on these words is a sweep** in time (§5.1), as it always was;
-  only a vector steps by key-on. `:len` takes neither.
+- **A curve on these words is a sweep** in time (§5.1); only a vector
+  steps by key-on.
 - **`:voice`** is a voice's name as a word: `:voice kick` is `kick` written
   bare — a `def-fm`, a `def-pcm` on a pcm track, a `def-wave` on a wave
   channel (anything else is `E_VOICE_NAME`). Its vector only *switches*: an
@@ -650,7 +677,7 @@ hand would be, so the driver reads nothing new.
   when it plays — the next note's, once the vector has moved on; a sample's
   tap is its own.
 - **Cost**: one write a note for each such word, in the ROM and on the chip —
-  where a note's own word (`:vel`, `:oct`, `:gate*`) costs nothing.
+  where a note's own word (`:vel`, `:oct`, `:gate-ratio`) costs nothing.
 
 ---
 
@@ -754,15 +781,7 @@ divide with a fraction (`:vel* 0.5`).
 | inline other params | `:tl1 30`   | `:tl1+ 5`     | `:tl1* 0.5`    | runtime `PARAM_ADD` / `PARAM_MUL` |
 | macro `:vel`        | `:vel [..]` | `:vel+ [..]`  | `:vel* [..]`   | per note-on (baked) |
 | macro `:pitch`/`:semi` | `:pitch [..]` | `:pitch+ [..]` | —          | per frame (additive over live offset) |
-| echo / delay        | —           | `:vel+`       | `:vel*`        | compile time |
-| gate (the exception) | `:gate 1/8` | —            | `:gate* 0.5`   | compile time, per note |
-
-- **Gate is the one exception.** Its base is not the current gate but each
-  note's own length — a gate is how much of *this* note sounds — so `:gate*
-  0.5` is half of every note, and `:gate- 12t` (the only `-` suffix) is every
-  note's length minus 12 ticks. A cut is always subtractive and a length is
-  never negative, which is why it is spelled `-` rather than `+` with a
-  negative length. There is no `:gate+`.
+| echo / delay        | —           | `:vel+` `:semi+` | `:vel*` `:gate*` | compile time |
 
 - `vel`/`oct` have a compile-time base in the track state, so the IR carries
   plain absolute values.
@@ -837,7 +856,7 @@ Expressions are accepted in **every value position**: an inline param write
 (`:tl1 (+ 20 10)`), a `(param-set …)` value, a curve parameter
 (`:to (* 2 10)`, §11), inside `let` / `note` / `(ticks …)` / `(frames …)`, and
 every number that resolves at compile time — `:oct`, `:vel`, `:shuffle`,
-`:gate*`, a count (`(x N …)`, `(go label N)`, `(echo N …)`, `(delay N …)`), a
+`:gate-ratio`, a count (`(x N …)`, `(go label N)`, `(echo N …)`, `(delay N …)`), a
 `(trig N)` id, and the options of `def-score`, `def-se`, `def-val` and
 `def-mod`; a length position takes a length expression (§7.4). Two places
 are tokens, not values, and stay literal: the range shorthand `A..B` (write
@@ -872,7 +891,7 @@ as `+` does — but `min` and `max` of one vector alone are its least and
 greatest element, `(max chord)` its top note. A comparison decides one
 thing, so it takes no vector, nor does `hz` (`E_EVAL_TYPE`); an empty `[]`
 is not a vector. A vector is a value where a word takes several: a `let`
-binds one (§7.2), `for` walks one (§7.5), `:vel` / `:oct` / `:gate*` step
+binds one (§7.2), `for` walks one (§7.5), `:vel` / `:oct` / `:gate-ratio` step
 through one (§5.4), as a macro (§10) and `(delay …)` (§12) do. Where a word
 takes one number it is `E_EVAL_TYPE`.
 
@@ -1028,8 +1047,10 @@ duration wrap the unit explicitly:
 
 A `let` name is a number like an expression's: `(let [half 2] :len half)` is
 a half note. Every length position reads this one way, and refuses one way:
-a length is decided at compile time, so a `$value`, a curve, a vector or a
-word that is not a length is `E_LENGTH_INVALID` — never the old length kept.
+a length is decided at compile time, so a `$value` or a word that is not a
+length is `E_LENGTH_INVALID` — never the old length kept. A vector or a
+curve of lengths is a word's, read note by note (§5.4): `:len`, `:gate`
+and `:gate-cut` take both, `:shuffle-base` a vector.
 
 ### 7.5 `for` — notes generated from values
 
@@ -1268,7 +1289,7 @@ there (`:lfo-rate` and `:master` stay with the note):
   the rest;
 - after a note that runs into the next one, that note is **cut about 40 ms
   short** (two PAL frames, the same ticks on either standard) to make the
-  silence; a `:gate-`/`:gate*` that already leaves one is
+  silence; a `:gate-cut`/`:gate-ratio` that already leaves one is
   used as it is;
 - after a counted loop that ends in a rest, `(x N … _)`, the loop's last pass
   leaves the rest out and it is played after the loop, so the voice can go in.
@@ -1776,7 +1797,7 @@ off a step after the release's last step (its last tap, where it ends on one). W
 ## 11. Curves
 
 Curve forms appear in macros, inline parameter sweeps, `:tempo`, `:csm-rate`,
-`(delay …)` and a note's words (`:vel` `:oct` `:gate*`, read at each note,
+`(delay …)` and a note's words (`:vel` `:oct` `:gate-ratio`, read at each note,
 §5.4) — but a stochastic curve sweeps nowhere inline (below):
 
 ```text

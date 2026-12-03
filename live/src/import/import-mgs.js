@@ -32,7 +32,7 @@
 //                   c counts, `[ ]` the sustain loop, `\` pitch steps, an
 //                   @n step on the SCC a :wave macro (wmac-e); @r's
 //                   RR, or k on the PSG and the SCC, its release
-//   q, &            q as :gate* n/8, the note its full length; & legato
+//   q, &            q as :gate-ratio n/8, the note its full length; & legato
 //   \ / @\          :pitch — on the PSG and the SCC an offset on the
 //                   octave-1 period (+ up; 128 about a semitone), on FM on
 //                   MGSDRV's F-numbers (@\ 255 a semitone)
@@ -802,7 +802,7 @@ export function mgsToMmlisp(mgs, options = {}, a = analyzeMgs(mgs)) {
     let prev = null;
     let head = null; // the note a tie continues: the one keyed, or slurred to
     let gated = false; // a q below 8 seen: from then on every note states its gate
-    let gateInForce = ":gate* 1";
+    let gateInForce = ":gate-ratio 1";
     // s on any note: every note says whether it is on the envelope.
     const henv = isPsg && tr.notes.some((n) => n.st.henv != null);
     // An @e moving the noise or the mixer on any note: every note says its own.
@@ -949,7 +949,7 @@ export function mgsToMmlisp(mgs, options = {}, a = analyzeMgs(mgs)) {
       const gate = hold ? span : Math.max(1, Math.floor((n.count * q) / 8));
       let len = span, gateTok = null;
       if (n.cut != null && n.cut < span) len = Math.max(1, Math.min(gate, n.cut));
-      else if (gate < span) gateTok = `:gate* ${q / 8}`;
+      else if (gate < span) gateTok = `:gate-ratio ${q / 8}`;
       if (gateTok) gated = true;
       const legato = !!prev && prev.tieOn && prev.step + prev.count + (prev.held ?? 0) === n.step;
       // Under `s`, MGSDRV writes a tied or slurred note's level as 15 with
@@ -962,14 +962,14 @@ export function mgsToMmlisp(mgs, options = {}, a = analyzeMgs(mgs)) {
       }
       // A note keyed on into the next sounds its whole slot whatever its
       // gate: it keeps the one in force, so none is written for it.
-      if (gated) state.push((gateInForce = n.tieOn && n.held == null ? gateInForce : gateTok ?? ":gate* 1"));
+      if (gated) state.push((gateInForce = n.tieOn && n.held == null ? gateInForce : gateTok ?? ":gate-ratio 1"));
       const note = { tick: tick(n.step), len: tick(len), midi: n.midi, vel: noteVel, state, tieIn: legato, voice: st.voice, glides: glide != null && glide !== GLIDE_NONE };
       notes.push(note);
       // A tie's gate is its head's, over the whole tied length; MGSDRV cuts
       // the last note by its own q: the head takes that cut, exact.
       if (legato && head && head.midi === n.midi) {
         if (gated) {
-          const tok = gate < span ? `:gate- ${lenToken(tick(span - gate))}` : ":gate* 1";
+          const tok = gate < span ? `:gate-cut ${lenToken(tick(span - gate))}` : ":gate-ratio 1";
           const g = head.state.findIndex((t) => t.startsWith(":gate"));
           if (g >= 0) head.state[g] = tok;
           else head.state.push(tok);

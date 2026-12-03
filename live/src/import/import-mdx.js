@@ -22,7 +22,7 @@
 //                      ADPCM, PCM8's volume MXDRV picks for it (v8 the
 //                      sample as it is, v15 +14 dB: the def's :fx gain)
 //   p                  :pan (p0 mutes the track's notes)
-//   q / @q, &, k       q as :gate* n/8, @q as :gate- n clocks, the note its
+//   q / @q, &, k       q as :gate-ratio n/8, @q as :gate-cut n clocks, the note its
 //                      full length; & legato (a tie, or a slur to another
 //                      note), k a key-on n clocks late (on a note a tie
 //                      or slur continues, its pitch: it is not keyed)
@@ -539,7 +539,7 @@ export function mdxToMmlisp(mdx, options = {}, a = analyzeMdx(mdx)) {
     let head = null; // the note a tie continues: the one keyed, or slurred to
     let keyedAt = 0; // the clock of the last key-on
     let gated = false; // a q or @q seen: from then on every note states its gate
-    let gateInForce = ":gate* 1";
+    let gateInForce = ":gate-ratio 1";
     const syncs = tr.notes.some((n) => n.st?.hlfo?.sync);
     tr.notes.forEach((n) => {
       const st = n.st;
@@ -554,7 +554,7 @@ export function mdxToMmlisp(mdx, options = {}, a = analyzeMdx(mdx)) {
       let len = Math.max(1, span - delay);
       let gateTok = null;
       if (!tr.pcm && gate < span) {
-        if (gate - delay >= 1 && (st.qMinus ? st.qMinus < len : true)) gateTok = st.qMinus ? `:gate- ${lenToken(tick(st.qMinus))}` : `:gate* ${st.q / 8}`;
+        if (gate - delay >= 1 && (st.qMinus ? st.qMinus < len : true)) gateTok = st.qMinus ? `:gate-cut ${lenToken(tick(st.qMinus))}` : `:gate-ratio ${st.q / 8}`;
         else len = Math.max(1, gate - delay);
       }
       if (gateTok) gated = true;
@@ -641,7 +641,7 @@ export function mdxToMmlisp(mdx, options = {}, a = analyzeMdx(mdx)) {
       // A note keyed on into the next (&) sounds its whole slot whatever its
       // gate: it keeps the one in force, so none is written for it. One held
       // on through a rest is that long, at a full gate.
-      if (gated && !tr.pcm) state.push((gateInForce = n.tieOn && n.held == null ? gateInForce : gateTok ?? ":gate* 1"));
+      if (gated && !tr.pcm) state.push((gateInForce = n.tieOn && n.held == null ? gateInForce : gateTok ?? ":gate-ratio 1"));
       const note = { tick: at, len: Math.max(1, tick(n.clock + delay + len) - at), midi, vel, state, tieIn: legato && !tr.pcm,
         glides: glide != null && glide !== GLIDE_NONE };
       notes.push(note);
@@ -649,7 +649,7 @@ export function mdxToMmlisp(mdx, options = {}, a = analyzeMdx(mdx)) {
       // cuts the last note by its own q: the head takes that cut, exact.
       if (gated && note.tieIn && head && head.midi === note.midi) {
         const cut = n.count - gate;
-        const tok = cut > 0 ? `:gate- ${lenToken(tick(n.clock + n.count) - tick(n.clock + gate))}` : ":gate* 1";
+        const tok = cut > 0 ? `:gate-cut ${lenToken(tick(n.clock + n.count) - tick(n.clock + gate))}` : ":gate-ratio 1";
         const g = head.state.findIndex((t) => t.startsWith(":gate"));
         if (g >= 0) head.state[g] = tok;
         else head.state.push(tok);

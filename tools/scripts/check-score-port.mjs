@@ -720,7 +720,7 @@ const port = (src, to, rows, options) => {
   // The FM-PAC's rhythm releases at its gate; a sample's :mode gate cuts
   // there: onto samples (md, pce) its hits are shots, played out.
   for (const to of ["md", "pce"]) {
-    const g = portScore("(def-score :target msx)\n(fm1 :len 4 c e g c)\n(rhythm2 snare :mode gate :gate* 1 :len 4 c c)\n(rhythm1 kick :mode gate :gate 5t :len 4 c c)", to);
+    const g = portScore("(def-score :target msx)\n(fm1 :len 4 c e g c)\n(rhythm2 snare :mode gate :gate-ratio 1 :len 4 c c)\n(rhythm1 kick :mode gate :gate 5t :len 4 c c)", to);
     assert.doesNotMatch(g.text, /:mode gate/, `onto ${to}: ${g.text}`);
     assert.deepEqual(compile(g.text, join(repo, "tools/tests/t.mmlisp")).bad, [], "it compiles");
   }

@@ -139,7 +139,7 @@ TEMPO_SWEEP under way. 8.8 fixed point, precomputed at compile time
 
 NOTE_ON carries `{note, dur}` and nothing else. Velocity and gate are sticky
 driver state, set by `PARAM_SET VEL` and `PARAM_SET GATE`; NOTE_ON_EX (§5.1)
-carries per-note deviations — a one-off accent, a `:gate-` fixed-tick
+carries per-note deviations — a one-off accent, a `:gate-cut` fixed-tick
 shortening, an irregular gate. Bytes are spent only where a value changes,
 which is how the language already works (`:vel` and `:gate` are sticky track
 state in the compiler) and keeps NOTE_ON a two-field read in the decoder.
@@ -193,7 +193,7 @@ duration, gate (bit 1) after it:
 | Bit | Field     | Size    | Meaning                                        |
 | --- | --------- | ------- | ---------------------------------------------- |
 | 0   | vel       | u8      | velocity for this note only (state untouched), in eighths 0..120 |
-| 1   | gate      | dur enc | absolute gate in ticks **from note-on** for this note only (covers `:gate-` and irregular gates). Counted down across TIE segments — a gate resolved over a tied whole may exceed this NOTE_ON_EX's own `dur`, keying off mid-tie; it is **not** clamped to the first segment. A following REST cancels a still-counting gate |
+| 1   | gate      | dur enc | absolute gate in ticks **from note-on** for this note only (covers `:gate-cut` and irregular gates). Counted down across TIE segments — a gate resolved over a tied whole may exceed this NOTE_ON_EX's own `dur`, keying off mid-tie; it is **not** clamped to the first segment. A following REST cancels a still-counting gate |
 | 3   | legato    | —       | slur: write the F-number / recompose levels / re-snapshot macros but **do not re-key** (leave `$28`, the FM EG or PSG tone carries over). No field. `X ~ Y` different-pitch (language.md §3, Tie and slur). FM/PSG only |
 | 2, 4–7 | —      | —       | reserved; the exporter writes 0, and the decoders read no field for them |
 

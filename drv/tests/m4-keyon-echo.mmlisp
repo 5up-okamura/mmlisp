@@ -6,6 +6,6 @@
 (fm4 :tempo 120 (macro :step 1/8 :keyon [0 #rel 1 1 1] :vel [15 #rel 11 7 3]) c _1)
 
 (fm1 (macro :step 1/16 :keyon [0 #sus 1 #rel 1 1 1 1] :vel [15 12 #rel 9 6 3]
-            :semi [#sus 0 7]) :gate* 0.5 c2 _2)
+            :semi [#sus 0 7]) :gate-ratio 0.5 c2 _2)
 
 (sqr1 (macro :step 1/8 :keyon [0 #rel 1 1 1] :vel [15 #rel 11 7 3]) c _1)

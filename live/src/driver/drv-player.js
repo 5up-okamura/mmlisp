@@ -35,7 +35,7 @@ import { bankedEngineImage } from "./engine-banked-images.js";
 // IS the attack, so a note that ran into the next without one would swallow it;
 // PSG re-asserts its attenuation and PCM restarts its sample on every note-on,
 // so for those the pending key-off is simply dropped. A NOTE_ON_EX absolute
-// gate (`:gate-`, irregular gates) counts from note-on across TIE segments — it
+// gate (`:gate-cut`, irregular gates) counts from note-on across TIE segments — it
 // may outlast this segment's dur and key off mid-tie.
 // ---------------------------------------------------------------------------
 
@@ -1109,7 +1109,7 @@ export class DrvPlayer {
     } else if (exGate != null) {
       // Absolute gate ticks from note-on. Counts down across TIE segments (a tie
       // extends `wait`, never touches `gateLeft`), so a gate that outlasts this
-      // note's own `dur` — e.g. `:gate- Nt` resolved over a tied whole — keys off
+      // note's own `dur` — e.g. `:gate-cut Nt` resolved over a tied whole — keys off
       // mid-tie, not clamped to the first segment's end. REST/next-note reset it.
       trk.gateLeft = exGate;
       trk.pendingOff = false;

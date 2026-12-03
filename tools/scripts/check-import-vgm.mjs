@@ -303,7 +303,7 @@ const writesOf = (source, addr) => {
     assert.match(source, /\(sqr2[\s\S]*:duty 12/, "fc: sqr2's 75 %");
     assert.doesNotMatch(source.slice(source.indexOf("(tri"), source.indexOf("(noise")), /:vel/, "fc: the triangle says no :vel");
     assert.match(source, /\(tri[^)]*\bc _/, "fc: the triangle's rest (its linear counter at 0)");
-    assert.match(source, /\(noise[\s\S]*:mode white (?::gate\* 1 )?:oct 2 [^|]*c c\+[\s\S]*:mode periodic[\s\S]*:mode white/, "fc: the noise's rates as notes, its modes");
+    assert.match(source, /\(noise[\s\S]*:mode white (?::gate-ratio 1 )?:oct 2 [^|]*c c\+[\s\S]*:mode periodic[\s\S]*:mode white/, "fc: the noise's rates as notes, its modes");
   }
   const md = imported(parsed, "md").source;
   assert.equal(defaultVgmOptions(a, "md").dest["2A03 TRI"], "fm1");
@@ -1096,7 +1096,7 @@ for (const [start, phase] of [[1, 96], [2, 128], [5, 224], [6, null]]) {
   assert.ok(!/\|/.test(plain.source.split("\n").filter((l) => !l.startsWith(";")).join("\n")), "no bar lines where none is asked for");
   assert.ok(plain.source.split("\n").filter((l) => l.startsWith("  ")).length > 8, "the lines still break");
   assert.ok(!/\b[a-g][+-]?\d+t\b/.test(plain.source.split("(fm1")[1]), "every note is a plain length");
-  assert.match(scoreOf({ ...timing, gate: 2 }).source, /\(fm1 :gate- 2f/, "a gate on each melody track");
+  assert.match(scoreOf({ ...timing, gate: 2 }).source, /\(fm1 :gate-cut 2f/, "a gate on each melody track");
   const swung = scoreOf({ ...timing, shuffle: 60 }).source;
   assert.match(swung, /\(fm1 :shuffle-base 16 :shuffle 60/, "a shuffle on each track");
 }

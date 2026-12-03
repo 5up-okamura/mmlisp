@@ -38,7 +38,7 @@ export const AC_PARAMS = [
   ':tempo', ':lfo-rate', ':master', ':title', ':composer', ':author', ':pcm-voices', ':target',
   ':noise-rate', ':env-rate', ':lfo-freq', ':lfo-pmd', ':lfo-amd', ':lfo-wave', ':lfo-sync',
   // track / channel
-  ':prio', ':oct', ':oct+', ':len', ':gate', ':gate*', ':gate-',
+  ':prio', ':oct', ':oct+', ':len', ':gate', ':gate-ratio', ':gate-cut',
   ':vel', ':vel+', ':vel*', ':vol', ':pan', ':snap', ':mode', ':env', ':env-semi', ':env-detune', ':shuffle', ':shuffle-base',
   // note dynamics / sequencer
   ':pitch', ':pitch+', ':semi', ':semi+', ':keyon', ':csm-rate',

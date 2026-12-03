@@ -2303,7 +2303,7 @@ class Porter {
       }
       return DROP;
     }
-    if (ctx.drumNoise && [":oct", ":oct+", ":pitch", ":semi", ":mode", ":gate", ":gate-", ":gate*"].includes(base)) return DROP;
+    if (ctx.drumNoise && [":oct", ":oct+", ":pitch", ":semi", ":mode", ":gate", ":gate-cut", ":gate-ratio"].includes(base)) return DROP;
     if ((base === ":pitch" || base === ":semi") && (ctx.noBend || ctx.flatPitch)) {
       this.say(`${kw} on ${this.nameOf(ctx.head)}: the ${ctx.destPart.label} cannot bend a sample; taken out`);
       return DROP;

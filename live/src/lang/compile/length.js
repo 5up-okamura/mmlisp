@@ -186,25 +186,25 @@ export function parseRestLength(val, inheritedTicks, bpm = null) {
 // The gate family. The operation is chosen by the keyword so each is
 // unambiguous (no overloading one arg as either a ratio or a time):
 //   :gate  <time>  — absolute sounding time (length / Nf / Nt token); `0` = hold.
-//   :gate* <ratio> — fraction of the note length (0 <= ratio <= 1).
-//   :gate- <time>  — shorten: note length minus this time (key off early).
+//   :gate-ratio <ratio> — fraction of the note length (0 <= ratio <= 1).
+//   :gate-cut <time>  — shorten: note length minus this time (key off early).
 export function parseGateFamily(keyword, val, bpm = null) {
   if (typeof val !== "string") return null;
-  if (keyword === ":gate*") {
+  if (keyword === ":gate-ratio") {
     const f = parseFloat(val);
     return !isNaN(f) && f >= 0 && f <= 1 ? { type: "ratio", value: f } : null;
   }
   const ticks = val === "0" ? 0 : parseLengthToken(val, null, bpm);
   if (ticks === null || ticks < 0) return null;
-  return keyword === ":gate-"
+  return keyword === ":gate-cut"
     ? { type: "cut", value: ticks }
     : { type: "ticks", value: ticks };
 }
 
 export function gateInvalid(diagnostics, keyword, raw, src, trackName) {
   pushDiag(diagnostics, "error", "E_GATE_INVALID",
-    keyword === ":gate*"
-      ? `:gate* takes a ratio 0.0 to 1.0, not ${raw}`
+    keyword === ":gate-ratio"
+      ? `:gate-ratio takes a ratio 0.0 to 1.0, not ${raw}`
       : `${keyword} takes a length, not ${raw}`,
     src, trackName);
 }
@@ -274,24 +274,30 @@ export function resolveCurveHold(spec, bpm) {
   return spec;
 }
 
+// A number as a length: a note denominator, like a literal (`4` a quarter,
+// `0` a hold) — null below 0.
+export function denominatorTicks(n) {
+  const d = Math.round(n);
+  return d < 0 ? null : d === 0 ? 0 : Math.round(WHOLE_TICKS / d);
+}
+
 // A length in a structural position (§7.4), in ticks — or null, with the
 // diagnostic said, when the node is not one. The one reader of every length a
-// track writes (`:len`, `:gate`, `:gate-`, `:shuffle-base`, `(note p len)`,
+// track writes (`:len`, `:gate`, `:gate-cut`, `:shuffle-base`, `(note p len)`,
 // `(delay … :time)`, `(glide …)`), so each takes the same values and refuses
 // the same way: a length token; a `(ticks expr)` / `(frames expr)` bridge; an
 // expression or a `let` name, whose number is a note denominator — `(+ 2 2)` ≡
 // `4` ≡ a quarter note, uniform with a literal number. Frames convert to ticks
 // at the active tempo, as an Nf length does (§4). A length is decided at
-// compile time: a `$value`, a curve or a vector is not one.
+// compile time: a `$value` is not one, nor a curve or a vector — which `:len`
+// alone holds, each note reading its length there (per-note.js).
 export function resolveLengthNode(node, trackState, ctx, env, what) {
   const denominator = (n) => {
-    const d = Math.round(n);
-    if (d < 0) {
+    const t = denominatorTicks(n);
+    if (t === null)
       pushDiag(ctx.diagnostics, "error", "E_LENGTH_INVALID",
-        `${what} takes a length, and ${d} is a denominator below 0`, nodeSrc(node) ?? ctx.src, ctx.trackName);
-      return null;
-    }
-    return d === 0 ? 0 : Math.round(WHOLE_TICKS / d); // a denominator, like a literal
+        `${what} takes a length, and ${Math.round(n)} is a denominator below 0`, nodeSrc(node) ?? ctx.src, ctx.trackName);
+    return t;
   };
   const v = atomValue(node);
   if (node?.kind === "list" && node.bracket === "()") {

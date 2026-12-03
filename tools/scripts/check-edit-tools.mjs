@@ -254,7 +254,7 @@ for (const mode of ['gate', 'loop']) check(`a ${mode} PCM tie keeps both tokens`
     [['c', true, false], ['c', true, false], ['d', false, false]]);
 });
 check('a PCM gate that splits its tie stays one use of the token', () => {
-  const text = '(def-pcm hit :file "hit.wav") (pcm1 :len 4 hit :mode gate :gate* 0.75 c ~ c d)';
+  const text = '(def-pcm hit :file "hit.wav") (pcm1 :len 4 hit :mode gate :gate-ratio 0.75 c ~ c d)';
   assert.ok(compileMMLisp(text).ir.tracks[0].events.filter((e) => e.cmd === 'TIE').length > 1);
   assert.ok(layeredNotes(text).every((n) => !n.shared));
 });

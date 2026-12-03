@@ -1301,7 +1301,7 @@ Timer A period) does not jump, and a note that does not glide starts at its
 own pitch (language.md §14).
 
 **Known open divergence.** A PSG soft-envelope on a gate-cut note
-(`:gate-`/`:gate*`) diverges at the note boundary: the IR player emits a
+(`:gate-cut`/`:gate-ratio`) diverges at the note boundary: the IR player emits a
 1-frame hard key-off (att 15) between notes, so they separate; the driver lets
 the macro release value hold, so they connect. The gate key-off also lands on a
 slightly different frame in each. Frozen in the A/B baseline, so it is watched.
