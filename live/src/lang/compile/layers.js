@@ -2,7 +2,7 @@
 // shared onto one channel, counted loops written out, the checks a track
 // and the song's words must pass.
 
-import { expandLoops, songTempo } from "../../ir/timing.js";
+import { expandLoops, songTempo, tempoMap } from "../../ir/timing.js";
 import { pushDiag } from "./diag.js";
 import { isSongTarget } from "./keywords.js";
 import { WHOLE_TICKS, PPQN, shiftPitch } from "./length.js";
@@ -45,6 +45,35 @@ export function warnSharedChannels(tracks, target, diagnostics) {
       pushDiag(diagnostics, "warning", "W_TARGET",
         `${first.fm} and ${first.hit} meet at bar ${Math.floor(first.at / WHOLE_TICKS) + 1} (tick ${first.at}): the ${part.label} plays on ${shared}, and the later note takes it`,
         null, "global");
+  }
+}
+
+// `:tempo+` / `:tempo*` (a TEMPO_SET with `by`) is on the tempo the song plays
+// where it lands: after every write before it — at an earlier tick, on an
+// earlier track at the same tick (the last writer wins, §5), the track's own
+// before it — and where a sweep under way has got to. An effect's part is a
+// clock of its own.
+export function resolveTempoSteps(tracks, frameHz, diagnostics) {
+  const isTempo = (e) => e.cmd === "TEMPO_SET" || e.cmd === "TEMPO_SWEEP";
+  for (const group of [tracks.filter((t) => !t.se), ...tracks.filter((t) => t.se).map((t) => [t])]) {
+    const steps = group.flatMap((t, k) => t.events.map((e, i) => ({ e, k, i })))
+      .filter(({ e }) => e.cmd === "TEMPO_SET" && e.args?.by)
+      .sort((a, b) => a.e.tick - b.e.tick || a.k - b.k || a.i - b.i);
+    const bad = new Set();
+    for (const { e, k, i } of steps) {
+      const before = group.map((t, kk) => ({ ...t, events: t.events.filter((f, ii) => !isTempo(f) || !bad.has(f) && (f.tick < e.tick ||
+        f.tick === e.tick && (kk < k || kk === k && ii < i))) }));
+      const now = group[0].se ? tempoMap(before[0].events, frameHz).bpmAt(e.tick) : songTempo(before, frameHz).bpmAt(e.tick, before[k]);
+      const { op, n } = e.args.by;
+      const bpm = op === "+" ? now + n : now * n;
+      delete e.args.by;
+      e.args.bpm = bpm;
+      if (bpm > 0) continue;
+      bad.add(e);
+      pushDiag(diagnostics, "error", "E_TEMPO_INVALID",
+        `:tempo${op} ${n} on ${now} BPM is ${bpm}: the tempo must be above 0`, e.src, group[k].scoreChannel ?? group[k].channel);
+    }
+    for (const t of group) if (t.events.some((e) => bad.has(e))) t.events = t.events.filter((e) => !bad.has(e));
   }
 }
 
@@ -345,10 +374,15 @@ function alignLayerLoops(what, head, layers, drop, diagnostics, eachOwn = false)
   // A counted loop compiles once, so after one a layer runs on pass-1 ticks
   // while its neighbours run on real ones: each layer's counted loops are
   // written out first (a `(go label N)` becoming the loop pair it stands for).
+  // A label inside one is written out with it, once a pass: the first pass's
+  // is the label (no endless jump reaches into a counted loop).
   for (const { trackData } of layers) {
     convertCountedJumps(trackData);
     if (trackData.events.some((e) => e.cmd === "LOOP_BEGIN")) {
-      trackData.events = expandLoops(trackData.events).map((e) => (e.args ? { ...e, args: { ...e.args } } : e));
+      const labels = new Set();
+      trackData.events = expandLoops(trackData.events)
+        .filter((e) => e.cmd !== "MARKER" || !labels.has(e.args.id) && labels.add(e.args.id))
+        .map((e) => (e.args ? { ...e, args: { ...e.args } } : e));
     }
   }
 
@@ -464,6 +498,7 @@ export function convertCountedJumps(track) {
 
 export function validateTrack(track, diagnostics) {
   const markers = new Map();
+  const markerAt = new Map(); // id -> its MARKER event
   const pendingJumps = [];
   // The counted loops an event is written in, outermost first: a `go` and its
   // label are in the same one — the driver's loop is a stack its stream
@@ -501,6 +536,7 @@ export function validateTrack(track, diagnostics) {
         );
       } else {
         markers.set(id, loopsOf.get(e));
+        markerAt.set(id, e);
       }
     }
     if (e.cmd === "JUMP") {
@@ -520,6 +556,18 @@ export function validateTrack(track, diagnostics) {
       );
     } else if (j.args.repeat == null && markers.get(j.args.to) !== loopsOf.get(j)) {
       across(j, `(go ${j.args.to})`);
+    } else if (j.args.repeat == null && markerAt.get(j.args.to).tick === j.tick
+      && track.events.indexOf(markerAt.get(j.args.to)) < track.events.indexOf(j)) {
+      // An endless loop's pass has a length: one with none never moves on,
+      // and nothing after it plays (the driver would spin in its frame).
+      pushDiag(
+        diagnostics,
+        "error",
+        "E_LOOP_NO_LENGTH",
+        "an endless loop's pass takes no time here, so the track never moves on: give it a note, a rest or a wait",
+        j.src,
+        track.scoreChannel,
+      );
     } else if (j.args.repeat != null) {
       // A counted `(go label N)` whose marker is forward: convertCountedJumps
       // only rewrites *backward* counted jumps into LOOP_BEGIN/LOOP_END, and a

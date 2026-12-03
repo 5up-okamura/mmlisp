@@ -94,7 +94,9 @@ eighth), `N.` dotted, `N/M` a fraction of a whole note, `Nt` `Nf` `Nms`.
 | `:alg :fb :tl1 :ar2 …` | voice | an FM register: value, curve, `none`, `$slot` (§5.1) |
 
 A trailing `+` adds and `*` multiplies: `:vel+ -2`, `:vel* 0.5`, `:tl1+ 5`
-(§7.0). Every note keys off at its gate, so the next one re-attacks; only `~`
+(§7.0); `:tempo+ 10` is on the tempo the song plays there, `:csm-rate+` on the
+rate running, `:seed+ 1` on the seed in force, `:shuffle-base+ 16` adds a
+sixteenth. Every note keys off at its gate, so the next one re-attacks; only `~`
 and a hold carry a note into the next.
 
 ## Definitions (§9)

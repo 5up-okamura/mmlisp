@@ -1,11 +1,11 @@
 // File > New: an empty score for a target, read off its channel table — every
-// track it plays on, each a loop to write into, and the preset sets its parts
+// track it plays on, each empty to write into, and the preset sets its parts
 // can sound. Names that only say another way of playing a channel are listed in
 // a comment, so a new machine needs nothing here.
 import { TARGETS, assetMark, builtinNames } from "../machine/targets.js";
 
 const TEMPO = 120;
-const track = (head, opening) => `(${[head, ...opening].join(" ")}\n  #top\n  (go top)\n)`;
+const track = (head, opening) => `(${[head, ...opening].join(" ")}\n)`;
 
 // A kit's track starts on a sound of its own, in the kit's order: the chip's, so
 // nothing to import, and a note there would otherwise need a name first.

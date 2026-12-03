@@ -58,7 +58,7 @@ export const REFERENCE = [
   },
   {
     name: ':tempo', cat: 'score', section: '§5', tracks: null,
-    syntax: ':tempo BPM  ·  :tempo (curve …)',
+    syntax: ':tempo BPM  ·  :tempo (curve …)  ·  :tempo+ N  ·  :tempo* N',
     summary: 'Song-wide tempo, written on any track; a curve sweeps it. Default 120.',
     insert: ':tempo 120',
     example: '(fm1 :tempo 90 c e g :tempo (linear 90..180 :len 1) c e g c e g)',
@@ -428,7 +428,7 @@ export const REFERENCE = [
   },
   {
     name: ':shuffle', aliases: [':shuffle-base', 'swing'], cat: 'track', section: '§5.2', tracks: null,
-    syntax: ':shuffle 1–99 | [w1 … wN] | none  ·  :shuffle-base L',
+    syntax: ':shuffle 1–99 | [w1 … wN] | none  ·  :shuffle-base L  ·  :shuffle-base+ L  ·  :shuffle-base* N',
     summary: 'Swing: warps the base-length grid (default a sixteenth) — each pair splits R : 100−R, or a cycle of N steps in the weights; any length lands on it.',
     insert: ':shuffle 66',
     example: '(sqr1 :shuffle 66 :len 16 c c c c c c c c)',
@@ -509,13 +509,6 @@ export const REFERENCE = [
     summary: 'The YM2413\'s fifteen ROM voices, built in as init-fm is; a def of the same name is the score\'s own. On msx a channel plays the ROM\'s own; a def-fm that extends one is the chip\'s one user voice. On fc the VRC7\'s own fifteen are built in instead (vrc7-fm1). Elsewhere each is read as a 4-op voice, op1 into op2.',
     insert: 'piano',
     example: '(def-score :target msx)\n(fm1 piano :len 8 c e g > c)\n(fm2 synth-bass :oct 2 :len 4 c c g g)',
-  },
-  {
-    name: '(param-set …)', cat: 'fm', section: '§5.1', tracks: null,
-    syntax: '(param-set :target v :target v …)',
-    summary: 'Several absolute register writes at once.',
-    insert: '(param-set :tl1 20 :tl2 30)',
-    example: '(fm1 :len 8 c e (param-set :fb 6 :tl1 20) g e)',
   },
 
   // ---- definitions and values ----------------------------------------------

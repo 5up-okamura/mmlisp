@@ -743,6 +743,16 @@ export function macroStepFramesForEval(step) {
   return 1;
 }
 
+// A curve's :wait, carried on an inline sweep's event: the sweep starts where
+// it is written, and W_SWEEP_WAIT (warnInlineSweepWaits) says the wait is not.
+export function sweepWait({ waitTicks, waitFrames, waitKeyOff }) {
+  return {
+    ...(waitTicks != null && { waitTicks }),
+    ...(waitFrames != null && { waitFrames }),
+    ...(waitKeyOff && { waitKeyOff }),
+  };
+}
+
 // Build a tick-0-or-mid-track TEMPO_SWEEP event from a `(curve …)` value node,
 // shared by inline `:tempo` and score-level `:tempo`. `fallbackFromBpm` is the
 // sweep start when the curve omits `:from` (the current tempo). Returns
@@ -803,6 +813,7 @@ export function buildTempoSweepFromCurve(
           len,
           curve: curveSpec.curve,
           params: curveSpec.params,
+          ...sweepWait(curveSpec),
         },
         src,
       },

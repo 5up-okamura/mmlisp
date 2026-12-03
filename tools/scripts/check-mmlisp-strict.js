@@ -37,6 +37,24 @@ async function main() {
       src: "(fm1 :tempo 120 (foo))",
       expected: ["E_UNKNOWN_LIST"],
     },
+    // A word has one spelling: not the IR's name for its target, not capitals.
+    {
+      label: "a word's other spellings",
+      src: "(fm1 :note-pitch 50 :fm-tl1 9 :VOL 5 c)\n(noise :noise-mode 5 c)\n(pcm1 :range-start 4)",
+      expected: ["E_UNKNOWN_KEYWORD", "E_UNKNOWN_KEYWORD", "E_UNKNOWN_KEYWORD", "E_UNKNOWN_KEYWORD", "E_UNKNOWN_KEYWORD"],
+    },
+    // An endless loop's pass has a length, however it is written; a counted
+    // one of no length ends.
+    {
+      label: "an endless loop of no length",
+      src: "(fm1 c (x))\n(fm2 c (x :vol 5))\n(fm3 c #a (go a))\n(fm4 c (x (x 2 :vol 3)))",
+      expected: ["E_LOOP_NO_LENGTH", "E_LOOP_NO_LENGTH", "E_LOOP_NO_LENGTH", "E_LOOP_NO_LENGTH"],
+    },
+    {
+      label: "loops that move on",
+      src: "(fm1 c (x 4 :tl1+ 1) (x 4) (go b) d #b (x e))",
+      expected: [],
+    },
     {
       label: "empty list",
       src: "(fm1 :tempo 120 ())",
@@ -349,6 +367,78 @@ async function main() {
       expected: ["W_SWEEP_WAIT"],
     },
     {
+      label: "a :tempo or :csm-rate sweep's :wait",
+      src: "(fm1 :tempo (linear :from 100 :to 200 :len 4 :wait 4) c)\n(fm3-csm :csm-rate (linear :from 100 :to 200 :len 4 :wait key-off) c)",
+      expected: ["W_SWEEP_WAIT", "W_SWEEP_WAIT"],
+    },
+    {
+      // Written out under the layers, it is the first pass's label.
+      label: "a label in a counted loop on a channel with :prio layers",
+      src: "(fm1 :prio 1 (x 2 #a c) (x c))\n(fm1 :prio 5 g)",
+      expected: [],
+    },
+    {
+      // What it folds to decides: a number is a step, as one written.
+      label: "an expression in a macro's step vector",
+      src: "(def m (macro :vol [15 #sus (+ 7 7) 13 #rel 0]))\n(fm1 m c)",
+      sameAs: "(def m (macro :vol [15 #sus      14 13 #rel 0]))\n(fm1 m c)", // the same columns
+      expected: [],
+    },
+    {
+      // On the tempo the song plays there: another track's at the same tick
+      // before it, a sweep where it has got to.
+      label: "a :tempo+ / :tempo* on the song's tempo",
+      src: "(fm1 :tempo 140 c c)\n(fm2 :tempo+ 10 c :tempo* 0.5 c)",
+      sameAs: "(fm1 :tempo 140 c c)\n(fm2 :tempo  150 c :tempo   75  c)",
+      expected: [],
+    },
+    {
+      label: "a :tempo+ to 0 or under",
+      src: "(fm1 :tempo 100 c :tempo+ -100 c)",
+      expected: ["E_TEMPO_INVALID"],
+    },
+    {
+      label: "a :seed+ / :seed* on the seed in force",
+      src: "(def m (macro :tl1 (noise 0..60 :len 4)))\n(def-score :seed 7)\n(fm1 :seed* 2 m c :seed+ 1 m c)",
+      sameAs: "(def m (macro :tl1 (noise 0..60 :len 4)))\n(def-score :seed 7)\n(fm1 :seed  14 m c :seed  15 m c)",
+      expected: [],
+    },
+    {
+      label: "a :seed+ with no seed, and one past the range",
+      src: "(fm1 :seed+ 1 c)\n(fm2 :seed 5 :seed* 0.5 c)",
+      expected: ["E_PARAM_VALUE", "E_PARAM_VALUE"],
+    },
+    {
+      // `+` adds a length, also on a vector it holds; `*` scales.
+      label: "a :shuffle-base+ / :shuffle-base*",
+      src: "(sqr1 :shuffle 70 :shuffle-base 16 :shuffle-base+ 16 :len 16 c c c c)\n(sqr2 :shuffle 70 :shuffle-base* 2 :len 16 c c c c)",
+      sameAs: "(sqr1 :shuffle 70 :shuffle-base 16 :shuffle-base  8  :len 16 c c c c)\n(sqr2 :shuffle 70 :shuffle-base  8 :len 16 c c c c)",
+      expected: [],
+    },
+    {
+      label: "a :csm-rate+ / :csm-rate* on the rate running",
+      src: "(fm3-csm :csm-rate 100 c :csm-rate+ 10 c :csm-rate* 2 c)",
+      sameAs: "(fm3-csm :csm-rate 100 c :csm-rate  110 c :csm-rate  220 c)",
+      expected: [],
+    },
+    {
+      // Timer A stops, and a note does not start it: the next value does.
+      label: ":csm-rate none",
+      src: "(fm3-csm :csm-rate 100 c :csm-rate none c _ c :csm-rate 200 c)",
+      csmRates: ["0 hz 100", "48 run false", "192 hz 200"],
+      expected: [],
+    },
+    {
+      label: "a :csm-rate it cannot read",
+      src: "(fm3-csm :csm-rate $x c :csm-rate loud c)",
+      expected: ["E_CSM_RATE_INVALID", "E_CSM_RATE_INVALID"],
+    },
+    {
+      label: "a :csm-rate+ before any rate",
+      src: "(fm3-csm :csm-rate+ 10 c)",
+      expected: ["E_CSM_RATE_INVALID"],
+    },
+    {
       label: "comments inside a curve form are not elements",
       src: "(fm1 :tl1 (linear 0..60 ; open up\n  :len 8) c (macro :tl1 (sin 0..20 :len ; held\n  4 :rate 2)) e)",
       expected: [],
@@ -501,7 +591,7 @@ async function main() {
     // Velocity sensitivity (:vel1–:vel4): a ratio 0–1, fixed at compile time.
     {
       label: "velocity sensitivity accepted",
-      src: "(def-fm v :alg 4 :vel1 0.5 :vel4 0)\n(fm1 v c :vel2 1 (param-set :vel3 0.25) c)",
+      src: "(def-fm v :alg 4 :vel1 0.5 :vel4 0)\n(fm1 v c :vel2 1 :vel3 0.25 c)",
       expected: [],
     },
     {
@@ -640,10 +730,10 @@ async function main() {
       expected: ["E_SCORE_OPTION"],
     },
     // A part's word on another part's channel (language.md §19): inline, in
-    // a macro and in a param-set; a song-wide word is any track's.
+    // a macro; a song-wide word is any track's.
     {
       label: "a channel takes its own part's words",
-      src: '(sqr1 :tl1 30 :pan left :lfo-rate 3 (macro :ar1 [3 1]) (param-set :tl2 3) c)\n(noise :ssg1 8 c)\n(fm1 :pcm-start 4 (macro :mode [white0]) c)\n(def-pcm k :file "/k.wav")\n(pcm1 k :tl1 3 c)',
+      src: '(sqr1 :tl1 30 :pan left :lfo-rate 3 (macro :ar1 [3 1]) :tl2 3 c)\n(noise :ssg1 8 c)\n(fm1 :pcm-start 4 (macro :mode [white0]) c)\n(def-pcm k :file "/k.wav")\n(pcm1 k :tl1 3 c)',
       expected: ["E_UNSUPPORTED_TARGET", "E_UNSUPPORTED_TARGET", "E_UNSUPPORTED_TARGET", "E_UNSUPPORTED_TARGET",
         "E_UNSUPPORTED_TARGET", "E_UNSUPPORTED_TARGET", "E_UNSUPPORTED_TARGET", "E_UNSUPPORTED_TARGET"],
     },
@@ -741,6 +831,12 @@ async function main() {
       const got = (result.ir?.tracks?.[0]?.events ?? []).filter((e) => e.cmd === "NOTE_ON").map((e) => e.args.pitch);
       if (got.join(" ") !== testCase.pitches.join(" "))
         throw new Error(`${testCase.label}: pitches expected [${testCase.pitches.join(" ")}], got [${got.join(" ")}]`);
+    }
+    if (testCase.csmRates) {
+      const got = (result.ir?.tracks ?? []).flatMap((t) => t.events).filter((e) => e.cmd === "CSM_RATE")
+        .map((e) => `${e.tick} ${"run" in e.args ? `run ${e.args.run}` : `hz ${e.args.hz}`}`);
+      if (got.join(", ") !== testCase.csmRates.join(", "))
+        throw new Error(`${testCase.label}: CSM_RATE expected [${testCase.csmRates.join(", ")}], got [${got.join(", ")}]`);
     }
     if (testCase.csmOffs) {
       const got = (result.ir?.tracks ?? []).flatMap((t) => t.events).filter((e) => e.cmd === "CSM_OFF").map((e) => e.tick);

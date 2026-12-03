@@ -3,7 +3,8 @@
 // replays and taps, the shuffle, the delay stamp.
 
 import { csmTimerHz, csmTimerPeriod, pitchToMidi, midiToHz } from "../../ir/pitch.js";
-import { makeEvalCtx } from "./curves.js";
+import { sampleCurveUnit } from "../../ir/curves.js";
+import { makeEvalCtx, sweepWait } from "./curves.js";
 import { parseNumberLike, pushDiag, nodeSrc } from "./diag.js";
 import { targetDiag, PITCHED_PCM_MACRO_ARG_KEYS, PCM_MACRO_ARG_KEYS } from "./keywords.js";
 import { resolveGateTicks, resolveMacroLen, midiToNoteParts, resolveLengthNode, shiftPitch } from "./length.js";
@@ -100,12 +101,17 @@ export function emitCsmRateEvent(
           to: clampCsmRateHz(rateArgs.to, diagnostics, src, trackName),
           len: rateArgs.len,
           curve: rateArgs.curve,
+          ...sweepWait(rateArgs),
         };
   if (rateArgs?.params && typeof rateArgs.params === "object") {
     args.params = { ...rateArgs.params };
   }
   if (markInline) {
     trackState.hasInlineCsmRate = true;
+    trackState.csmRateSet = { tick: trackState.tick, ...args };
+    // A value starts Timer A (a rest's stop or `none`'s ends here).
+    trackState.csmStopped = false;
+    trackState.csmRateNone = false;
   }
   events.push({
     tick: trackState.tick,
@@ -113,6 +119,19 @@ export function emitCsmRateEvent(
     args,
     src,
   });
+}
+
+// The rate the track's :csm-rate runs Timer A at, at `tick` (null before
+// one): a sweep where it has got to, swept in Timer A's period as the driver
+// sweeps it.
+export function csmRateNow(trackState, tick) {
+  const r = trackState.csmRateSet;
+  if (!r) return null;
+  if (r.hz !== undefined) return r.hz;
+  const clock = trackState.fmClock;
+  const from = csmTimerPeriod(r.from, clock), to = csmTimerPeriod(r.to, clock);
+  const u = Math.min(1, (tick - r.tick) / r.len);
+  return Math.round(csmTimerHz(from + (to - from) * sampleCurveUnit(r.curve ?? "linear", u, r.params), clock) * 100) / 100;
 }
 
 // (glide ...) on fm3-csm-rate slides Timer A Hz between notes: emit the swept
@@ -378,7 +397,7 @@ function emitNoteForTrack(
       src,
     });
   }
-  if (trackState.isCsmTrack && trackState.csmStopped) {
+  if (trackState.isCsmTrack && trackState.csmStopped && !trackState.csmRateNone) {
     // An inline :csm-rate's buzz rested: the note starts it again.
     events.push({ tick: trackState.tick, cmd: "CSM_RATE", args: { run: true }, src });
     trackState.csmStopped = false;

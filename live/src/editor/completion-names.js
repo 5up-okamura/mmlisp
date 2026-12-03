@@ -10,7 +10,7 @@ import { FM_CHANNEL_WORDS, opWords } from "../ir/fm-words.js";
 
 export const AC_FORMS = [
   'def', 'def-val', 'def-fm', 'def-pcm', 'def-wave', 'def-se', 'def-score', 'def-mod', 'import',
-  't', 'x', 'go', 'break', 'trig', 'param-set',
+  't', 'x', 'go', 'break', 'trig',
   'echo', 'delay', 'glide', 'macro', 'wait',
   'let', 'for', 'if', 'note', 'ticks', 'frames',
   'min', 'max', 'abs', 'round', 'floor', 'mod', 'not', 'midi', 'hz',

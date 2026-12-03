@@ -883,7 +883,7 @@ export function evalValue(node, env, ctx) {
 }
 
 /**
- * Scalar-only value position (e.g. `param-set`, length bridges). Returns the
+ * Scalar-only value position (e.g. length bridges). Returns the
  * number, or null after a diagnostic — a signal result is `E_EVAL_TYPE`.
  */
 export function evalScalarValue(node, env, ctx) {

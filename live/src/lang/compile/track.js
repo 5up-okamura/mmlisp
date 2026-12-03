@@ -3,16 +3,16 @@
 
 import { VEL_FINE } from "../../ir/levels.js";
 import { waveSteps } from "../../ir/ranges.js";
-import { compileTimeScalar, makeEvalCtx, readConstNumber, CURVE_NAMES, parseCurveSpec, buildTempoSweepFromCurve, isConstNumberNode, enterTrackSeeds, writeTrackSeed } from "./curves.js";
+import { compileTimeScalar, makeEvalCtx, readConstNumber, CURVE_NAMES, parseCurveSpec, buildTempoSweepFromCurve, sweepWait, isConstNumberNode, enterTrackSeeds, writeTrackSeed } from "./curves.js";
 import { pushDiag, nodeSrc, atomValue, parseNumberLike, describeNodeToken, pushUnknownDiag, parseIntLike } from "./diag.js";
 import { opSuffix, targetDiag, canonicalTarget, SUPPORTED_TARGETS, INLINE_TARGETS, PCM_POINT_TARGETS, namedCc, PCM_PITCH_TARGETS, pcmRejectsPitch, targetLacks, trackLacks, PARAM_SET_TARGETS, VEL_SENS_TARGETS, TARGET_SYMBOLS, macroKeyword, MACRO_TARGETS, SONG_TARGETS, isLanguageKeyword } from "./keywords.js";
 import { isPerNoteLengthAtom, isRestAtom, isNoteAtom, resolveLengthNode, parseGateFamily, gateInvalid, framesToTicks, isOctShiftAtom, isVelShiftAtom, parseRestLength, parsePerNoteLength, parseLengthToken } from "./length.js";
 import { extractMacroStep, macroTargetGroup, clearMacroTarget, parseMacroSpec, macroOpOk, applyMacroEntryToState } from "./macros.js";
-import { makeShuffle, emitCsmRateEvent, isPcmModeSymbol, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote } from "./notes.js";
+import { makeShuffle, emitCsmRateEvent, csmRateNow, isPcmModeSymbol, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote } from "./notes.js";
 import { readTapArgs, resolveTaps } from "./taps.js";
 import { warnEnvLevel, readValue, valueCtx, writeSnap, writeVelSens, writeLfoTable, writePcmPoint, writeParam } from "./params.js";
 import { emitWave, waveExpr, warnWaveLen, waveIndexOf, emitVoice } from "./voices.js";
-import { makeEnv, evalScalarValue, isEvalHead, lookupBound, evalLet, evalFor, evalIf } from "../mmlisp-eval.js";
+import { makeEnv, evalScalarValue, lookupBound, evalLet, evalFor, evalIf } from "../mmlisp-eval.js";
 import { movingValue, startMoving, writeNumber, endMoving, setOctave, loopOverWords, keyOnElements, startWriting, addWriting, holdsVector, endWriting, isOwnWord, holdLength, endLength, takeLength, REFUSED } from "./per-note.js";
 import { ALL_CHANNEL_NAMES } from "../../machine/targets.js";
 
@@ -240,14 +240,25 @@ export function compileChannelBody(
               }
               break;
             }
-            case ":seed": {
+            case ":seed":
+            case ":seed+":
+            case ":seed*": {
               // The seed a stochastic curve here takes when it writes none,
-              // its draws a stream from here (language.md §11.1).
-              const n = readConstNumber(items[i], evalEnv, diagnostics, trackName, nodeSrc(node), typedDefs);
-              if (n === undefined) break;
+              // its draws a stream from here (language.md §11.1). `+` / `*`
+              // is on the seed in force: the track's, else the score's.
+              const { op } = opSuffix(val);
+              const by = readConstNumber(items[i], evalEnv, diagnostics, trackName, nodeSrc(node), typedDefs);
+              if (by === undefined) break;
+              const now = trackState.seeds.lut;
+              if (op && now == null) {
+                pushDiag(diagnostics, "error", "E_PARAM_VALUE",
+                  `${val} is on the seed in force, and there is none here: write :seed N first, or def-score :seed`, nodeSrc(node), trackName);
+                break;
+              }
+              const n = by === null ? null : op === "+" ? now + by : op === "*" ? now * by : by;
               if (n === null || !Number.isInteger(n) || n < 0 || n > 0xffffffff)
                 pushDiag(diagnostics, "error", "E_PARAM_VALUE",
-                  `:seed takes a whole number 0..4294967295, not ${rawVal ?? "that"}`, nodeSrc(node), trackName);
+                  `:seed takes a whole number 0..4294967295, not ${op && n !== null ? `${now} ${op} ${by} = ${n}` : rawVal ?? "that"}`, nodeSrc(node), trackName);
               else writeTrackSeed(trackState, n);
               break;
             }
@@ -310,7 +321,9 @@ export function compileChannelBody(
               break;
             }
             case ":shuffle":
-            case ":shuffle-base": {
+            case ":shuffle-base":
+            case ":shuffle-base+":
+            case ":shuffle-base*": {
               // The grid warp (§5.2): `R` (1..99, 50 = straight) is a pair's
               // first share; `[w1 … wN]` a cycle of N steps in those
               // proportions; `none` (or 0) is straight. A change restarts the
@@ -340,12 +353,18 @@ export function compileChannelBody(
                 }
                 trackState.shuffleSteps = steps && steps.some((w) => w !== steps[0]) ? steps : null;
               } else {
-                const b = resolveLengthNode(items[i], trackState,
-                  makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs), evalEnv, val);
-                if (b === null) break;
+                // `+` adds a length to it, `*` scales it by a number.
+                const { op } = opSuffix(val);
+                const by = op === "*"
+                  ? compileTimeScalar(items[i], rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs)
+                  : resolveLengthNode(items[i], trackState,
+                    makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs), evalEnv, val);
+                if (by === null || Number.isNaN(by)) break;
+                const now = trackState.shuffleBase;
+                const b = Math.round(op === "+" ? now + by : op === "*" ? now * by : by);
                 if (!(b > 0)) {
                   pushDiag(diagnostics, "error", "E_SHUFFLE_INVALID",
-                    `:shuffle-base takes a length above 0, not ${rawVal ?? "that"}`, nodeSrc(node), trackName);
+                    `:shuffle-base takes a length above 0, not ${op ? `${now} ${op} ${by} = ${b} ticks` : rawVal ?? "that"}`, nodeSrc(node), trackName);
                   break;
                 }
                 trackState.shuffleBase = b;
@@ -380,12 +399,38 @@ export function compileChannelBody(
               }
               break;
             }
-            case ":csm-rate": {
+            case ":csm-rate":
+            case ":csm-rate+":
+            case ":csm-rate*": {
               if (!trackState.isCsmTrack) {
                 wrongChannel(val, "fm3-csm");
                 break;
               }
               const valueNode = items[i];
+              const { op } = opSuffix(val);
+              if (!op && rawVal === "none") {
+                // No rate: Timer A stops, and stays so — a note does not
+                // start it — until the next :csm-rate value.
+                if (!trackState.csmStopped)
+                  events.push({ tick: trackState.tick, cmd: "CSM_RATE", args: { run: false }, src: nodeSrc(node) });
+                trackState.hasInlineCsmRate = true;
+                trackState.csmStopped = true;
+                trackState.csmRateNone = true;
+                break;
+              }
+              if (op) {
+                // On the rate running here, in Hz.
+                const by = compileTimeScalar(valueNode, rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs, true);
+                if (by === null || Number.isNaN(by)) break;
+                const now = csmRateNow(trackState, trackState.tick);
+                if (now === null)
+                  pushDiag(diagnostics, "error", "E_CSM_RATE_INVALID",
+                    `${val} is on the rate running, and none is here: write :csm-rate N first`, nodeSrc(node), trackName);
+                else
+                  emitCsmRateEvent(trackState, events, diagnostics, nodeSrc(node), trackName,
+                    { hz: op === "+" ? now + by : now * by }, true);
+                break;
+              }
               // A number, or an expression (§7.1: `(hz a3)`, `(* 2 110)`) —
               // a curve head is the swept form below.
               const isExpr = valueNode?.kind === "list" && valueNode.bracket === "()" &&
@@ -455,6 +500,7 @@ export function compileChannelBody(
                       len,
                       curve: curveSpec.curve,
                       params: curveSpec.params,
+                      ...sweepWait(curveSpec),
                     },
                     true,
                   );
@@ -468,11 +514,30 @@ export function compileChannelBody(
                     trackName,
                   );
                 }
-              }
+              } else
+                pushDiag(diagnostics, "error", "E_CSM_RATE_INVALID",
+                  `:csm-rate takes Hz, an expression, a curve or none, not ${describeNodeToken(valueNode)}` +
+                    (rawVal?.startsWith("$") ? " — the rate is decided at compile time" : ""),
+                  nodeSrc(node), trackName);
               break;
             }
-            case ":tempo": {
+            case ":tempo":
+            case ":tempo+":
+            case ":tempo*": {
               const valueNode = items[i];
+              const { op } = opSuffix(val);
+              if (op) {
+                // On the tempo the song plays here: what that is is known when
+                // every track is compiled (resolveTempoSteps, which keeps `by`
+                // until then); lengths here convert at this track's reading.
+                const n = compileTimeScalar(valueNode, rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs, true);
+                if (n === null || Number.isNaN(n)) break;
+                const now = trackState.currentTempo;
+                const bpm = op === "+" ? now + n : now * n;
+                if (bpm > 0) trackState.currentTempo = bpm;
+                events.push({ tick: trackState.tick, cmd: "TEMPO_SET", args: { bpm, by: { op, n } }, src: nodeSrc(node) });
+                break;
+              }
               // A number is TEMPO_SET; a curve is a TEMPO_SWEEP below.
               const v = readValue(valueNode, evalEnv,
                 valueCtx(null, vals, diagnostics, trackName, nodeSrc(node), typedDefs));
@@ -1428,71 +1493,6 @@ export function compileChannelBody(
         }
         };
         applyMacroForm(node);
-        i++;
-        continue;
-      }
-
-      // Param set: (param-set :target value ...)
-      if (head === "param-set") {
-        let j = 1;
-        while (j + 1 < node.items.length) {
-          const targetNode = node.items[j];
-          const valueNode = node.items[j + 1];
-          const target = canonicalTarget(atomValue(targetNode));
-          // Value may be a compile-time eval form: (param-set :tl1 (+ 20 10)).
-          let value;
-          if (
-            valueNode?.kind === "list" &&
-            valueNode.bracket === "()" &&
-            isEvalHead(atomValue(valueNode.items?.[0]))
-          ) {
-            const scalar = evalScalarValue(
-              valueNode,
-              evalEnv,
-              makeEvalCtx(diagnostics, trackName, nodeSrc(targetNode), typedDefs),
-            );
-            value = scalar === null ? 0 : Math.round(scalar);
-          } else {
-            const bound = lookupBound(evalEnv, atomValue(valueNode));
-            value =
-              typeof bound === "number"
-                ? Math.round(bound)
-                : parseIntLike(atomValue(valueNode)) ?? 0;
-          }
-          const lacks = targetLacks(target, atomValue(targetNode), trackState.target);
-          const chLacks = lacks ? null : trackLacks(target, atomValue(targetNode), trackState);
-          if (lacks) {
-            targetDiag(diagnostics, "error", lacks, nodeSrc(targetNode), trackName);
-          } else if (chLacks) {
-            pushDiag(diagnostics, "error", "E_UNSUPPORTED_TARGET", chLacks, nodeSrc(targetNode), trackName);
-          } else if (!PARAM_SET_TARGETS.has(target)) {
-            pushDiag(
-              diagnostics,
-              "error",
-              "E_UNSUPPORTED_TARGET",
-              `Unsupported param-set target: ${target}`,
-              nodeSrc(targetNode),
-              trackName,
-            );
-          } else if (VEL_SENS_TARGETS.has(target)) {
-            writeVelSens(target, atomValue(targetNode), null, valueNode, evalEnv, vals,
-              (cmd, args) => events.push({ tick: trackState.tick, cmd, args, src: nodeSrc(targetNode) }),
-              diagnostics, nodeSrc(targetNode), trackName, typedDefs);
-          } else if (PCM_POINT_TARGETS.has(target)) {
-            // The same length reading and pcm-track check as the inline write.
-            writePcmPoint(target, atomValue(targetNode), null, valueNode, trackState,
-              (cmd, args) => events.push({ tick: trackState.tick, cmd, args, src: nodeSrc(targetNode) }),
-              diagnostics, nodeSrc(targetNode), trackName, evalEnv);
-          } else {
-            events.push({
-              tick: trackState.tick,
-              cmd: "PARAM_SET",
-              args: { target, value },
-              src: nodeSrc(targetNode),
-            });
-          }
-          j += 2;
-        }
         i++;
         continue;
       }

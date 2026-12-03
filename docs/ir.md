@@ -288,8 +288,9 @@ Notes: tracks loop **independently**. Every reader takes a track's flow from
 the counted loops written out, each `JUMP` followed, the events on the ticks
 they play at — the first jump back onto what has played closes the loop, and
 what is written past it never plays. Duplicate marker ids, unresolved jump
-targets and a jump over a counted loop's edge are compile diagnostics
-(`E_MARKER_DUP`, `E_JUMP_UNRESOLVED`, `E_GO_ACROSS_LOOP`).
+targets, a jump over a counted loop's edge and an endless loop whose pass
+takes no time are compile diagnostics (`E_MARKER_DUP`, `E_JUMP_UNRESOLVED`,
+`E_GO_ACROSS_LOOP`, `E_LOOP_NO_LENGTH`).
 
 ### 5.6 PARAM_SET
 
@@ -464,7 +465,7 @@ A rate written as a note on `fm3-csm-rate` (either form) also carries
 `length` (int, ticks): the note's written length, as `NOTE_ON`'s. Nothing
 plays by it — the next rate ends this one — it is how long the track is.
 
-Gate (a rest on the rate source, and the note after it with an inline rate):
+Gate (a rest on the rate source, and the note after it with an inline rate; an inline `:csm-rate none`, which no note follows with `run: true`):
 
 | Arg   | Type | Req | Semantics |
 | ----- | ---- | --- | --------- |
@@ -663,7 +664,7 @@ write.
 | Target            | Range          | Chip mapping                                               |
 | ----------------- | -------------- | ----------------------------------------------------------- |
 | `NOTE_PITCH`      | −32768–32767 cents | Re-applied through F-number (A4/A0, or FM3 op registers) or PSG tone period. |
-| `NOTE_SEMI`       | −48–48         | Semitone offset ×100 cents on the pitch path. **Macro-only** — rejected as a `param-set`/inline PARAM target (`E_UNSUPPORTED_TARGET`). |
+| `NOTE_SEMI`       | −48–48         | Semitone offset ×100 cents on the pitch path. **Macro-only** — rejected as an inline PARAM target (`E_UNSUPPORTED_TARGET`). |
 | `SNAP`            | 0–4095         | The channel's pitch-class mask (bit 0 = C; 0 = off): every pitch write's whole semitone — the note plus its `NOTE_SEMI` — snaps down onto it before the cents are added (language.md §5.3). Sticky per FM/PSG channel (an fm3-N track's is CH3's). **Inline-only** — `PARAM_SET` / `PARAM_FROM_VAL`; not a macro target (`E_MACRO_TARGET`), no sweep. |
 | `KEYON`           | 0–1            | Retrigger gate (reg 0x28 key pulses). **Macro-only** — rejected as a PARAM target. |
 | `VEL`             | 0–15           | Velocity ladder (2 dB/step) folded into carrier TL / PSG att. **Macro / `:vel` note-scoped only** — rejected as a PARAM target. |
@@ -806,7 +807,8 @@ the SSG's).
 
 ## 11. Sweeps take no pre-delay
 
-An inline PARAM_SWEEP starts at its event: `waitTicks` / `waitKeyOff` are
-honored on a NOTE_ON's macro curves only, and a `:wait` written on an inline
-sweep is flagged `W_SWEEP_WAIT` and ignored by both players (language.md
-§11). An `Nf` `:len` and a slot-fed `:len` are honored on both.
+An inline sweep — a PARAM_SWEEP, a TEMPO_SWEEP, a swept CSM_RATE — starts
+at its event: `waitTicks` / `waitFrames` / `waitKeyOff` are honored on a
+NOTE_ON's macro curves only, and a `:wait` written on an inline sweep rides
+its event, is flagged `W_SWEEP_WAIT` and is ignored by both players
+(language.md §11). An `Nf` `:len` and a slot-fed `:len` are honored on both.

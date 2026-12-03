@@ -354,18 +354,18 @@ keywords at the form's first tick.
 | `:vel`     | 0–15                      | Note-on velocity (also `:vel+` / `:vel*`); a curve or a vector moves it note by note (§5.4) |
 | `:vel1`–`:vel4` | ratio `0`–`1`        | An FM operator's velocity sensitivity (§6); a voice param, also in a `def-fm` |
 | `:voice`   | a voice, sample or wave name, or a vector of them | The name written bare, as a word; a vector switches note by note (§5.4) |
-| `:seed`    | 0–4294967295              | The seed of the stochastic curves after it that write none; their draws start that sequence over here (§11.1) |
+| `:seed`    | 0–4294967295              | The seed of the stochastic curves after it that write none; their draws start that sequence over here (§11.1). `:seed+` / `:seed*` is on the seed in force — the track's, else the score's; with none, `E_PARAM_VALUE` |
 | `:vol`     | 0–31 or curve             | Channel fader → `PARAM_SET` / `PARAM_SWEEP`              |
 | `:master`  | 0–31 or curve             | Global fader → `PARAM_SET` / `PARAM_SWEEP`               |
-| `:tempo`   | number > 0 or curve       | Global: `TEMPO_SET` / `TEMPO_SWEEP` at this tick (0 or less: `E_TEMPO_INVALID`) |
+| `:tempo`   | number > 0 or curve       | Global: `TEMPO_SET` / `TEMPO_SWEEP` at this tick (0 or less: `E_TEMPO_INVALID`). `:tempo+` / `:tempo*` is on the tempo the song plays there: after every write before it — an earlier track's at the same tick too — and where a sweep has got to |
 | `:pan`     | `left`/`center`/`right`, −1/0/1, curve, `none` | Stereo: FM's bits, or the part's own where it pans (§19) |
 | `:snap`    | `[pitch classes]`, mask, `$slot`, `none` | The scale every pitch write snaps onto (§5.3) |
 | `:mode`    | symbol                    | `pcm1`–`pcm3`: `shot`/`loop`/`gate` (anything else `E_PCM_MODE_INVALID`); `noise`: `white0`–`white3`/`periodic0`–`periodic3`; on other targets, the part's own — the SSG's `tone`/`noise`/`both`/`env`, `x68k` fm8's `tone`/`noise` (§19) (all sticky) |
 | `:noise-rate` | 1–31 (`md`: 1–1023) or curve | The chip's one noise period, song-wide like `:lfo-rate`: the SSG's (`pc88`, `msx`, `fc`'s 5B), the OPM's (`x68k`) (§19); on `md` the SN76489's tone 3 period, which the noise takes in `white3` / `periodic3` (§5) |
 | `:lfo-sync` | `on` / `off`            | The track's key-ons start the song's LFO over (below; sticky, `off` at the start) |
-| `:csm-rate`| Hz or curve               | Timer A rate (`fm3-csm` only, §15)                       |
+| `:csm-rate`| Hz, curve or `none`       | Timer A rate (`fm3-csm` only, §15); `none` stops it until the next value; `:csm-rate+` / `:csm-rate*` is on the rate running, a sweep where it has got to |
 | `:shuffle` | 1–99, `[w1 … wN]` or `none` | Grid warp: a pair's first share, or a cycle's weights (§5.2) |
-| `:shuffle-base` | length token         | One step of the warped grid (default: sixteenth, §5.2)   |
+| `:shuffle-base` | length token         | One step of the warped grid (default: sixteenth, §5.2); `:shuffle-base+` adds a length, `:shuffle-base*` scales it by a number |
 | hardware params | value / curve / `none` / `$slot` | `:alg :fb :ams :fms :lfo-rate :tl1`–`:tl4` `:ar :dr :sr :rr :sl :ml :dt :ks :ssg :am`(1–4) — §5.1 |
 
 The gate family decides how *short* a note is inside its slot, never whether
@@ -472,12 +472,11 @@ The read-modify-write forms (`+` / `*` / self-ref) work on **every** FM
 op-param (AR/DR/SR/RR/SL/KS/ML/DT/SSG/AMEN), not just level/TL — the base is
 read live from the register shadow.
 
-`(param-set :target v :target v …)` batches absolute integer writes
-(`E_UNSUPPORTED_TARGET` for unknown targets).
-
 An inline `:keyword` that is neither a known directive nor a hardware param
 target (a typo, or the head option `:prio` used mid-body) is rejected
-with `E_UNKNOWN_KEYWORD` rather than silently dropped.
+with `E_UNKNOWN_KEYWORD` rather than silently dropped. A word has the one
+spelling written here: `:VOL`, or the IR's name for a target (`:note-pitch`,
+`:fm-tl1`), is not one.
 
 ### 5.2 Shuffle
 
@@ -853,7 +852,7 @@ wherever it stands (`:oct` is not read). Nesting deeper than 32 →
 `E_EVAL_DEPTH`; wrong argument count → `E_EVAL_ARITY`.
 
 Expressions are accepted in **every value position**: an inline param write
-(`:tl1 (+ 20 10)`), a `(param-set …)` value, a curve parameter
+(`:tl1 (+ 20 10)`), a curve parameter
 (`:to (* 2 10)`, §11), inside `let` / `note` / `(ticks …)` / `(frames …)`, and
 every number that resolves at compile time — `:oct`, `:vel`, `:shuffle`,
 `:gate-ratio`, a count (`(x N …)`, `(go label N)`, `(echo N …)`, `(delay N …)`), a
@@ -1684,12 +1683,13 @@ macros stay unclamped until combined with the base).
 | scalar (e.g. `1`, `left`)   | Constant signal, equivalent to `[#sus v]`           |
 | `none`                      | Clear the target's macro                             |
 
-**One vector grammar.** A vector of values alone is a step vector (above). A
-vector holding any stage — a curve, `(wait …)`, arithmetic on a curve, or a
-`let` name bound to one — runs its items in order, one after another:
+**One vector grammar.** A vector of values alone is a step vector (above);
+a value is a number, a `let` name bound to one or an expression that folds to
+one (`(+ 7 7)` is the step `14`). A vector holding any stage — a curve,
+`(wait …)`, arithmetic on a curve, or a `let` name bound to one — runs its
+items in order, one after another:
 
-- a number (or a `let` name bound to one) is one `:step` at that value, `_`
-  waits one step;
+- a value is one `:step` at that value, `_` waits one step;
 - a curve runs for its `:len`; a curve that loops (a loop wave, or `:mode
   loop`) runs until key-off — a modulated sustain — or, with no release
   after it on a pitch or timbre word, on to the next note (*After key-off*
@@ -2129,6 +2129,10 @@ the phrase.
   section or parametric def holding one may be written twice. Any other
   duplicate — a label an infinite `(go label)` jumps to, or one nothing
   closes — has no one place to jump to, and is `E_MARKER_DUP`.
+- **An endless loop's pass has a length.** One that takes no time — `(x)`,
+  `(x :vol 5)`, `#a (go a)` — never moves on and nothing after it plays:
+  `E_LOOP_NO_LENGTH`. A counted loop of no length ends, and is fine
+  (`(x 4 :tl1+ 1)`).
 - A count has no limit of the language's; MMLispDRV's stream counts to 255,
   so the MMB export refuses a longer loop (`E_MMB_LOOP_COUNT`) — write it as
   two loops, or one inside another.
@@ -2262,7 +2266,8 @@ note's length neither starts nor stops it.
 of the `fm3-csm` event stream**. **A rest on the rate source rests the buzz**:
 Timer A stops (CSM stays on) and the next rate starts it again — a rest on the
 `fm3-csm-rate` track, or, with an inline `:csm-rate`, a rest on the `fm3-csm`
-track (whose next note starts it). With a rate track, an `fm3-csm` rest only
+track (whose next note starts it). `:csm-rate none` stops it too, and no note
+starts it again: the next `:csm-rate` value does. With a rate track, an `fm3-csm` rest only
 holds the formant; the buzz goes on. A rate glide runs on across a rest.
 Clearing CSM on `STOP_TRACK` is a driver duty.
 
@@ -2277,7 +2282,9 @@ Timer A frequency comes from exactly one source per score:
    for the range above `:oct 10`. `(glide …)` slides Hz between notes (§14).
 
 Valid rate range: 52–53270 Hz, clamped with `W_CSM_RATE_CLAMPED`. An inline
-`:csm-rate` that is neither a number nor a curve is `E_CSM_RATE_INVALID`. A score
+`:csm-rate` that is neither a number, a curve nor `none` (a `$slot`: the rate
+is decided at compile time) is `E_CSM_RATE_INVALID`, and so is a `:csm-rate+` /
+`:csm-rate*` before any rate. A score
 with neither source produces no Timer A retrigger (fm3-csm plays silently).
 
 ```lisp
@@ -2557,9 +2564,8 @@ Limits worth knowing:
   recording, so a point stays where you set it however the note transposes. On
   a track it is time as you HEAR it, so `:loop-len 16` is a 16th note at every
   pitch. At C4 the two coincide.
-- A point written on a track — inline or in a `(param-set …)` — that is not a
-  length is `E_PCM_RANGE_LENGTH`; one on a channel other than `pcm1`–`pcm3` is
-  `E_UNSUPPORTED_TARGET`.
+- A point written on a track that is not a length is `E_PCM_RANGE_LENGTH`;
+  one on a channel other than `pcm1`–`pcm3` is `E_UNSUPPORTED_TARGET`.
 
 ### Effects
 
@@ -2926,8 +2932,8 @@ channel, the ROM rhythm, a sample voice — and a part brings its own words: the
 SN76489 noise's `white0`–`periodic3`, the SSG's `:noise-rate`, a sample
 voice's range points, `:pan` where the chip pans (the OPN's and the OPM's FM, the Mega Drive's
 DAC — fm6's, §16 — the ADPCM-B, the ROM rhythm, the HuC6280, the Game Boy). A part's word on another part's channel — `:tl1` on `sqr1`, `:pan`
-on a PSG track, `:mode white0` on `fm1` — is `E_UNSUPPORTED_TARGET`, inline,
-in a macro and in a `(param-set …)`, on every target; a word only other
+on a PSG track, `:mode white0` on `fm1` — is `E_UNSUPPORTED_TARGET`, inline
+and in a macro, on every target; a word only other
 targets' parts have is `E_TARGET` (`:duty` on `md`). The rest of the
 language — notes, lengths, flow, `:vel`, `:vol`, `:pitch`, `:snap`, the
 song-wide `:tempo` / `:master` / `:lfo-rate`, the curves and macros — is

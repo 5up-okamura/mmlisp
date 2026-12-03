@@ -8,7 +8,7 @@ import { targetDiag, canonicalTarget, TARGET_SYMBOLS, SET_ONLY_TARGETS, FRACTION
 import { lengthTokenSeconds } from "./length.js";
 import { lookupBound, evalValue } from "../mmlisp-eval.js";
 
-// A PCM point (`:pcm-start` …, inline or in a (param-set …)) is a length
+// A PCM point (`:pcm-start` …) is a length
 // everywhere: the literal, and both ends of a curve. The IR carries SECONDS;
 // the exporter turns them into the engine's byte offsets at the image's rate
 // (driver.md §5). Events go out through `push(cmd, args)`.

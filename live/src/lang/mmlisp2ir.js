@@ -21,7 +21,7 @@ import { nodeSrc, atomValue, parseNumberLike, pushDiag, parseIntLike } from "./c
 import { expandRoots } from "./compile/expand.js";
 import { resolveImports, dirnamePosix, normalizePathSeparators, overlayDefs, IMPORT_DEF_KINDS, isAbsolutePath, resolveSamplePath } from "./compile/imports.js";
 import { writesVelSens, targetDiag, SONG_TARGETS, keywordOf } from "./compile/keywords.js";
-import { expandTrackDelays, flattenPriorityLayers, shareChannelLayers, warnSongWrites, warnSharedChannels, convertCountedJumps, validateTrack } from "./compile/layers.js";
+import { expandTrackDelays, flattenPriorityLayers, shareChannelLayers, warnSongWrites, warnSharedChannels, convertCountedJumps, validateTrack, resolveTempoSteps } from "./compile/layers.js";
 import { setCompileFrameHz, lengthTokenSeconds, WHOLE_TICKS, isNoteStreamToken, PPQN } from "./compile/length.js";
 import { parseModDef, applyMods, rejectInlineStochasticSweeps, warnInlineSweepWaits } from "./compile/macros.js";
 import { checkPartNotes, trackReach } from "./compile/notes.js";
@@ -776,6 +776,7 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
     t.id = idx;
     if (!options.voiceStamps) for (const ev of t.events) { delete ev._voice; delete ev._voiceSet; }
   });
+  resolveTempoSteps(tracks, frameHz, diagnostics);
   warnSongWrites(tracks.filter((t) => !t.se), diagnostics, frameHz);
   warnSharedChannels(tracks.filter((t) => !t.se), target, diagnostics);
 

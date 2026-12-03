@@ -381,7 +381,9 @@ function writeKeyOn(trackState) {
         if (!at) { // the value itself, the word's own vector's or not
           at = terms[0];
           value = element;
-        } else if (at === terms[0] && t.op === "+" && INT.test(atomValue(value) ?? "") && INT.test(atomValue(element) ?? "")) {
+        } else if (at === terms[0] && t.op === "+" && stem !== ":shuffle-base" && INT.test(atomValue(value) ?? "") && INT.test(atomValue(element) ?? "")) {
+          // (A length's `+` adds a length, not to its denominator: written
+          // one after the other, below.)
           value = { ...value, value: String(clampForTarget(canonicalTarget(stem), Number(value.value) + Number(element.value))) };
         } else {
           trackState.writeWord(at, value);

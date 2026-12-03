@@ -7,7 +7,7 @@ import { readImportSources } from "../../drv/tools/mmb-build.mjs";
 import { TARGETS } from "../../live/src/machine/targets.js";
 import { newScoreSource, machineSummary } from "../../live/src/app/new-score.js";
 
-const heads = (src) => [...src.matchAll(/^\(([^\s()]+)(?: [a-z0-9]+)?(?: :tempo \d+)?\n  #top\n  \(go top\)\n\)$/gm)].map((m) => m[1]);
+const heads = (src) => [...src.matchAll(/^\(([^\s()]+)(?: [a-z0-9]+)?(?: :tempo \d+)?\n\)$/gm)].map((m) => m[1]);
 const TRACKS = {
   md: ["fm1", "fm2", "fm3", "fm4", "fm5", "sqr1", "sqr2", "sqr3", "noise", "pcm1"],
   pc88: ["fm1", "fm2", "fm3", "fm4", "fm5", "fm6", "sqr1", "sqr2", "sqr3", "pcm1", "rhythm1", "rhythm2", "rhythm3", "rhythm4", "rhythm5", "rhythm6"],

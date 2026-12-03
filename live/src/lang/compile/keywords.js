@@ -131,7 +131,7 @@ export function pcmRejectsPitch(trackState, what, diagnostics, src, trackName, i
   return true;
 }
 
-// PARAM-legal targets — what an inline `:target v` / `(param-set …)` may write.
+// PARAM-legal targets — what an inline `:target v` may write.
 // A strict subset of the macro-legal set: NOTE_SEMI, KEYON and VEL have no
 // meaningful absolute-write semantics (NOTE_SEMI duplicates NOTE_PITCH, KEYON is
 // a note event, VEL is key-on-sticky), so they are macro-only. Writing them as a
@@ -287,10 +287,16 @@ export function keywordOf(target) {
   return KEYWORD_OF.get(target) ?? `:${target.toLowerCase().replace(/_/g, "-")}`;
 }
 
+// A word has one spelling. One the table does not list is its own name in
+// capitals (`:vel` VEL, `:cc74` CC74, `:oct` OCT) — unless that names a
+// target written another way (`:note-pitch`, `:fm-tl1`, `:range-start`) or
+// one with no word of its own (the SSG's mixer, a `:mode` macro's).
+const SPELLED = /^:[a-z][a-z0-9-]*$/;
+const NOT_WORDS = new Set(["SSG_MIX", ...FM_CHANNEL_WORDS.map((w) => w.word), ...opWords().map((w) => w.word)]);
 export function canonicalTarget(symbol) {
   const known = TARGET_KEYWORDS.get(symbol);
   if (known) return known;
-  // The spelled-out fallback must not make `:range-start` a key.
-  const t = symbol.replace(/^:/, "").toUpperCase().replace(/-/g, "_");
-  return PCM_POINT_TARGETS.has(t) ? null : t;
+  if (!SPELLED.test(symbol)) return null;
+  const t = symbol.slice(1).toUpperCase().replace(/-/g, "_");
+  return KEYWORD_OF.has(t) || NOT_WORDS.has(t) ? null : t;
 }

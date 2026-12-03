@@ -85,7 +85,6 @@ export default {
     ":ws1": ["c532f2c5", "Solo msx, los dos operadores del FM-PAC: el seno rectificado de media onda (:ws 1), una envolvente sostenida (:eg 1; 0 sigue cayendo a RR), el escalado por tecla del nivel y el vibrato. Sus :ar :dr van de 0 a 15, :tl1 de 0 a 63 (op1, la moduladora), :ks de 0 a 1."],
     ":sus": ["65b65dc1", "Solo msx: un canal del FM-PAC cuyas notas, tras el key-off, se liberan a la tasa lenta 5 en vez de al RR de su voz — el pedal de un piano. Persistente, 0 al inicio."],
     "ROM voices": ["e811de22", "Las quince voces de la ROM del YM2413, integradas como init-fm; un def con el mismo nombre es el de la partitura. En msx un canal toca la de la ROM; un def-fm que extiende una es la única voz de usuario del chip. En fc vienen integradas en su lugar las quince propias del VRC7 (vrc7-fm1). En otros destinos cada una se lee como una voz de 4 operadores, op1 sobre op2."],
-    "(param-set …)": ["dab844f6", "Varias escrituras absolutas de registro a la vez."],
     "(def …)": ["c1026cc0", "Un fragmento: sus elementos se pegan donde se escribe el nombre; una frase, una macro, una constante. No lo nombres como una nota (a–g, e8): gana la nota."],
     "(def (name …) …)": ["272f93a8", "Un fragmento con parámetros: (name arg …) pega el cuerpo con cada argumento en lugar de su parámetro."],
     "(def name (ch …) …)": ["c8c09463", "Una sección: una def de formas de canal. Su nombre, escrito en el nivel superior, añade cada forma a su canal de una vez — una canción ordenada en una línea, un acorde en fm3-1–fm3-4 como un solo nombre."],

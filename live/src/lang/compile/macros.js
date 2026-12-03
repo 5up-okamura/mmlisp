@@ -337,12 +337,26 @@ export function parseMacroSpec(
   if (node.kind === "list" && node.bracket === "[]") {
     const items = node.items.filter((n) => n.kind !== "comment");
 
-    // A `let` name stands for its value: a number is a step, a curve a stage.
+    // A `let` name stands for its value, and a `( … )` for what it folds to
+    // (evaluated once): a number is a step, a curve a stage. `(wait …)` is a
+    // stage.
     const boundOf = (it) =>
       it.kind === "atom" && env ? lookupBound(env, atomValue(it)) : undefined;
+    const folded = new Map();
+    const foldOf = (it) => {
+      if (it.kind !== "list" || it.bracket !== "()" || atomValue(it.items?.[0]) === "wait") return undefined;
+      if (!folded.has(it)) folded.set(it, evalMacroNode(it));
+      return folded.get(it);
+    };
     const isStage = (it) =>
-      (it.kind === "list" && it.bracket === "()") ||
+      (it.kind === "list" && it.bracket === "()" && foldOf(it)?.kind !== "scalar") ||
       (boundOf(it) !== undefined && typeof boundOf(it) === "object");
+    // A step's number: written, a let name's or a ( … )'s (a :wave macro's
+    // steps are names).
+    const stepValue = (it) => {
+      const n = target === "WAVE" ? undefined : boundOf(it) ?? foldOf(it)?.value;
+      return typeof n === "number" ? roundVal(n) : tokenValue(atomValue(it));
+    };
     // A :wave macro's steps are def-waves: a let name standing for a curve
     // would step between them.
     if (target === "WAVE" && items.some(isStage)) {
@@ -410,15 +424,12 @@ export function parseMacroSpec(
         }
         let spec = null;
         if (isStage(it)) {
-          // A curve — a literal, a let name or arithmetic on one — or an
-          // expression that folds to a number (then one step).
-          const r = evalMacroNode(it);
+          // A curve — a literal, a let name or arithmetic on one.
+          const r = foldOf(it) ?? evalMacroNode(it);
           if (r?.kind === "signal" && !r.spec.steps) spec = r.spec;
-          else if (r?.kind === "scalar") spec = stepStage(clampVal(r.value));
           else if (r) bad(it, `a stage is a curve, a number or (wait …)${r.kind === "vector" ? " — a vector is several steps: write them into the [ … ]" : ""}`);
         } else {
-          const b = boundOf(it);
-          const n = typeof b === "number" ? roundVal(b) : tokenValue(val);
+          const n = stepValue(it);
           if (n !== null) spec = stepStage(clampVal(n));
           else bad(it, `${val ?? "(…)"} is not a value for this macro`);
         }
@@ -456,8 +467,7 @@ export function parseMacroSpec(
         releaseIndex = steps.length;
         continue;
       }
-      const b = boundOf(item);
-      const n = typeof b === "number" && target !== "WAVE" ? roundVal(b) : tokenValue(val);
+      const n = stepValue(item);
       if (n !== null) {
         steps.push(clampVal(n));
       } else if (val === "_") {
