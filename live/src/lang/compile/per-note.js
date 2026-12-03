@@ -2,9 +2,17 @@
 // and `:gate*` written a curve or a vector keep the expression, and every
 // key-on reads it again — a curve at the note's time, a vector one element a
 // key-on, a `noise` curve one draw. What a word holds is a list of terms,
-// folded in order at each key-on: the value it was written, then each `+` /
-// `*` written after it while it moves (`:vel+ -2`, `v+`, `>`). An absolute
-// number ends the movement.
+// and its value is their arithmetic (§7.1): the value it was written, then
+// each `+` / `*` written after it while it moves (`:vel+ -2`, `v+`, `>`) — a
+// number for every element, vectors met from their first. The notes go
+// round the result. An absolute number ends the movement.
+//
+// Every other word holds a vector the same way: `:pan [left right]`, `:tl1
+// [30 45]`, `:voice [kick hat]` are the word's value, and a note reads its
+// next element; a `+` / `*` written while it holds one is arithmetic on that
+// value, element by element. What a key-on reads is written there as the
+// word by hand would be — nothing the driver reads anew (keyOnElements,
+// startWriting, addWriting). A curve there stays what it is, a sweep in time.
 //
 // A key-on is `:lfo-sync`'s: a written note, not a tie's or a slur's second
 // half (the value stays as the struck note left it), not a rest, not an echo
@@ -14,9 +22,11 @@
 
 import { VEL_FINE } from "../../ir/levels.js";
 import { sampleCurveUnit } from "../../ir/curves.js";
-import { pushDiag } from "./diag.js";
+import { clampForTarget } from "../../ir/ranges.js";
+import { pushDiag, atomValue } from "./diag.js";
+import { canonicalTarget } from "./keywords.js";
 import { framesToTicks, ticksToFrames, resolveCurveHold } from "./length.js";
-import { evalValue, EvalError } from "../mmlisp-eval.js";
+import { evalValue, EvalError, isEvalHead, lookupBound } from "../mmlisp-eval.js";
 
 // The words, each its label, its value now, how a value is held at each
 // step of the fold — as each write is held when nothing moves (track.js:
@@ -106,7 +116,7 @@ export function movingValue(node, env, trackState, ctx) {
   const said = [];
   const probe = momentCtx(trackState, { ...ctx, diagnostics: said }, trackState.tick, true);
   const r = evalValue(node, env, probe);
-  // Refused while it moves (two vectors of two lengths …): its own reason,
+  // Refused while it moves (a vector where one value decides …): its own reason,
   // not the old reader's.
   if (!r && probe.at.moved) {
     ctx.diagnostics.push(...said);
@@ -115,7 +125,7 @@ export function movingValue(node, env, trackState, ctx) {
   if (!r || !(r.kind === "vector" || (r.kind === "scalar" && probe.at.moved))) return null;
   return {
     node, env, ctx, origin: trackState.tick,
-    count: 0, reads: 0, len: r.kind === "vector" ? r.values.length : 0, timed: !!probe.at.timed, said: false,
+    reads: 0, len: r.kind === "vector" ? r.values.length : 0, timed: !!probe.at.timed, said: false,
   };
 }
 
@@ -145,7 +155,8 @@ export function endMoving(trackState, word) {
   if (trackState.perNote) delete trackState.perNote[word];
 }
 
-// A term's value at this key-on; its diagnostics said on the first reading.
+// A term's value at this key-on — a number, or a vector's numbers; its
+// diagnostics said on the first reading.
 function readTerm(trackState, term) {
   if (term.node === undefined) return term.value;
   const ctx = momentCtx(trackState, term.said ? { ...term.ctx, diagnostics: [] } : term.ctx, term.origin, false);
@@ -153,12 +164,12 @@ function readTerm(trackState, term) {
   const r = evalValue(term.node, term.env, ctx);
   term.reads++;
   if (!r) return null;
-  const k = term.count++;
-  return r.kind === "vector" ? r.values[k % r.values.length] : r.value;
+  return r.kind === "vector" ? r.values : r.value;
 }
 
 /** A key-on: every moving word takes its value for this note. */
 export function keyOnWords(trackState, diagnostics, src, trackName) {
+  writeKeyOn(trackState);
   const held = trackState.perNote;
   if (!held) return;
   const said = (trackState.perNoteSaid ??= new Set());
@@ -170,13 +181,20 @@ export function keyOnWords(trackState, diagnostics, src, trackName) {
       pushDiag(diagnostics, "error", code, msg, src, trackName);
     };
     const { hold, set } = WORDS[word];
+    // What the word holds is its terms' arithmetic (§7.1: a number for
+    // every element, vectors met from their first, the longest's length),
+    // and the notes go round it.
+    const read = terms.map((term) => readTerm(trackState, term));
+    if (read.includes(null)) continue; // the term's reading said why
+    const round = Math.max(1, ...read.filter(Array.isArray).map((x) => x.length));
+    const k = (terms.count = (terms.count ?? -1) + 1) % round;
     let v = null;
-    for (const term of terms) {
-      const x = readTerm(trackState, term);
-      if (x === null) { v = null; break; }
-      v = hold(term.op === "set" ? x : term.op === "+" ? v + x : v * x, say);
-    }
-    if (v === null) continue; // the term's reading said why
+    terms.forEach((term, n) => {
+      if (Array.isArray(read[n])) term.len = round;
+      const x = Array.isArray(read[n]) ? read[n][k] : read[n];
+      if (x === undefined) return; // no element here: the others stand
+      v = hold(v === null || term.op === "set" ? x : term.op === "+" ? v + x : v * x, say);
+    });
     if (!Number.isFinite(v)) { say("E_EVAL_TYPE", `${WORDS[word].label} reads no number at this note`); continue; }
     set(trackState, v, say);
   }
@@ -191,29 +209,132 @@ export function keyOnWords(trackState, diagnostics, src, trackName) {
  * is a loop forever.
  */
 export function loopOverWords(trackState) {
-  const before = new Map(), read = new Map();
-  for (const terms of Object.values(trackState.perNote ?? {}))
-    for (const t of terms) if (t.node !== undefined) before.set(t, t.reads);
+  // Everything read at a key-on, each with its word's label: a note's own
+  // word's terms, and every other word's.
+  const moving = () => [
+    ...Object.entries(trackState.perNote ?? {}).flatMap(([word, terms]) =>
+      terms.filter((t) => t.node !== undefined).map((t) => [t, WORDS[word].label])),
+    ...[...(trackState.keyOnWrites?.values() ?? [])].flatMap((terms) => terms.map((t) => [t, t.kw])),
+  ];
+  const before = new Map(moving().map(([t]) => [t, t.reads])), read = new Map();
   return {
     body() {
       for (const [t, r] of before) read.set(t, t.reads - r);
     },
     say(repeats, diagnostics, src, trackName) {
       if (repeats === 1) return;
-      for (const [word, terms] of Object.entries(trackState.perNote ?? {})) {
-        for (const t of terms) {
-          const n = read.get(t);
-          if (!n || t.loopSaid || (!t.timed && n % t.len === 0)) continue;
-          t.loopSaid = true;
-          pushDiag(diagnostics, "warning", "W_LOOP_BAKES",
-            `${WORDS[word].label} moves note by note, and the loop plays its body ` +
-              `${repeats == null ? "over and over" : `${repeats} times`} with the first pass's values: ` +
-              "write the passes out with (for …), or move a $value",
-            src, trackName);
-        }
+      for (const [t, label] of moving()) {
+        const n = read.get(t);
+        if (!n || t.loopSaid || (!t.timed && n % t.len === 0)) continue;
+        t.loopSaid = true;
+        pushDiag(diagnostics, "warning", "W_LOOP_BAKES",
+          `${label} moves note by note, and the loop plays its body ` +
+            `${repeats == null ? "over and over" : `${repeats} times`} with the first pass's values: ` +
+            "write the passes out with (for …), or move a $value",
+          src, trackName);
       }
     },
   };
+}
+
+// ── A vector on every other word ────────────────────────────────────────────
+
+// The words with a reading of their own: the note's own above, and `:len`,
+// whose vector is not one length (length.js).
+const OWN = new Set([":vel", ":vel+", ":vel*", ":oct", ":oct+", ":gate*", ":len"]);
+export const isOwnWord = (kw) => OWN.has(kw);
+
+/**
+ * The elements a word's value gives one a key-on, as nodes the word's own
+ * reader takes — or null when the value is one value. A written `[a b c]` is
+ * its items (symbols, lengths and expressions among them); an expression or
+ * a `let` name that yields a vector, its numbers. A word whose one value is
+ * a list (`listValued`: `:snap`, `:shuffle`, a wave's data) steps through a
+ * list of them, `[[0 4 7] [0 3 7]]`.
+ */
+export function keyOnElements(listValued, node, env, trackState, ctx) {
+  if (!node) return null;
+  if (node.kind === "list" && node.bracket === "[]") {
+    const items = node.items.filter((n) => n.kind !== "comment");
+    if (!items.length) return null; // the word's reader says
+    if (listValued) return items.every((n) => n.kind === "list" && n.bracket === "[]") ? items : null;
+    return items;
+  }
+  if (listValued) return null;
+  const expr = node.kind === "list" ? isEvalHead(atomValue(node.items?.[0])) : lookupBound(env, node.value) !== undefined;
+  if (!expr) return null;
+  // Read as a probe: nothing drawn, nothing said — the word's reader says
+  // what a value that is no vector is.
+  const r = evalValue(node, env, momentCtx(trackState, { ...ctx, diagnostics: [] }, trackState.tick, true));
+  if (r?.kind !== "vector") return null;
+  return r.values.map((v) => ({ kind: "atom", value: String(v), line: node.line, column: node.column, ...(node.file ? { file: node.file } : {}) }));
+}
+
+// What a word (`stem`: `:tl1` for `:tl1+` too) holds is a list of terms, as
+// a note's own word's: the vector it was written, then each `+` / `*`
+// written after it while it holds one.
+// `every`: a number written by hand, which stands for every element.
+const term = (kw, op, kwNode, elems, env, every = false) =>
+  ({ kw, op, kwNode, elems, env, every, len: elems.length, reads: 0, timed: false, last: null });
+
+/** The word holds a vector from here: a note reads its next element. */
+export function startWriting(trackState, stem, kwNode, elems, env) {
+  const held = (trackState.keyOnWrites ??= new Map());
+  held.delete(stem); // written again, it takes its place in the order anew
+  held.set(stem, [term(stem, null, kwNode, elems, env)]);
+}
+
+/** Does the word hold a vector here? */
+export const holdsVector = (trackState, stem) => !!trackState.keyOnWrites?.has(stem);
+
+/** A `+` / `*` on a word that holds a vector: arithmetic on what it holds. */
+export function addWriting(trackState, stem, op, kwNode, elems, env, every) {
+  trackState.keyOnWrites.get(stem).push(term(stem + op, op, kwNode, elems, env, every));
+}
+
+/** A value written to the word itself (not by a key-on's reading) ends its vector. */
+export function endWriting(trackState, stem) {
+  if (!trackState.writingKeyOn) trackState.keyOnWrites?.delete(stem);
+}
+
+const INT = /^-?\d+$/;
+
+// A key-on: each such word is written its value now (`trackState.writeWord`,
+// the track's own reading of `:word element` — track.js). What it holds is
+// its terms' arithmetic, as a note's own word's; the notes go round it. A
+// `+` of numbers is added here, held to the word's range as the write would
+// be; any other term (a `*`, a `$slot`, an expression) is written after the
+// value, as it was by hand.
+function writeKeyOn(trackState) {
+  if (!trackState.keyOnWrites?.size) return;
+  trackState.writingKeyOn = true;
+  try {
+    // In the order the vectors were written, as words written by hand are.
+    for (const [stem, terms] of [...trackState.keyOnWrites]) {
+      const round = Math.max(...terms.filter((t) => !t.every).map((t) => t.elems.length));
+      const k = (terms.count = (terms.count ?? -1) + 1) % round;
+      let at = null, value = null;
+      for (const t of terms) {
+        t.reads++;
+        if (!t.every) t.len = round;
+        const element = t.every ? t.elems[0] : t.elems[k];
+        if (!element) continue; // no element here: the others stand
+        if (!at) { // the value itself, the word's own vector's or not
+          at = terms[0];
+          value = element;
+        } else if (at === terms[0] && t.op === "+" && INT.test(atomValue(value) ?? "") && INT.test(atomValue(element) ?? "")) {
+          value = { ...value, value: String(clampForTarget(canonicalTarget(stem), Number(value.value) + Number(element.value))) };
+        } else {
+          trackState.writeWord(at, value);
+          at = t;
+          value = element;
+        }
+      }
+      trackState.writeWord(at, value);
+    }
+  } finally {
+    trackState.writingKeyOn = false;
+  }
 }
 
 /**

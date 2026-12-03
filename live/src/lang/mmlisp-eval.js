@@ -500,19 +500,22 @@ BUILTINS.set(">=", { arity: [2, null], apply: compare((x, y) => x >= y) });
 BUILTINS.set("not", { arity: [1, 1], apply: (a, c, n) => (decided(n, a, c)[0] === 0 ? 1 : 0) });
 
 // A builtin over vectors, element by element (§7.1): a number stands for
-// every element, two vectors must be one length. A comparison decides one
-// thing at compile time, so it takes no vector.
+// every element, vectors meet from their first — and where one has no
+// element the others' stand as they are, so the result is the longest's
+// length. A comparison decides one thing at compile time, so it takes no
+// vector.
 const DECIDING = new Set(["=", "<", ">", "<=", ">=", "not"]);
 function applyElementwise(builtin, args, ctx, head) {
   args = args.map((a) => (isDraw(a) ? drawNoise(a, ctx) : a)); // (+ chord (noise 0..2)): a number
   if (DECIDING.has(head)) throw new EvalError("E_EVAL_TYPE", `(${head} …) decides one thing, not a vector`);
-  const lens = [...new Set(args.filter(isVector).map((a) => a.length))];
-  if (lens.length > 1)
-    throw new EvalError("E_EVAL_VECTOR_LEN", `(${head} …) over vectors of ${lens.join(" and ")} values: element by element, they must be one length`);
   if (args.some((a) => isRuntime(a) || isSignal(a)))
     throw new EvalError("E_EVAL_TYPE", `(${head} …) over a vector takes numbers: a vector holds numbers, not a ${args.some(isRuntime) ? "$value" : "curve"}`);
-  return Array.from({ length: lens[0] }, (_, k) =>
-    builtin.apply(args.map((a) => (isVector(a) ? a[k] : a)), ctx, head));
+  const length = Math.max(...args.filter(isVector).map((a) => a.length));
+  return Array.from({ length }, (_, k) => {
+    const here = args.filter((a) => !isVector(a) || k < a.length).map((a) => (isVector(a) ? a[k] : a));
+    // One value alone where several were written: it passes, (- x) not taken.
+    return here.length === 1 && args.length > 1 ? here[0] : builtin.apply(here, ctx, head);
+  });
 }
 
 // Value-producing heads that dispatch to the evaluator in value positions:

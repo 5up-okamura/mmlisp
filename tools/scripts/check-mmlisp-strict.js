@@ -118,9 +118,93 @@ async function main() {
       expected: [],
     },
     {
-      label: "vectors refused where a word takes one value, or of two lengths",
-      src: "(fm1 :tl1 [1 2] c (let [v [1 2 3]] :tl1 v c :vel (+ v [1 2]) c (if (= v 1) c) (note v)))",
-      expected: ["E_EVAL_TYPE", "E_EVAL_TYPE", "E_EVAL_VECTOR_LEN", "E_EVAL_TYPE", "E_EVAL_TYPE"],
+      label: "vectors refused where one value decides",
+      src: "(fm1 (let [v [1 2 3]] (if (= v 1) c) (note v) :len v c))",
+      expected: ["E_EVAL_TYPE", "E_EVAL_TYPE", "E_EVAL_TYPE"],
+    },
+    {
+      // Vectors meet from their first; where one has no element the others
+      // stand as they are. A word's + is that arithmetic on what it holds,
+      // and the notes go round the result — a note's own word or not.
+      label: "vectors of two lengths: the longer's length, the rest standing",
+      src: "(fm1 :len 8 :tl1 (- 10 [1 1] [1 1 1]) c c c :tl2 [30 45] :tl2+ [0 5 10] c c c c " +
+        ":vel [15 9] :vel+ [0 -1 -2] c c c c :vel 10 :vel+ [-3] c c)",
+      sameAs: "(fm1 :len 8 :tl1 8 c :tl1 8 c :tl1 9 c :tl1 8 :tl2 30 c :tl1 8 :tl2 50 c :tl1 9 :tl2 10 c :tl1 8 :tl2 30 c " +
+        ":tl1 8 :tl2 50 :vel 15 c :tl1 9 :tl2 10 :vel 8 c :tl1 8 :tl2 30 :vel 0 c :tl1 8 :tl2 50 :vel 15 c :tl1 9 :tl2 10 :vel 7 c :tl1 8 :tl2 30 :vel 7 c)",
+      expected: [],
+    },
+    // A vector on any other word is the word written before each note, one
+    // element a key-on (language.md §5.4): what writing it by hand compiles to.
+    {
+      label: "a word's vector is the word written before each note",
+      src: "(fm1 :len 8 :pan [left right] c c c :tl1 [30 45] c d ~ d e (let [k 30] :tl2 [k (+ k 5)] c :tl3 (+ k [0 5]) c c))",
+      sameAs: "(fm1 :len 8 :pan left c :pan right c :pan left c :pan right :tl1 30 c :pan left :tl1 45 d ~ d :pan right :tl1 30 e " +
+        ":pan left :tl1 45 :tl2 30 c :pan right :tl1 30 :tl2 35 :tl3 30 c :pan left :tl1 45 :tl2 30 :tl3 35 c)",
+      expected: [],
+    },
+    {
+      // A + while the word holds a vector is arithmetic on what it holds:
+      // numbers are added here, held to the word's range; the notes after
+      // read the sum. A value written to the word itself ends the vector.
+      label: "a + on a word that holds a vector is arithmetic on it",
+      src: "(fm1 :len 8 :tl1 [30 45] :tl1+ 5 c c :tl1+ 1 c c :tl1 [120] :tl1+ 10 c :tl1 20 c :tl1+ 1 c)",
+      sameAs: "(fm1 :len 8 :tl1 35 c :tl1 50 c :tl1 36 c :tl1 51 c :tl1 127 c :tl1 20 c :tl1+ 1 c)",
+      expected: [],
+    },
+    {
+      // What is no number here (a *, a $slot) is written after the value.
+      label: "a * and a $slot on a word that holds a vector",
+      src: "(def-val x 3)(fm1 :len 8 :tl1 [30 45] :tl1* 2 :tl1+ $x c c)",
+      sameAs: "(def-val x 3)(fm1 :len 8 :tl1 30 :tl1* 2 :tl1+ $x c :tl1 45 :tl1* 2 :tl1+ $x c)",
+      expected: [],
+    },
+    {
+      // The chip's value now is not the compiler's to add a vector to.
+      label: "a + vector on a word that holds none",
+      src: "(fm1 :len 8 :tl1 30 :tl1+ [0 5] c c)",
+      expected: ["E_VECTOR_BASE"],
+    },
+    {
+      // :voice is the name written bare; a vector of names only switches —
+      // the voice it last put on is not sent again.
+      label: ":voice, a name or a vector of names",
+      src: "(def-fm kik init-fm :tl1 20)(def-fm hat init-fm :tl1 40)(fm1 :len 8 :voice hat c :voice [kik hat hat] c c c c hat c c)",
+      sameAs: "(def-fm kik init-fm :tl1 20)(def-fm hat init-fm :tl1 40)(fm1 :len 8 hat c kik c hat c c kik c hat c c)",
+      expected: [],
+    },
+    {
+      // At a key-on the words are written in the order their vectors were:
+      // a voice after a chip word sets it again, as by hand.
+      label: "words' vectors are written in their order",
+      src: "(def-fm kik init-fm :tl1 20)(def-fm hat init-fm :tl1 40)(fm1 :len 8 :tl1 [30 45] :voice [kik hat] c c :tl1 [30 45] c c)",
+      sameAs: "(def-fm kik init-fm :tl1 20)(def-fm hat init-fm :tl1 40)(fm1 :len 8 :tl1 30 kik c :tl1 45 hat c kik :tl1 30 c hat :tl1 45 c)",
+      expected: [],
+    },
+    {
+      label: "an unknown word's vector is said where it is written, notes or not",
+      src: "(fm1 :len 8 :bogus [1 2])",
+      expected: ["E_UNKNOWN_KEYWORD"],
+    },
+    {
+      label: ":voice on a pcm track and a wave channel; def-mod selects a wave",
+      src: "(def-score :target pce)(def-wave buzz :wave (square -128..127))(def-wave soft :wave (sin -128..127))" +
+        "(wave1 :len 8 :voice [buzz soft] c c c)(def-mod :voice soft :vel 9)",
+      sameAs: "(def-score :target pce)(def-wave buzz :wave (square -128..127))(def-wave soft :wave (sin -128..127))" +
+        "(wave1 :len 8 buzz c soft :vel 9 c buzz :vel 15 c)",
+      expected: [],
+    },
+    {
+      // A word whose one value is a list steps through a list of them; the
+      // song's words take a vector as any word does.
+      label: "a list-valued word's vector, a song-wide word's",
+      src: "(fm1 :len 8 :snap [[0 4 7] [0 3 7]] c d :tempo [120 140] e f)",
+      sameAs: "(fm1 :len 8 :snap [0 4 7] c :snap [0 3 7] d :snap [0 4 7] :tempo 120 e :snap [0 3 7] :tempo 140 f)",
+      expected: [],
+    },
+    {
+      label: "a word's vector in a loop: whole each pass or said; a name :voice does not take",
+      src: "(def-fm kik init-fm :tl1 20)(fm1 :len 8 :pan [left right] (x 2 c c) (x 2 c c c) :voice [kik nope] c)",
+      expected: ["W_LOOP_BAKES", "E_VOICE_NAME"],
     },
     // `noise` is one draw wherever a number goes (language.md §11.1); the
     // other stochastic curves still sweep nowhere inline.
@@ -169,7 +253,7 @@ async function main() {
     {
       label: "length positions refuse what is not a length",
       src: "(def-val s 4) (fm1 :len $s c :len [3 5] c :len (linear 3..9 :len 1) c :len 8x c " +
-        ":gate $s c :gate- [1 2] c :shuffle-base nonsense c (note 60 $s) (glide 8x) c " +
+        ":gate $s c :gate- [8x] c :shuffle-base nonsense c (note 60 $s) (glide 8x) c " +
         "(delay 2 :vel+ -1 :time $s) c)",
       expected: Array(10).fill("E_LENGTH_INVALID"),
     },
@@ -609,6 +693,13 @@ async function main() {
       const got = (result.ir?.tracks?.[0]?.events ?? []).filter((e) => e.cmd === "NOTE_ON").map((e) => e.tick);
       if (got.join(" ") !== testCase.onsets.join(" "))
         throw new Error(`${testCase.label}: key-ons expected [${testCase.onsets.join(" ")}], got [${got.join(" ")}]`);
+    }
+    // The same events as another score gives (their places in the source apart).
+    if (testCase.sameAs) {
+      const bare = (r) => JSON.stringify((r.ir?.tracks ?? []).map((t) => t.events.map(({ src, ...e }) => e)));
+      const other = await compile(testCase.sameAs, testCase.label);
+      assertCodes(other.diagnostics, [], `${testCase.label} (written out)`);
+      if (bare(result) !== bare(other)) throw new Error(`${testCase.label}: not the events of the score written out`);
     }
     if (testCase.pitches) {
       const got = (result.ir?.tracks?.[0]?.events ?? []).filter((e) => e.cmd === "NOTE_ON").map((e) => e.args.pitch);

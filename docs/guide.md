@@ -437,6 +437,15 @@ moves within a note; on the word it moves from note to note:
 (fm3 :len 8 :gate* (linear 1..0.3 :len 1/1) c d e f g a b > c) ; legato into staccato
 ```
 
+Every other word holds a vector too, each note reading its next element: `:pan`,
+a chip word, a noise `:mode` — and `:voice`, the voice's name as a word,
+so a drum line is its notes and three patterns:
+
+```lisp
+(pcm1 :len 16 :voice [kick hat snare hat] :vel [15 9 12 9] c c c c c c c c)  ; the kit and its accents
+(fm4 :len 16 :pan [left right] :tl1 [30 45] c e g e c e g e)                  ; side to side, bright and dull
+```
+
 A loop's body is written once, so `(x 4 …)` plays the first pass's values
 four times and says so (`W_LOOP_BAKES`) — but a vector that comes round
 whole each pass, like the accent above over four notes, plays as written.

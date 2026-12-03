@@ -80,6 +80,7 @@ eighth), `N.` dotted, `N/M` a fraction of a whole note, `Nt` `Nf` `Nms`.
 | `:gate` `:gate*` `:gate-` | full | sounding part: absolute, a ratio (`0.7`), or length minus (`12t`) |
 | `:vel` | 15 | 0–15, 2 dB a step, in eighths (`14.5`); never mutes |
 | `:vel` `:oct` `:gate*` + a curve or vector | | note by note: a curve at each note's time, `[15 9 12 9]` one a key-on (§5.4) |
+| any other word + a vector | | the word's value, a note reading its next element: `:pan [left right]`, `:tl1 [30 45]`, `:mode [white0 periodic0]`, `:voice [kick hat]`; a `+` / `*` after it is arithmetic on it — `:tl1 [30 45] :tl1+ 5` holds `[35 50]` (§5.4) |
 | `:vel1`–`:vel4` | role | an FM operator's velocity sensitivity, 0–1: carriers 1, modulators 0 unless set (§6) |
 | `:vol` / `:master` | 31 | 0–31 fader, `0` mutes; `:master` is song-wide |
 | `:tempo` | 120 | BPM, song-wide, from any track; a curve sweeps it |
@@ -199,7 +200,7 @@ same on every build (§11.1); `(midi c+4)` is 61 and `(hz a4)` 440 (§7.1).
 | `(glide 8)` … `(glide none)` | portamento into each note (§14) |
 | `(let [root 60] (note root) (note (+ root 7)))` | computed pitches, MIDI numbers (§7.2, §7.3) |
 | `(for [i 0..7] (note (+ 60 i)))`, `(for [n [0 4 7]] (note (+ 48 n)))` | notes generated from values, written out once a pass (§7.5) |
-| `(+ 60 [0 4 7])`, `(let [maj7 [0 4 7 11]] (for [n (+ 48 maj7)] (note n)))` | a vector's arithmetic, element by element (§7.1) |
+| `(+ 60 [0 4 7])`, `(let [maj7 [0 4 7 11]] (for [n (+ 48 maj7)] (note n)))` | a vector's arithmetic, element by element: a number is every element, a shorter vector leaves the rest as they are — `(+ maj7 [12])` lifts the root (§7.1) |
 | `(let [line (sin 0..12 :len 1/1)] … (note (round (+ 60 line))))` | a `let`'s curve read at each note's time, from the `let` (§7.3) |
 | `(if (= (mod i 4) 0) (note 72) (note 60))` | a branch chosen at compile time; compare with `= < > <= >= not` (1/0); else optional in the note stream (§7.6) |
 | `:tl1 (+ 20 10)`, `(min 7 5)`, `(mod i 4)` | compile-time arithmetic (§7.1) |

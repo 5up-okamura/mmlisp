@@ -55,6 +55,28 @@ position only where the driver's shape refuses it. Rulings from the talk:
   `:swell+ 1` and do the opposite in a loop.
 - **A vector on a note's word steps by key-on**, not on a `:len` grid: a
   vector has no time of its own. A curve reads time — both "note by note".
+- **Any other word holds a vector too** (2026-12-03): the vector is the
+  word's value and a note reads its next element — one model for every
+  word, a note's own or not. No word is left out where there is no harm —
+  the song's words too, and a list-valued word (`:snap`) takes a list of
+  lists. What a key-on reads is written as the word by hand would be, in
+  the order the vectors were written, so the driver gains nothing. A curve
+  there stays a sweep.
+- **`+` and `*` are arithmetic on what a word holds** (2026-12-03, "B"):
+  the vector is a value, not a repetition of writes. `:tl1 [30 45] :tl1+ 5`
+  holds `[35 50]`; a `+` vector with no vector held is `E_VECTOR_BASE` (the
+  compiler does not know the chip's value). Numbers fold at compile to one
+  write a note.
+- **Vectors of two lengths meet from their first** (2026-12-03): where one
+  has no element the others stand as they are (`(+ [1 1 1] [1 1])` is
+  `[2 2 1]`, `(- [1 1] [1 1 1])` `[0 0 1]`), the longer's length — no
+  error, and no going round: only a word goes round, a macro holds, the
+  rest end. A word's `+` is this same arithmetic, so `:w a :w+ b` ≡
+  `:w (+ a b)`; two rounds of two lengths on one word went with it. If one
+  is wanted, a builtin that repeats a vector to n — not a second rule.
+- **`:voice` is the name as a word; its vector only switches** (the voice
+  already on is not re-sent): an FM switch is ~48 writes, and the rule is
+  there to keep the driver's work light. Agreed — it stays.
 - **Randomness is chosen, not rolled each play**: every draw is
   deterministic; `:seed` is how a composer picks.
 - **Draw streams are per track; a macro's table seed is not.** The
@@ -77,6 +99,20 @@ position only where the driver's shape refuses it. Rulings from the talk:
 - **`:shuffle` takes no curve**: its vector already means step weights.
 
 Open:
+
+- **An audit of the other features by "one rule, no exception without
+  harm"** (asked 2026-12-03, to do later; the word vectors themselves are
+  "mostly OK"). Propose, do not remove: an exception the user agreed to
+  stays.
+
+- **Seeing the value a note reads** (raised 2026-12-03, set aside): with
+  words holding vectors and their `+` / `*`, one wants to check the `:vel`
+  — and every other word's value — a note gets. `:vol` shows in the GUI;
+  nothing shows the rest. A Live feature, not a language one; not designed.
+
+- `:len [8 16 16]`, rhythm apart from pitch — to be talked through: does a
+  rest use an element (a rhythm wants it; the key-on rule says no), does a
+  note with its own length (`c4`), and how tuplets and the shuffle meet it.
 
 - The encoder's sharing of a transposed repeat: `:pitch 500 riff` per pass
   measured 166 B for a 16-note riff once, 240 B four times, 364 B eight —

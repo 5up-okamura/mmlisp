@@ -5,7 +5,7 @@ import { VEL_FINE } from "../../ir/levels.js";
 import { waveSteps } from "../../ir/ranges.js";
 import { compileTimeScalar, makeEvalCtx, readConstNumber, CURVE_NAMES, parseCurveSpec, buildTempoSweepFromCurve, isConstNumberNode, enterTrackSeeds, writeTrackSeed } from "./curves.js";
 import { pushDiag, nodeSrc, atomValue, parseNumberLike, describeNodeToken, pushUnknownDiag, parseIntLike } from "./diag.js";
-import { opSuffix, targetDiag, canonicalTarget, SUPPORTED_TARGETS, INLINE_TARGETS, PCM_POINT_TARGETS, namedCc, PCM_PITCH_TARGETS, pcmRejectsPitch, targetLacks, trackLacks, PARAM_SET_TARGETS, VEL_SENS_TARGETS, TARGET_SYMBOLS, macroKeyword, MACRO_TARGETS, SONG_TARGETS } from "./keywords.js";
+import { opSuffix, targetDiag, canonicalTarget, SUPPORTED_TARGETS, INLINE_TARGETS, PCM_POINT_TARGETS, namedCc, PCM_PITCH_TARGETS, pcmRejectsPitch, targetLacks, trackLacks, PARAM_SET_TARGETS, VEL_SENS_TARGETS, TARGET_SYMBOLS, macroKeyword, MACRO_TARGETS, SONG_TARGETS, isLanguageKeyword } from "./keywords.js";
 import { isPerNoteLengthAtom, isRestAtom, isNoteAtom, resolveLengthNode, parseGateFamily, gateInvalid, framesToTicks, isOctShiftAtom, isVelShiftAtom, parseRestLength, parsePerNoteLength, parseLengthToken } from "./length.js";
 import { extractMacroStep, macroTargetGroup, clearMacroTarget, parseMacroSpec, macroOpOk, applyMacroEntryToState } from "./macros.js";
 import { makeShuffle, emitCsmRateEvent, isPcmModeSymbol, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote } from "./notes.js";
@@ -13,7 +13,7 @@ import { readTapArgs, resolveTaps } from "./taps.js";
 import { warnEnvLevel, readValue, valueCtx, writeSnap, writeVelSens, writeLfoTable, writePcmPoint, writeParam } from "./params.js";
 import { emitWave, waveExpr, warnWaveLen, waveIndexOf, emitVoice } from "./voices.js";
 import { makeEnv, evalScalarValue, isEvalHead, lookupBound, evalLet, evalFor, evalIf } from "../mmlisp-eval.js";
-import { movingValue, startMoving, writeNumber, endMoving, setOctave, loopOverWords } from "./per-note.js";
+import { movingValue, startMoving, writeNumber, endMoving, setOctave, loopOverWords, keyOnElements, startWriting, addWriting, holdsVector, endWriting, isOwnWord } from "./per-note.js";
 import { ALL_CHANNEL_NAMES } from "../../machine/targets.js";
 
 // A tuplet's next share of its slot.
@@ -79,6 +79,20 @@ export function compileChannelBody(
   enterTrackSeeds(trackState, trackName); // the seeds a curve here takes (curves.js)
   // A diagnostic at `src`, for the readers that say their own (per-note.js).
   const say = (src) => (code, msg) => pushDiag(diagnostics, "error", code, msg, src, trackName);
+  // What a name written bare switches here: a sample, a wave or an FM voice.
+  const isVoiceName = (name) => name != null &&
+    ((trackState.isPcmTrack && trackState.sampleDefs?.has(name)) || typedDefs?.waveNames?.has(name) || !!typedDefs?.has(name));
+  // A word's vector at a key-on (per-note.js): the word written with one
+  // element, as if by hand before the note. A `:voice` vector only
+  // switches: the voice it last put on is not sent again (an FM voice is
+  // its whole patch).
+  trackState.writeWord = (w, element) => {
+    if (atomValue(w.kwNode) === ":voice") {
+      if (element.value === w.last) return;
+      w.last = element.value;
+    }
+    compileChannelBody([w.kwNode, element], trackState, events, diagnostics, trackName, typedDefs, loopCounter, vals, w.env);
+  };
   const labelsHere = new Map(); // #label id -> its index in these items
   let i = 0;
   while (i < items.length) {
@@ -151,7 +165,54 @@ export function compileChannelBody(
             nodeSrc(node), trackName);
         if (i < items.length) {
           const rawVal = atomValue(items[i]);
+          // A word holds a vector, and a note reads its next element; a `+`
+          // / `*` while it holds one is arithmetic on it (§5.4). A value
+          // written to the word itself ends that.
+          if (!trackState.writingKeyOn && !isOwnWord(val)) {
+            const { stem, op } = opSuffix(val);
+            const target = canonicalTarget(stem);
+            // A word the language has not is said now, by its own reader:
+            // a vector is not held for a key-on that may never come.
+            // (`:voice` holds names: there is no `:voice+`, and its reader says so.)
+            const known = (isLanguageKeyword(stem.slice(1)) || vals?.has(stem.slice(1))) && !(op && stem === ":voice");
+            const elems = known && keyOnElements(stem === ":shuffle" || target === "SNAP" || target === "WAVE" || target === "LFO_WAVE",
+              items[i], evalEnv, trackState, makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs));
+            const held = holdsVector(trackState, stem);
+            if (elems) {
+              const stray = val === ":voice" && elems.find((n) => !isVoiceName(atomValue(n)));
+              if (stray)
+                pushDiag(diagnostics, "error", "E_VOICE_NAME",
+                  `:voice takes the names a track switches by — a def-fm, a def-pcm on a pcm track, a def-wave — not ${describeNodeToken(stray)}`,
+                  nodeSrc(stray), trackName);
+              else if (!op) startWriting(trackState, stem, node, elems, evalEnv);
+              else if (held) addWriting(trackState, stem, op, node, elems, evalEnv);
+              else
+                // The value the chip has now is not the compiler's to add to.
+                pushDiag(diagnostics, "error", "E_VECTOR_BASE",
+                  `${val} [ … ] is arithmetic on the vector ${stem} holds, and it holds none here: ` +
+                    `write ${stem} [ … ] first, or the sum itself — ${stem} (${op} 30 [0 5])`,
+                  nodeSrc(node), trackName);
+              i++;
+              continue;
+            }
+            if (op && held && known) {
+              addWriting(trackState, stem, op, node, [items[i]], evalEnv, true);
+              i++;
+              continue;
+            }
+            endWriting(trackState, stem);
+          }
           switch (val) {
+            case ":voice": {
+              // The name written bare, as a word: `:voice kick` ≡ `kick`.
+              if (isVoiceName(rawVal))
+                compileChannelBody([items[i]], trackState, events, diagnostics, trackName, typedDefs, loopCounter, vals, evalEnv);
+              else
+                pushDiag(diagnostics, "error", "E_VOICE_NAME",
+                  `:voice takes the names a track switches by — a def-fm, a def-pcm on a pcm track, a def-wave — not ${describeNodeToken(items[i])}`,
+                  nodeSrc(items[i]), trackName);
+              break;
+            }
             case ":oct":
             case ":oct+": {
               // absolute / +add against the running octave base; a curve or a
@@ -438,6 +499,7 @@ export function compileChannelBody(
                 break;
               }
               trackState.editWaveName = null;
+              trackState.voiceName = null; // a wave written out has no name
               const r = waveExpr(valueNode, {
                 waveOf: (name, at) => trackState.waves?.dataOf(name, at) ?? null,
                 vals, runtime: true, diagnostics, trackName,
@@ -700,6 +762,7 @@ export function compileChannelBody(
 
       // Bare identifier: a sample binds on a pcm track, as a voice does on FM
       if (trackState.isPcmTrack && trackState.sampleDefs?.has(val)) {
+        endWriting(trackState, ":voice");
         trackState.pcmSampleName = val;
         i++;
         continue;
@@ -708,6 +771,7 @@ export function compileChannelBody(
       // Bare identifier: a def-wave (the wave the channel plays from here). A
       // wave and a voice can share a name: the channel's part says which it is.
       if (typedDefs?.waveNames?.has(val) && (!typedDefs.has(val) || trackState.part?.kind === "wave")) {
+        endWriting(trackState, ":voice");
         emitWave(trackState, events, nodeSrc(node), val, diagnostics, trackName);
         i++;
         continue;
@@ -715,6 +779,7 @@ export function compileChannelBody(
 
       // Bare identifier: a def-fm voice (a voice switch)
       if (typedDefs?.has(val)) {
+        endWriting(trackState, ":voice");
         emitVoice(typedDefs.get(val), trackState.tick, events, nodeSrc(node), trackState, val, diagnostics, trackName);
         trackState.voiceName = val; // what a def-mod :voice matches
 

@@ -353,6 +353,7 @@ keywords at the form's first tick.
 | `:gate-`   | length token              | Gate = note length minus this time; a note no longer than it is not cut (full gate). A `:gate` / `:gate-` value that is not a length is `E_LENGTH_INVALID` (§7.4), a `:gate*` ratio outside 0–1 `E_GATE_INVALID` |
 | `:vel`     | 0–15                      | Note-on velocity (also `:vel+` / `:vel*`); a curve or a vector moves it note by note (§5.4) |
 | `:vel1`–`:vel4` | ratio `0`–`1`        | An FM operator's velocity sensitivity (§6); a voice param, also in a `def-fm` |
+| `:voice`   | a voice, sample or wave name, or a vector of them | The name written bare, as a word; a vector switches note by note (§5.4) |
 | `:seed`    | 0–4294967295              | The seed of the stochastic curves after it that write none; their draws start that sequence over here (§11.1) |
 | `:vol`     | 0–31 or curve             | Channel fader → `PARAM_SET` / `PARAM_SWEEP`              |
 | `:master`  | 0–31 or curve             | Global fader → `PARAM_SET` / `PARAM_SWEEP`               |
@@ -578,11 +579,14 @@ it moves **from note to note**.
   tuplet shares, a `(note …)`. A tie's or a slur's second half takes no new
   value, nor does a rest, nor an echo or delay tap (a tap is its note's copy,
   §12). An element a `(note …)` reads is used up by it, octave or not.
-- **`+` and `*` lay over it.** `:vel+ -2`, `:vel* 0.5`, `v+`, `>` and `o+1`
-  written while the word moves shift every value it reads from there on;
-  `:vel+ (linear 0..-4 :len 1)` moves relative to the value now. A number
-  written absolute — `:vel 10`, `:oct 5` — ends the movement, as `:gate` and
-  `:gate-` end a moving `:gate*`.
+- **`+` and `*` are arithmetic on what the word holds** (§7.1), and the
+  notes go round the result: `:vel [15 9] :vel+ -2` holds `[13 7]`,
+  `:vel [15 9 12] :vel+ [-3]` holds `[12 9 12]` — the first of each round
+  softer — and a longer `+` makes the round longer. `v+`, `>` and `o+1` are such
+  a number; `:vel+ (linear 0..-4 :len 1)` moves relative to the value now.
+  A `+` written between notes changes what the next note reads; the round
+  is counted from where the word's vector was written. A number written absolute — `:vel 10`, `:oct 5` —
+  ends the movement, as `:gate` and `:gate-` end a moving `:gate*`.
 - **Where a value lands** it is held to the word's range: `:vel` to 0–15 on its
   eighths, `:oct` rounded (below 0 is `E_NOTE_RANGE`), `:gate*` to 0–1 (a value
   outside it is `E_GATE_INVALID`).
@@ -595,6 +599,58 @@ it moves **from note to note**.
   driver reads it each pass). Nothing is unrolled on its own.
 - Everything is decided when the score compiles: each note carries its value,
   and the driver reads nothing new. A `$value` is not one (`E_VALUE_COMPILE_TIME`).
+
+**Every other word holds a vector the same way**: the vector is the word's
+value, and each note reads its next element — written there as the word by
+hand would be, so the driver reads nothing new.
+
+```lisp
+(fm1 :len 16 :pan [left right] c c c c)                  ; side to side, note by note
+(fm2 :len 16 :tl1 [30 45] :fb [0 5] c c c c)             ; a brighter note, then a duller: one write each
+(noise :len 16 :mode [white0 white0 periodic0 white0] c c c c)
+(pcm1 :len 16 :voice [kick hat snare hat] :vel [15 9 12 9] c c c c c c c c)
+(fm3 :len 8 :snap [[0 4 7] [0 3 7]] c e g c e g)         ; a word whose value is a list: a list of them
+```
+
+- **An element is anything the word takes**: a number, a symbol (`left`,
+  `white0`), a length (`:gate [16 8]`), an expression (`[k (+ k 5)]`), even
+  a curve — that note starts the sweep. An expression that yields a vector
+  (`(+ 30 [0 5])`, a `let`'s name) gives its numbers. `:snap`, `:shuffle`
+  and a wave's data are one value written as a list, so theirs is a list of
+  lists.
+- **A key-on** and **the loop's rule** are the ones above: a tie's second
+  half, a rest and a tap write nothing, and a loop repeats its first pass's
+  writes (`W_LOOP_BAKES`) unless the vector comes round whole.
+- **In the order written.** At a key-on the words are written in the order
+  their vectors were, as words written by hand are — so `:voice [kick hat]`
+  goes before `:tl1 [30 45]`: a patch sets every word of its channel, and a
+  `:tl1` written ahead of it would be set again.
+- **`+` and `*` are arithmetic on what the word holds**, as on a note's own
+  word: `:tl1 [30 45] :tl1+ 5` holds `[35 50]` from there on, and `:tl1
+  [30 45] :tl1+ [0 5 10]` is `:tl1 (+ [30 45] [0 5 10])`, `[30 50 10]`. Numbers
+  are added when the score compiles, held to the word's range, so the note
+  still costs one write; a `*`, a `$slot` or an expression is written after
+  the value at each note, as by hand. Nothing is written where the `+`
+  stands: the next note reads the sum.
+- **A `+` vector needs a vector to add to** (`E_VECTOR_BASE`): where the word
+  holds one value, the chip's value now is not the compiler's to read. Write
+  the vector first, or the sum itself — `:tl1 (+ 30 [0 5])`.
+- **A value written to the word itself ends its vector** — `:tl1 20`, a
+  sweep, `none`.
+- **A curve on these words is a sweep** in time (§5.1), as it always was;
+  only a vector steps by key-on. `:len` takes neither.
+- **`:voice`** is a voice's name as a word: `:voice kick` is `kick` written
+  bare — a `def-fm`, a `def-pcm` on a pcm track, a `def-wave` on a wave
+  channel (anything else is `E_VOICE_NAME`). Its vector only *switches*: an
+  element that is the voice it last put on sends nothing, so a patch's live
+  edits stay where a name written bare would reset them. A name written bare
+  ends the vector. On FM a switch is the whole patch (about fifty writes),
+  where `:tl1 [30 45]` is one; a sample on a pcm track is the note's own and
+  costs nothing. A `(delay …)` tap on FM sounds in the voice the channel has
+  when it plays — the next note's, once the vector has moved on; a sample's
+  tap is its own.
+- **Cost**: one write a note for each such word, in the ROM and on the chip —
+  where a note's own word (`:vel`, `:oct`, `:gate*`) costs nothing.
 
 ---
 
@@ -798,14 +854,16 @@ Track-header options are not evaluated (write the expression in the body, not
 the head).
 
 **Vectors.** `[a b c]` is a vector of numbers, and arithmetic takes it
-**element by element**: a number stands for every element, two vectors must
-be one length (`E_EVAL_VECTOR_LEN`).
+**element by element**: a number stands for every element, and two vectors
+meet from their first — where one has no element the other's stands as it
+is, so the result is as long as the longer.
 
 ```lisp
 (def maj7 [0 4 7 11])
 (+ 60 maj7)          ; [60 64 67 71] — the chord on C
 (- 72 maj7)          ; [72 68 65 61] — inverted, down from C5
-(+ maj7 [12 0 0 0])  ; [12 4 7 11]   — the root up an octave
+(+ maj7 [12])        ; [12 4 7 11]   — the root up an octave: [12] is one element, 12 every one
+(- [1 1] [1 1 1])    ; [0 0 1]
 (round (* 1.5 [1 2])) ; [2 3]
 ```
 
@@ -1446,7 +1504,7 @@ A def-mod has no name — a comment says what it is for, and deleting or
 commenting it out turns it off.
 
 - **Selecting.** `:ch` names channels (`fm1`…`pcm3`, `fm3-1`, …, as the track
-  forms are headed), `:voice` the `def-fm` voices and `def-pcm` samples the
+  forms are headed), `:voice` the `def-fm` voices, `def-pcm` samples and `def-wave` waves the
   notes play. Each takes one name or a `[…]` list (any one of them); given
   both, a note must match both. Neither selects every note. A voice matches
   the notes played while the track has that name bound — not the voices that

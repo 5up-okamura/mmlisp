@@ -1,4 +1,6 @@
 ; A vector — several values in [ ] — on :vel is read one element a note,
 ; round and round: [15 9] strikes every other note hard.
 ; Try: accent the first of every four with :vel [15 9 12 9].
+; Tip: every word holds a vector this way, a note reading its next element —
+; :pan [left right] from side to side, :voice [kick hat] a drum line.
 (fm1 :len 16 :vel [15 9] c e g e c e g e c e g e c e g e)

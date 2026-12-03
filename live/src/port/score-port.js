@@ -2233,6 +2233,32 @@ class Porter {
     return undefined;
   }
 
+  // `:voice name` is the name written bare, and converts as it. A vector
+  // of names stays a vector where every name stays or becomes one name (a
+  // stand-in, a ROM voice); where one reads as more (a wave under an
+  // envelope, an octave) a vector cannot hold it: it is taken out, said, and
+  // its first name plays.
+  voiceWordRule(val, ctx) {
+    const names = val.kind === "atom" ? [val.value]
+      : (val.items ?? []).filter((n) => n.kind !== "comment").map((n) => n.value);
+    const on = ctx.head ? this.nameOf(ctx.head) : "a def";
+    if (ctx.drumNoise && names.some((v) => this.s.samples.has(v) || this.s.kit?.has?.(v))) {
+      this.say(`:voice ${val.kind === "atom" ? names[0] : `[${names.join(" ")}]`} on ${on}: its samples play as ${ctx.dest}'s noise, read from each name written bare; taken out`);
+      return { drop: true };
+    }
+    const read = (v) => ctx.head && ctx.srcPart?.kind === "wave" && this.s.waves.has(v) ? this.waveRule(v, ctx)
+      : (ctx.head || ctx.snippet) && this.s.voices.has(v) ? this.voiceRule(v, ctx) : undefined;
+    const outs = names.map(read);
+    const first = outs[0] === undefined ? { replace: names[0] } : outs[0] === null ? { drop: true } : { replace: outs[0] };
+    if (val.kind === "atom") return first;
+    if (outs.every((r) => r === undefined)) return {};
+    // Each name another name (a stand-in, a ROM voice): the vector of those.
+    const single = outs.map((r, i) => (r === undefined ? names[i] : typeof r === "string" && /^[^\s()[\]:]+$/.test(r) ? r : null));
+    if (single.every(Boolean)) return { replace: `:voice [${single.join(" ")}]` };
+    this.say(`:voice [${names.join(" ")}] on ${on}: ${ctx.dest ?? `the ${this.to.system}`} reads these voices otherwise, which a vector cannot hold; taken out — ${names[0]} plays (write the names before their notes to convert each)`);
+    return first;
+  }
+
   // What a `:keyword value` pair is on the destination: { keep } | { drop }
   // | { replace }, said where it is not as written.
   wordRule(kw, val, ctx) {
@@ -2251,6 +2277,7 @@ class Porter {
       else if (ctx.split === "tone") this.say(`:mode [${val.items?.map((x) => x.value).join(" ") ?? "…"}] on ${this.nameOf(ctx.head)}: a mode stepped by a macro is not split; taken out`);
       return DROP;
     }
+    if (base === ":voice") return this.voiceWordRule(val, ctx);
     if (base === ":mode") return this.modeRule(val, ctx);
     // A channel of one level (the 2A03's triangle) sounds or is halted: a
     // level written there is not heard, except 0. An echo's :vel+ / :vel*

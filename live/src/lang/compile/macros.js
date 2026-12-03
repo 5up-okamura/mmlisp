@@ -162,11 +162,11 @@ export function parseModDef(root, channelNames, typedDefs, sampleDefs, diagnosti
         const name = n.kind === "atom" ? n.value : null;
         const known = key === ":ch"
           ? channelNames.includes(name)
-          : typedDefs.get(name)?.tag === "voice" || sampleDefs.has(name);
+          : typedDefs.get(name)?.tag === "voice" || sampleDefs.has(name) || !!typedDefs.waveNames?.has(name);
         if (!known) {
           err("E_MOD_TARGET", key === ":ch"
             ? `${name ?? "a list"} is not a channel name`
-            : `${name ?? "a list"} is not a def-fm voice or a def-pcm sample`, nodeSrc(n));
+            : `${name ?? "a list"} is not a def-fm voice, a def-pcm sample or a def-wave`, nodeSrc(n));
           ok = false;
           continue;
         }

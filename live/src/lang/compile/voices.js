@@ -224,6 +224,7 @@ export function emitWave(trackState, events, src, name, diagnostics, trackName) 
   const { part, head } = trackState;
   if (part?.words("WAVE")) {
     trackState.editWaveName = name;
+    trackState.voiceName = name; // what a def-mod :voice matches, as a voice
     warnWaveLen(trackState, name, trackState.waves[index].data, src, diagnostics, trackName);
     events.push({ tick: trackState.tick, cmd: "PARAM_SET", args: { target: "WAVE", value: index }, src });
     return;

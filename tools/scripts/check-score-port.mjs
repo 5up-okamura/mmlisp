@@ -184,6 +184,19 @@ const port = (src, to, rows, options) => {
   assert.ok(r.said.some((s) => /:lfo-pmd/.test(s)) && r.said.some((s) => /:lfo-wave/.test(s)));
 }
 {
+  // `:voice`: a name converts as the name written bare; a vector stays one
+  // where each name stays or becomes one name, and is taken out, said, with
+  // its first name playing, where a name reads as more than a name.
+  const fm = "(def-fm kik init-fm :tl1 20)\n(def-fm hat init-fm :tl1 40)\n";
+  assert.match(port(fm + "(fm1 :len 8 :voice [kik hat] c c)", "x68k").text, /\(fm1 :len 8 :voice \[kik hat\] c c\)/);
+  assert.match(port(fm + "(fm1 :len 8 :voice [kik hat] c c)", "msx").text, /\(fm1 :len 8 :voice \[\S+ \S+\] c c\)/);
+  const gb = port(fm + "(fm1 :len 8 :voice [kik hat] c c)", "gb");
+  assert.ok(!/:voice/.test(gb.text) && /kik-env c c\)/.test(gb.text), gb.text);
+  assert.ok(gb.said.some((s) => /^:voice \[kik hat\] on fm1: .*taken out — kik plays/.test(s)), gb.said.join("\n"));
+  assert.equal(port(fm + "(fm1 :len 8 :voice kik c c)", "gb").text.match(/^\(wave.*$/m)[0],
+    port(fm + "(fm1 :len 8 kik c c)", "gb").text.match(/^\(wave.*$/m)[0], "a name as a word is the name written bare");
+}
+{
   // fm8's noise notes the noise, its tone notes fm8's row's channel; the
   // rate the nearest white noise.
   const r = port(readFileSync(join(repo, "tools/tests/x68k/fm8-noise.mmlisp"), "utf8"), "md");

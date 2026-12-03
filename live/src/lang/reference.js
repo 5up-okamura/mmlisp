@@ -385,6 +385,20 @@ export const REFERENCE = [
     example: '(fm1 :len 8 :vel (linear 8..15 :len 1/1) c d e f g a b > c)\n(fm2 :len 16 :vel [15 9 12 9] c c c c c c c c)',
   },
   {
+    name: 'a word\'s vector', aliases: ['pattern', 'per note', 'auto pan', 'ping pong'], cat: 'track', section: '§5.4', tracks: null,
+    syntax: ':pan [v …]  ·  :tl1 [v …]  ·  :mode [sym …]  ·  :voice [name …]',
+    summary: 'Any other word holds a vector as its value, and each note reads its next element: what writing it by hand before the note compiles to, one write a note. An element is anything the word takes. A + or * written after it is arithmetic on it (:tl1 [30 45] :tl1+ 5 holds [35 50]); a value written to the word itself ends it. A word whose value is a list (:snap) takes a list of them.',
+    insert: ':pan [left right]',
+    example: '(fm1 :len 16 :pan [left right] :tl1 [30 45] c e g e c e g e)',
+  },
+  {
+    name: ':voice', aliases: ['voice', 'patch', 'kit', 'drum pattern', 'instrument'], cat: 'track', section: '§5.4', tracks: null,
+    syntax: ':voice name  ·  :voice [name …]',
+    summary: 'A voice\'s name as a word: a def-fm, a def-pcm on a pcm track, a def-wave on a wave channel. A vector switches note by note, sending nothing for the voice already on. On FM a switch is the whole patch; a sample costs nothing.',
+    insert: ':voice [kick hat]',
+    example: '(def-fm bright init-fm :tl1 20)\n(def-fm dull init-fm :tl1 45)\n(fm1 :len 8 :voice [bright dull] c e g e)',
+  },
+  {
     name: ':vol', aliases: ['volume', 'fader'], cat: 'track', section: '§6', tracks: null,
     syntax: ':vol 0–31  ·  :vol (curve …)',
     summary: 'The channel fader, unity at 31; 0 is a hard mute. A curve fades it.',
@@ -564,7 +578,7 @@ export const REFERENCE = [
   {
     name: 'vector', aliases: ['[ ]', 'chord', 'list', 'elementwise'], cat: 'defs', section: '§7.1', tracks: null,
     syntax: '[a b c]  ·  (+ 60 [0 4 7])',
-    summary: 'Several numbers as one value. Arithmetic goes element by element, so (+ 60 maj7) is the chord on C; a let names one, for walks one, :vel steps through one.',
+    summary: 'Several numbers as one value. Arithmetic goes element by element, so (+ 60 maj7) is the chord on C: a number is every element, and a shorter vector leaves the rest as they are — (+ maj7 [12]) lifts the root alone. A let names one, for walks one, :vel steps through one.',
     insert: '(let [maj7 [0 4 7 11]] (for [n (+ 60 maj7)] (note n)))',
     example: '(fm1 :len 8 (let [maj7 [0 4 7 11]]\n  (for [n (+ 60 maj7)] (note n))\n  (for [n (+ 57 maj7)] (note n))))',
   },
