@@ -61,6 +61,7 @@ export const ym2608 = {
     // A sounding note's level moving (linear, 0-255), and its pitch.
     level: (level) => [[1, 0x0b, Math.max(0, Math.min(255, level))]],
     pitch: (deltaN) => [[1, 0x09, deltaN & 0xff], [1, 0x0a, (deltaN >> 8) & 0xff]],
+    pan: (pan) => [[1, 0x01, PAN_BITS[panSide(pan)]]],
     // VGM's data block type for the RAM image (VGM 1.51: YM2608 DELTA-T).
     vgmBlock: 0x81,
   },

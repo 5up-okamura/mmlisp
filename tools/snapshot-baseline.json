@@ -2603,8 +2603,8 @@
  "tools/tests/pc88/adpcm.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "d8da6c2be4e0eb7f",
-  "regs": "8f364acd714c86db",
-  "vgm": "8599bf8df4200835",
+  "regs": "b5f47161f788f8ad",
+  "vgm": "50afcfd97e24462f",
   "mid": "9b1ff3e3fae10841"
  },
  "tools/tests/pc88/fm.mmlisp": {

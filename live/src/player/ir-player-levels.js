@@ -80,12 +80,20 @@ export const VOICE_KINDS = {
       h?.ops.silence?.(p, h, chipWrite(p, when), when);
     },
   },
-  // A sample track (its number): its fader, which the hits it sounds on the
-  // chips' voices follow; its pan, which its hits key on with.
+  // A sample track (its number): its fader and its pan, which the hits it
+  // sounds on the chips' voices key on with and follow while they sound.
   strk: {
     level: (p, n, at, when) => { for (const [voice, h] of p._chipPcm?.owner ?? []) if (h.ti === n) p._chipPcmWrite(voice, when); },
     pan: (p, n) => p._trackPans?.get(n) ?? 0,
-    setPan: (p, n, at, pan) => (p._trackPans ??= new Map()).set(n, pan),
+    setPan: (p, n, at, pan, when) => {
+      (p._trackPans ??= new Map()).set(n, pan);
+      for (const h of p._chipPcm?.owner.values() ?? []) {
+        if (h.ti !== n || when >= h.end || !h.ops.pan) continue;
+        const writes = h.ops.pan(p, h, pan, when), key = JSON.stringify(writes);
+        if (key !== h.panWrites) chipWrite(p, when)(writes);
+        h.panWrites = key;
+      }
+    },
   },
   // A Mega Drive PCM voice: the driver's voice model composes its level and
   // takes each term itself; the DAC mix has no key — it is released.

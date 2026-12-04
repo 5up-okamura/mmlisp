@@ -743,6 +743,16 @@ async function main() {
       expected: ["E_PCM_MACRO_TARGET"],
     },
     {
+      label: "another machine's sample track takes a macro on its part's words: the ADPCM-B's, a rhythm sound's and the DDA's pan",
+      src: '(def-score :target pc88)\n(def-pcm k :file "/k.wav")\n(pcm1 k (macro :pan [-1 1]) c)\n(rhythm1 kick (macro :pan [-1 1]) c)',
+      expected: [],
+    },
+    {
+      label: "the DDA's pan in a note's macro",
+      src: '(def-score :target pce)\n(def-pcm k :file "/k.wav")\n(pcm1 k (macro :pan [-1 1]) c)',
+      expected: [],
+    },
+    {
       label: "the ADPCM-B reads a range point at key-on",
       src: '(def-score :target pc88)\n(def-pcm k :file "/k.wav")\n(pcm1 k :pcm-start 8 c :pcm-len (linear :from 8 :to 16 :len 1) c)',
       expected: ["W_TARGET"],

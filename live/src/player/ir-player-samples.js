@@ -67,6 +67,8 @@ function adpcmLevel(level, { vel, vol, master }) {
 const ROM_RHYTHM = {
   event: "_dispatchRhythmEvent",
   write: (p, h, t, force) => p._rhythmWrite(h, t, force),
+  // (its pan shares the level's register: written with it)
+  pan: (p, h, pan, t) => { h.pan = pan; return h.dumped ? [] : p._rhythmEnc.level(h.voice, h.il, pan, t); },
   silence: (p, h, write, t) => write(p._rhythmEnc?.dump(h.voice, t) ?? []),
   stopAll: (p, part, write) => { if (p._rhythmEnc && part.kit) for (const sound of Object.values(part.kit)) write(p._rhythmEnc.dump(sound)); },
 };
@@ -75,6 +77,8 @@ const ROM_RHYTHM = {
 // chips/parts.js): `event` the dispatcher of its tracks' events, and what a
 // hit sounding on one of its voices does —
 //   write(p, h, t, force)    its level and pitch as they are now (_chipPcmWrite)
+//   pan(p, h, pan, t)        its writes for its track's pan, moved while it
+//                            sounds (written where they differ from the last)
 //   silence(p, h, write, t)  it stops, for a mute (VOICE_KINDS.voice)
 //   frame(p, h, until)       its samples up to `until`, a frame at a time
 //                            while it sounds (_chipPcmNext)
@@ -89,6 +93,7 @@ export const SAMPLE_VOICES = {
   "adpcm-b": {
     event: "_dispatchAdpcmEvent",
     write: (p, h, t, force) => p._adpcmWrite(h, t, force),
+    pan: (p, h, pan) => p._target.chipFor("adpcm-b").adpcm.pan(pan),
     silence: (p, h, write) => write(p._target.chipFor("adpcm-b").adpcm.stop()),
     stopAll: (p, part, write) => write(p._target.chipFor("adpcm-b").adpcm.stop()),
   },
@@ -101,6 +106,7 @@ export const SAMPLE_VOICES = {
   "pce-dda": {
     event: "_dispatchDdaEvent",
     write: (p, h, t, force) => p._ddaWrite(h, t, force),
+    pan: (p, h, pan) => (h.dumped ? [] : p._ddaEncoder().pan(h.dda, pan)),
     silence: (p, h, write) => { h.dumped = true; write(p._ddaEncoder()?.off(h.dda) ?? []); },
     frame: (p, h, until) => p._ddaFrame(h, until),
     handOver: (p, h, t) => { if (!h.dumped && h.end > t) { h.end = t; p._ddaFrame(h, t); } },
@@ -265,6 +271,8 @@ export const sampleMethods = {
         hit = { t: when, end, voice, ti, note, ops: SAMPLE_VOICES[ev._route.part.name], ...fields };
         const fresh = { ...hit }; // a retrigger's hit starts as the note's did
         keyHit(hit);
+        // Its pan macro moves its track's pan, as a lane's does (_setPan).
+        this._noteMacro(ev.args?.pan, n, when, (v, t) => this._setPan(`strk:${ti}`, v, t), { runsOn: true });
         return {
           close: release && this._sampleClose(ev, (t, how) => release(t, this._chipPcmOwnHit(voice, ti), how)),
           // A retrigger keys at its time, before its frame's steps: its level
@@ -769,8 +777,9 @@ export const sampleMethods = {
         if (!sound) break;
         const midi = pitchToMidi(ev.args?.pitch ?? "c4");
         const sec = part.soundSec?.[sound] ?? ROM_SOUND_SEC[sound];
-        this._chipPcmHit(sound, ev, when, when + sec, { pan: this._panOf(`strk:${ti}`), midi, tune: !!enc.tune }, (t, h) => {
+        this._chipPcmHit(sound, ev, when, when + sec, { midi, tune: !!enc.tune }, (t, h) => {
           const lv = this._chipPcmLevelAt(h, t);
+          h.pan = this._panOf(`strk:${ti}`); // (as it is at this key: a retrigger's after a pan macro's step)
           // A hit at :vol 0 is silence: it takes the sound from an earlier one.
           const silent = lv.vol <= 0 || lv.master <= 0;
           const top = part.level.steps - 1;

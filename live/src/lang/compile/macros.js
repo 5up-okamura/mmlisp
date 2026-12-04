@@ -7,7 +7,7 @@ import { VEL_FINE } from "../../ir/levels.js";
 import { clampForTarget } from "../../ir/ranges.js";
 import { readConstNumber, curveParamToken, requireCurveFrom, makeEvalCtx, macroStepFramesForEval } from "./curves.js";
 import { pushDiag, atomValue, nodeSrc, describeNodeToken, parseNumberLike } from "./diag.js";
-import { MACRO_TARGETS, PCM_PITCH_TARGETS, pcmRejectsPitch, PCM_PITCH_KEYWORD, PCM_MACRO_TARGETS, pcmTakesPitch, OP_BASE_TARGETS, OP_ADD_TARGETS, FRACTIONAL_TARGETS, PAN_MAP, TARGET_SYMBOLS } from "./keywords.js";
+import { MACRO_TARGETS, PCM_PITCH_TARGETS, pcmRejectsPitch, PCM_PITCH_KEYWORD, pcmTakesMacro, OP_BASE_TARGETS, OP_ADD_TARGETS, FRACTIONAL_TARGETS, PAN_MAP, TARGET_SYMBOLS } from "./keywords.js";
 import { parseStepToken, isFrameToken, parseLengthToken } from "./length.js";
 import { lookupBound, evalValue, makeEnv } from "../mmlisp-eval.js";
 import { NOISE_MODE_MAP } from "../../machine/chips/sn76489.js";
@@ -26,13 +26,13 @@ export function applyMacroEntryToState(trackState, irTarget, spec, ctx) {
     )
   )
     return;
-  if (trackState?.isPcmTrack && !PCM_MACRO_TARGETS.has(irTarget) && !(PCM_PITCH_TARGETS.has(irTarget) && pcmTakesPitch(trackState, irTarget))) {
+  if (trackState?.isPcmTrack && !pcmTakesMacro(trackState, irTarget)) {
     pushDiag(
       ctx?.diagnostics ?? [],
       "error",
       "E_PCM_MACRO_TARGET",
-      `(macro ${ctx?.keyword ?? irTarget} …) has no effect on a pcm track: ` +
-        "a PCM voice takes :keyon, :vel and :vol",
+      `(macro ${ctx?.keyword ?? irTarget} …) has no effect on a ${trackState.part?.label ?? "pcm"} track: ` +
+        `a note's macro there steps :keyon, :vel, :vol${trackState.part?.pitch ? ", the pitch words" : ""}${trackState.part?.macros ? "" : " and its part's own words"}`,
       ctx?.src ?? { line: 1, column: 1 },
       ctx?.trackName,
     );
@@ -129,7 +129,7 @@ export function macroOpOk(target, op, sym, diagnostics, trackName) {
   if (op === "+" && OP_ADD_TARGETS.has(target)) return true; // additive offset
   const msg = OP_ADD_TARGETS.has(target)
     ? `'${sym}' — offset targets (pitch/semi) accept + only, not *`
-    : `'${sym}' has no base value to combine with; +/* apply only to ${[...OP_BASE_TARGETS].join(", ").toLowerCase()}`;
+    : `'${sym}': in a macro, + and * apply only to :vel (+ also to :pitch and :semi); the driver does not read a register back each frame`;
   pushDiag(diagnostics, "error", "E_MACRO_OP_NO_BASE", msg, null, trackName);
   return false;
 }

@@ -30,6 +30,9 @@
 //             the target has them, and any of its tracks may write them
 //   songMacros those of them a note's (macro …) may step on the part's
 //             tracks (the SSG's noise period), the later write winning
+//   macros    a `sample` part's words a note's (macro …) may step, beside
+//             :keyon :vel :vol and the pitch words (`pitch`); its `words`
+//             where not given
 //   modes     a track's `:mode` symbols → [IR target, value]; a `sample`
 //             part's modes are the language's shot/loop/gate instead
 //   modeError { code, message } for a `:mode` symbol it does not have

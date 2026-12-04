@@ -790,7 +790,9 @@ divide with a fraction (`:vel* 0.5`).
   see §7.1.2.
 - In macros, `*` applies only to `:vel`. `+` applies to `:vel`, `:pitch`, and
   `:semi`; any other target (or `*` on `:pitch`/`:semi`) raises
-  `E_MACRO_OP_NO_BASE`. `:vel*` multiplies the note's vel by each value (1 =
+  `E_MACRO_OP_NO_BASE`: a macro's arithmetic needs a base the driver does not
+  read back each frame — the note's velocity, baked at its note-on, or the
+  pitch offset the driver composes — where inline `:tl1+` is one write. `:vel*` multiplies the note's vel by each value (1 =
   unchanged: `:vel 12` with `:vel* [1 0.5 0]` plays 12, 6, 0) and `:vel+`
   adds each value to it — both baked per note-on. `:pitch+` /
   `:semi+` are **additive**: each frame writes `note + (live pitch offset +
@@ -2748,7 +2750,9 @@ looping curve (`sin`, `triangle`, `square`, `saw`, `ramp`, `noise`, `pink`,
   an FM or PSG note; after key-off (an echo tail) it re-plays the released
   blob once through. `:vel` and `:vol` move the voice's level on the 6 dB
   ladder above. Every other target is a chip register a soft-mixed voice does
-  not have: `E_PCM_MACRO_TARGET` (the pitch ones stay `E_PCM_NO_PITCH`). A
+  not have, and its `:pan` is the DAC's, every voice's at once:
+  `E_PCM_MACRO_TARGET` (the pitch ones stay `E_PCM_NO_PITCH`). Another
+  machine's sample track takes a macro on any word its part has (§19). A
   shot's gate is its key-off for its macros — a release region starts there
   while the blob plays on.
 
@@ -3035,7 +3039,7 @@ sample is baked once — its def's range and `:fx`, at its own rate up to
 22.05 kHz, as Yamaha ADPCM into the chip's 256 KB of RAM (a sample past it is
 left out, and the export says so) — and a note plays it at the pitch's rate,
 its level vel + vol + master as the chip's linear level, its pan the
-track's. The chip pitches the voice while it plays (Delta-N), so `pcm1`
+track's (moving while it sounds: a value, a curve, `(macro :pan …)`). The chip pitches the voice while it plays (Delta-N), so `pcm1`
 takes the pitch moves FM does — `:pitch`, `(glide …)`, `(macro :pitch …)`
 and `(macro :semi …)` — though not `:snap`. A `shot` plays to the range's end, a `gate` note stops at its gate,
 a `loop` repeats the range until then. A range the track writes
@@ -3073,7 +3077,9 @@ are on tracks of their own, as many as the kit has:
 
 A sounding voice's level moves with the track's `:vol` (a value, a curve, a
 `$slot`), the note's `:vel` / `:vol` macros and `:master`, a frame at a time:
-the ADPCM-B's linear level, a rhythm sound's IL. A rhythm sound is one
+the ADPCM-B's linear level, a rhythm sound's IL; its pan with the track's
+`:pan` and the note's `(macro :pan …)` (a rhythm sound's pan shares its IL's
+register). A rhythm sound is one
 register however many tracks hit it; it follows the track that keyed it
 last. The IL reaches 23 dB down (31 steps of 0.75 dB): a hit starts no
 quieter than that, and a sound whose level falls below it while it sounds,
@@ -3409,7 +3415,7 @@ MHz / 1024). A `def-pcm` plays there as on `md`: each note baked at its
 own pitch (no pitch move while it sounds), its `:pcm-start` / `:loop-*`
 points and `:mode shot | loop | gate`; its level is the channel's 5-bit
 volume as a wave's is, with `:vel`, `:vol` and their macros, and `:pan`
-the channel's. A note writes its samples to its end — the sample's, the
+the channel's, moving while it sounds, a `(macro :pan …)` too. A note writes its samples to its end — the sample's, the
 next note's on any of the channel's names, a gate's — and the channel goes
 quiet. A sample at full level peaks where a wave does but carries far less
 energy than a full-scale wave (a drum sits some 13 dB under a saw), as on

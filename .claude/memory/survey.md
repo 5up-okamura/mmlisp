@@ -60,41 +60,16 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 - Proposal: One word table in ir/ shaped like fm-words.js (kw, word, min/max, symbols, forms: curve / macro / macroOps / ops / slot, song, listValued, fractional); the sets become filters of it and the switch's default reads it. No output change: hold with check-snapshot --dump.
 - Check: Confirmed. Two more by-name facts the table would absorb: params.js:89 (i16 for NOTE_PITCH / SNAP) and track.js:188 (listValued by name). SSG_ENV in both INLINE_TARGETS and MACRO_TARGETS confirmed.
 
-### lang-words 4 — :semi and :keyon are macro-only [convenience]
+### lang-words 4 — :semi inline [ruled 2026-12-04, to build]
 
-- Where: live/src/lang/compile/keywords.js:134-145;  live/src/lang/compile/track.js:641-653
-- Rule: A macro target written inline is a parameter write (language.md §5.1, first sentence).
-- Exception: `:semi 5` and `:keyon 1` inline are E_UNSUPPORTED_TARGET in every form (value, vector, curve, +, $slot). Yet a delay tap takes `:semi+`.
-- Evidence: keywords.js:134-137: 'no meaningful absolute-write semantics (NOTE_SEMI duplicates NOTE_PITCH, KEYON is a note event)'. ir.md:666 and opcodes.md §7 (0x07, 0x08 'macro target').
-- Proposal: :keyon: keep, stated as 'a key-on written inline is a note'. :semi: either keep under the same sentence, or fold as inline `:semi n` = the channel's pitch offset in semitones (NOTE_PITCH x100, no driver change). Owner's choice; note §5.1's opening sentence is false as written.
-- Check: Reproduced, including `:semi+ 5` and a vector (`:semi [1 0]`), all E_UNSUPPORTED_TARGET. The reason is only the code comment (keywords.js:134-137); language.md §5.1's first sentence ('any macro target keyword written inline is a parameter write') contradicts it and §10 gives no reason.
+- Ruling: inline `:semi n` is the pitch offset in semitones: NOTE_PITCH ×100, the one state `:pitch` writes (the later write wins); value, vector, `+`, `*` fold in the compiler; a curve is a continuous sweep (`:semi (linear 0..12)` = `:pitch (linear 0..1200)`; stepped runs are :snap's); `:semi $x` reads the slot ×100 in the driver (a small FROM_VAL change, md's C and drv-player and the preview).
+- :keyon stays macro-only, stated in §10: it holds no value; inline it would be a note, a rest or a tie.
+- Fix language.md §5.1's first sentence with it.
 
-### lang-words 5 — A macro's + and * exist for three targets only [driver-load]
+### lang-words 6 — every song word takes a macro [ruled 2026-12-04, to build]
 
-- Where: live/src/lang/compile/keywords.js:198-210;  live/src/lang/compile/macros.js:127-135
-- Rule: + and * are arithmetic on what the word holds (§7.0 'one rule across the language').
-- Exception: In a macro, * is :vel's alone and + is :vel's, :pitch's and :semi's. `(macro :tl1+ ..)`, `(macro :vol* ..)`, `(macro :pan+ ..)` are E_MACRO_OP_NO_BASE, while inline `:tl1+` and `:vol*` work.
-- Evidence: :vel's base is the compiler's and baked per note-on; :pitch+ is the macro descriptor's one additive bit, composed per frame by the driver (mmb.md:478, opcodes.md:325). Any other target would have the driver read the live register each macro frame.
-- Proposal: Keep. State it in the table as the rule it is ('a macro's + needs a base: the note's velocity, baked, or the pitch offset, the driver's additive bit') so OP_BASE_TARGETS / OP_ADD_TARGETS become one `macroOps` field.
-- Check: Behaviour reproduced; language.md §7.0 (790-800) states the limit, mmb.md:478 confirms the descriptor has one additive bit, for pitch. But 'driver-load' is the survey's inference, not a stated reason: the code's reason (keywords.js:198-201, 'no base') is false for chip registers, whose shadow is the base inline `:tl1+` already reads. If the owner does not confirm the per-frame cost as the reason, this is 'unbuilt'.
-
-### lang-words 6 — A song word takes no macro, except :noise-rate on some tracks [convenience]
-
-- Where: live/src/lang/compile/track.js:1362-1370;  live/src/machine/chips/ssg.js:24,37;  live/src/machine/chips/sn76489.js:37;  live/src/machine/chips/parts.js:31
-- Rule: Either a macro may step any word its track can write, or a song word is never a note's.
-- Exception: E_MACRO_TARGET for :master, LFO words, :env-rate and a def-val's :name; but `(macro :noise-rate ..)` is allowed on md's noise track and on SSG tracks (part.songMacros). On the same SSG track `(macro :env-rate ..)` is refused, though language.md §19 says of noise-rate 'the later write wins, as for :env-rate'.
-- Evidence: track.js:1362 comment: 'the song's own values are not a note's'. language.md §5 and §19 describe the :noise-rate macro as a drum's fall. drv-player.js:1066 has the mechanism for NOISE_RATE only.
-- Proposal: One rule. Either (a) fold: a macro on a song word writes the song's value while the note sounds, later write wins, the :noise-rate semantics for all (md driver work for MASTER / LFO_RATE to be costed), and `songMacros` goes; or (b) keep the refusal and say the exception is the chip's one noise register. Owner picks; at least :env-rate should follow :noise-rate on the SSG.
-- Check: Reproduced: md `noise` and pc88 `sqr1` take `(macro :noise-rate …)`; md `fm1` and `sqr1` refuse it; pc88 `sqr1 (macro :env-rate …)` is refused. It is documented as designed (language.md:423-426 md, 2963-2969 SSG, parts.js:31), so not an accident; a def-val's `:x` in a macro gets the other message ('is not a macro target').
-
-### lang-words 7 — md's 'a PCM voice takes :keyon, :vel, :vol' macro rule is applied to every machine's sample track [history]
-
-- Where: live/src/lang/compile/keywords.js:111-118;  live/src/lang/compile/macros.js:29-40
-- Rule: A channel takes a macro on the words its part has (trackLacks).
-- Exception: PCM_MACRO_TARGETS is a fixed set for any `isPcmTrack`. On pce and pc88, `pcm1 :pan left` writes but `(macro :pan [left right])` is E_PCM_MACRO_TARGET; wave1 on the same HuC6280 takes it. The pitch words alone go through the part (`part.pitch`).
-- Evidence: Compiled on pce and pc88. keywords.js:111-113: 'the rest are chip registers a soft-mixed voice does not have', which is the Mega Drive's reason (driver-load there, pcm.md 'No runtime pitch').
-- Proposal: Fold into the parts: a macro target is legal where the part has the word; md's soft-mix sample part declares its three. PCM_MACRO_TARGETS and PCM_MACRO_ARG_KEYS go.
-- Check: Reproduced on pce and pc88 (pcm1 `:pan left` writes, `(macro :pan …)` E_PCM_MACRO_TARGET, wave1 takes it). The reason in the docs is md's alone (language.md:2385-2387 one DAC pan; 2739-2745 soft-mixed voice); §19's pce DDA text (3400-3406) gives the channel a `:pan` and states no macro limit.
+- Ruling: a note's `(macro …)` may step every song word — :master, the LFO words, :noise-rate, :env-rate, a def-val's :name — by the :noise-rate rule: it moves the song's value while the note sounds, and the track's next note without that macro puts the song's value back; `(macro :w none)` is that (no mid-note restore; write the song's value inline for that). `songMacros` goes.
+- Cost: md driver work (C sequencer, drv-player, the preview, gates); a :master macro recomposes every channel each frame, as a :master sweep already does.
 
 ### lang-words 8 — INLINE_TARGETS is a mixed bag, and its comment contradicts the code on :env [copy]
 

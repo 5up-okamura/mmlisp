@@ -6,7 +6,7 @@ import { csmTimerHz, csmTimerPeriod, pitchToMidi, midiToHz } from "../../ir/pitc
 import { sampleCurveUnit } from "../../ir/curves.js";
 import { makeEvalCtx, sweepWait } from "./curves.js";
 import { parseNumberLike, pushDiag, nodeSrc } from "./diag.js";
-import { targetDiag, PITCHED_PCM_MACRO_ARG_KEYS, PCM_MACRO_ARG_KEYS } from "./keywords.js";
+import { targetDiag } from "./keywords.js";
 import { resolveGateTicks, resolveMacroLen, midiToNoteParts, resolveLengthNode, shiftPitch } from "./length.js";
 import { keyOnWords, noteMomentCtx, takeLength } from "./per-note.js";
 import { scaleMacroValues, addMacroValues } from "./macros.js";
@@ -728,11 +728,12 @@ function pushPcmNote(trackState, events, note, src) {
   // The note's macros, resolved as an FM/PSG note's are (a `:vel*` macro
   // scaled by this note's vel, tick lengths at this tempo).
   if (macros) {
-    const withMacros = makeNoteArgs(pitch, length, gateSpec, vel, macros, trackState.currentTempo);
-    const keys = trackState.part?.pitch ? PITCHED_PCM_MACRO_ARG_KEYS : PCM_MACRO_ARG_KEYS;
-    for (const key of keys) if (withMacros[key]) args[key] = withMacros[key];
+    // (the compiler let only the track's own targets in, macros.js)
+    const { pitch: _p, length: _l, gate: _g, vel: _v, ...own } = makeNoteArgs(pitch, length, gateSpec, vel, macros, trackState.currentTempo);
+    Object.assign(args, own);
   }
-  const hasMacros = PCM_MACRO_ARG_KEYS.some((key) => args[key]);
+  // (its level's: what listens at a key-off)
+  const hasMacros = ["keyon", "velMacro", "vol"].some((key) => args[key]);
   const ev = { tick: trackState.tick, cmd: "PCM_NOTE_ON", args, src };
   events.push(ev);
   // The note's key-off: a loop's release, a gate note's cut, and where a

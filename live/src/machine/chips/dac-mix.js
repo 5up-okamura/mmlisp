@@ -12,6 +12,8 @@ export const dacMix = {
   // bits: a pcm track's :pan is that one pan — fm6's own, every voice's
   // (language.md §16).
   words: words(/^(?:RANGE|LOOP)_/, "PAN"),
+  // That pan is the DAC's, every voice's at once: no voice's note steps it.
+  macros: words(),
   settings: [":pcm-voices"],
   bank: "mmb",
   // The FM channel its voices sound on (fm6's DAC): busy while one plays.

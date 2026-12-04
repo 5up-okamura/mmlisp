@@ -109,13 +109,15 @@ export const PCM_POINT_TARGETS = new Set(["RANGE_START", "RANGE_END", "RANGE_LEN
 export const PCM_PITCH_KEYWORD = { NOTE_PITCH: ":pitch", NOTE_SEMI: ":semi" };
 
 // What a (macro …) can drive on a pcm track: a retrigger (`:keyon` plays the
-// blob again from its start — a roll) and the voice's level. The rest are
-// chip registers a soft-mixed voice does not have.
+// blob again from its start — a roll), the voice's level, the pitch words
+// where its part pitches the voice, and the words its part writes while a
+// voice sounds (parts.js `macros`).
 export const PCM_MACRO_TARGETS = new Set(["KEYON", "VEL", "VOL"]);
-export const PCM_MACRO_ARG_KEYS = ["keyon", "velMacro", "vol"];
+export const pcmTakesMacro = (trackState, irTarget) =>
+  PCM_MACRO_TARGETS.has(irTarget) || PCM_PITCH_TARGETS.has(irTarget) ||
+  !!(trackState?.part?.macros ?? trackState?.part?.words)?.(irTarget);
 // A part that pitches its voice (parts.js `pitch`) takes the pitch words
 // but :snap, and their macros.
-export const PITCHED_PCM_MACRO_ARG_KEYS = [...PCM_MACRO_ARG_KEYS, "pitchMacro", "note_semi"];
 export const pcmTakesPitch = (trackState, irTarget) => !!trackState?.part?.pitch && irTarget !== "SNAP";
 
 export function pcmRejectsPitch(trackState, what, diagnostics, src, trackName, irTarget = "NOTE_PITCH") {
@@ -198,15 +200,13 @@ export const TARGET_SYMBOLS = {
   SSG_MIX: { tone: 0, noise: 1, both: 2, env: 3 },
 };
 
-// Macro targets that accept the `*` (multiplicative) modifier: each has a
-// per-note/channel static base its macro values scale. Offset targets
-// (NOTE_PITCH/NOTE_SEMI) and discrete ones (PAN/KEYON/...) have no base, so
-// `*` is rejected there.
+// A macro's + and * need a base the driver does not read each frame: :vel's is
+// the note's velocity, baked here at its note-on, so it takes both. The pitch
+// offset is the macro descriptor's one additive bit (mmb.md), composed by the
+// driver, so :pitch and :semi take +; * on a signed offset means nothing. Any
+// other target would have the driver read the live register at every macro
+// frame, so a macro there writes values only (inline `:tl1+` is one write).
 export const OP_BASE_TARGETS = new Set(["VEL"]);
-
-// Offset targets carry a runtime base (the channel's live pitch offset), so `+`
-// composes the macro with it — resolved in the player, not baked here like VEL.
-// `*` has no meaningful multiply of a signed offset and stays rejected.
 export const OP_ADD_TARGETS = new Set(["NOTE_PITCH", "NOTE_SEMI"]);
 
 // Split a trailing arithmetic operator off a keyword/atom:
