@@ -300,3 +300,28 @@ register log and MIDI is byte for byte (how `:gate-ratio` was checked).
 
 The survey is wide: fanning it out a layer an agent is the user's to ask
 for ("use a workflow"), not ours to start.
+
+## Audio import and sample effects in the panel — agreed, not built (2026-12-05)
+
+- **File > Import > Audio as … becomes a session**: the decoded audio and
+  the settings are kept, the result is heard, then inserted — today a
+  result the user dislikes means picking the file again. On a PC it is in
+  the panel (the editor stays in view, so the cursor picks where Insert
+  writes), on a phone a modal with the same controls, as the Logical Editor
+  is split. The test for panel or modal is the user's: does the editor have
+  to be seen. The session holds the panel until Insert or close. The FM
+  voice search's candidates go there too. A pre-effect chain on the source
+  is `:fx`'s own table (sample-fx.js runs on float).
+- **Its controls show by mode**: a CSM-only parameter is shown while no CSM
+  is chosen today; a control is there only when the chosen mode uses it.
+- **`:fx` in the panel, under a def-pcm's wave**: the chain as tabs. No
+  effect: an add button. Each effect a tab; the chosen tab's controls alone
+  are shown, generated from `SAMPLE_EFFECTS`; choosing the shown tab again
+  closes it. Add and remove are in the UI (a phone should not need the
+  text); reorder is drag and drop, the app's first, and waits. A bypass
+  would be the language's to add first, and is not asked for.
+- The cursor entering an effect's form chooses its tab, and that is the
+  only link: a tab never moves the cursor (on a phone the editor would
+  scroll and the keyboard rise; closing a tab would have nowhere to put
+  it), and after the entry the tabs are the UI's own state.
+- Build the `:fx` tabs first: the import session reuses them.

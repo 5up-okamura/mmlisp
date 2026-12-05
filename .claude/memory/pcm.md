@@ -40,3 +40,66 @@
 
 - Reverse at playback: zero bank cost but a new piece in every layer; worth
   it only if a composer wants direction as a performance control.
+
+## PCM on FM operators — designed, not built (2026-12-05)
+
+The user stopped this at the design ("設計までにする"). The language below is
+agreed; nothing of it is in the compiler, the players or the driver.
+
+**The method.** An operator at F-number 0 holds its phase, so it puts out a
+DC level and its TL is a DAC: 0.75 dB steps, 255 × 2^(−TL/8) on the
+channel's 9-bit output, a write heard on the next sample. Measured on
+Nuked-OPN2 only (the channel buffer; no ladder effect there):
+
+- At F-number 0 from key-on the phase is 0: a lone carrier gives 0, a
+  modulator → carrier pair 19 of 255 (18 levels) whatever the feedback (FB
+  5 and up oscillates), a three-operator chain 255 with the middle TL at 2.
+- Stopped while it runs (key-on at a low F-number, F-number 0 written when
+  the phase is at a peak) one operator gives ±255: 49 levels a polarity.
+  Two operators stopped at opposite peaks play a sample's positive and
+  negative halves — a companded DAC. Against the source at 10.1 kHz: about
+  32 dB whatever the level (the DAC 35–47 dB, and under the two operators
+  in a quiet tail); one operator with a bias 15–26 dB. By ear the user
+  could not tell the two operators from the DAC, and found one operator
+  usable for some sounds.
+- Key-on puts the phase back to 0, so the hold is lost; an operator let run
+  and stopped again stops wherever it is. The peaks were reached 121 and
+  377 chip samples after key-on at F-number 1024 block 2 (2.3 and 7 ms).
+  Opposite peaks on a channel with one F-number: MUL 1 against MUL 3, or
+  the operators keyed half a period apart (not tried).
+- Four carriers at full level clip at the channel's ±256.
+- What the FM words do under it (all found good by ear): the held
+  operators let run at a note is a ring modulation; a modulator running
+  under held carriers multiplies the sample by a tone, its depth the
+  modulator's TL; the sample on held modulators under running carriers is
+  a phase modulation, whose tone sounds on through silence. A held operator
+  beside a running one needs FM3's own F-numbers; elsewhere a channel's
+  operators all hold or all run.
+
+**The language, as agreed.**
+
+- `fmN-pcmK` (N 1–6, K 1–4): a sample voice on channel N, a pcm track in
+  every rule — a sample name binds, `:mode`, the range and loop words, the
+  `:keyon` / `:vel` / `:vol` macros, a note baked at its pitch (c4 the
+  sample's own; the user wanted no resample, and took the pcm rule over a
+  note letter that means nothing).
+- `def-fm`'s `:pcmK [ops]`: the operators voice K plays on — two are the
+  positive and the negative half, one is the whole sample on a bias. The
+  digit is the voice's, as the track's name has it, not an operator's.
+- Pitch stays where it is: a held operator stands still until a note gives
+  it one — `fmN`'s notes (every operator of the channel), `fm3-N`'s (its
+  own). So the sample's rhythm and the pitch's are two tracks'.
+- A sample's operator is never keyed (a note writes its F-number only; the
+  other operators key as ever), and one that ran is held again where the
+  patch is named again.
+- Its `:tlM` is the voice's level at full scale, `:vel` / `:vol` add to the
+  TL (0.75 dB, against the DAC voices' 6 dB rungs); `:pan` is the
+  channel's; the voices of a channel sum and clip, the headroom the
+  composer's. With CSM (Timer A keys every operator): a compile error.
+
+**Not known.** The hold on hardware. The Z80's load: a voice saves the
+mix's saturating add and pays an address and a data write a sample (and
+moves the DAC off its latched `$2A`), its block edges (start, loop, end)
+as a DAC voice's — guessed a little under the ~105 cycles a mixed voice
+adds, so voices × rate is about what it is now (some 3 at 10 kHz), not 24.
+Measure on a copy of the generator before promising a voice count.
