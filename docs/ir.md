@@ -710,7 +710,7 @@ write.
 | `FM_SSG1`–`FM_SSG4` | 0–15         | 0x90+op. `:ssg1`–`:ssg4`, inline, as a macro or in a voice def. |
 | `FM_DT2_1`–`FM_DT2_4` | 0–3        | `x68k`: the YM2151's DT2, 0xC0+slot bits 7–6. `:dt2-1`–`:dt2-4`, inline, as a macro or in a voice def. |
 | `FM_AMEN1`–`FM_AMEN4` | 0–1        | 0x60+op bit 7.                                               |
-| `FM_VEL1`–`FM_VEL4` | −1, 0–16     | No register: the operator's velocity sensitivity in sixteenths (`:vel1 0.5` → 8), composed into its TL; −1 is the role's own (16 on a carrier, 0 on a modulator). PARAM_SET only. A score that writes one anywhere has every voice emit all four after its other params, −1 where it sets none (language.md §6). |
+| `FM_VEL1`–`FM_VEL4` | 0–15, −128   | No register: the operator's velocity sensitivity, fifteenths of the velocity offset composed into its TL; −128 is the role's own (15 on a carrier, 0 on a modulator), which only a voice writes. A score that writes one anywhere has every voice emit all four after its other params, −128 where it sets none (language.md §6). |
 
 CSM rate is not a PARAM target (own `CSM_RATE` command; 52–53270 Hz). A
 track takes only the targets its channel's part has (`live/src/machine/chips/parts.js`

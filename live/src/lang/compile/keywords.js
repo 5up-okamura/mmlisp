@@ -39,9 +39,9 @@ export const SUPPORTED_TARGETS = new Set([
   // a controller a word writes is that word's (namedCc).
   ...Array.from({ length: 128 }, (_, n) => `CC${n}`).filter((_, n) => !(n in NAMED_CC)),
   "PRESSURE",
-  // The FM family's (chips/fm-words.js), the inline-only ones aside.
+  // The FM family's (chips/fm-words.js).
   ...FM_CHANNEL_WORDS.map((w) => w.word),
-  ...opWords(FM_OP_WORDS.filter((w) => !w.inline)).map((w) => w.word),
+  ...opWords().map((w) => w.word),
 ]);
 
 // What a (macro …) may step: the supported targets, the SSG's mixer, which
@@ -49,22 +49,11 @@ export const SUPPORTED_TARGETS = new Set([
 // channel's wave, stepped through def-wave names (its inline :wave a wave).
 export const MACRO_TARGETS = new Set([...SUPPORTED_TARGETS, "SSG_MIX", "WAVE"]);
 
-// Inline-only targets, with no macro form: an operator's velocity
-// sensitivity (below).
-export const INLINE_TARGETS = new Set(opWords(FM_OP_WORDS.filter((w) => w.inline)).map((w) => w.word));
-
-// An operator's velocity sensitivity, `:vel1`–`:vel4` (language.md §6): a
-// ratio 0–1 of the note's velocity offset, carried as sixteenths. A voice
-// param written in a def-fm or inline, never swept: the driver composes it at
-// each level write, so it has no macro, `+`/`*` or `$` form.
-export const VEL_SENS_TARGETS = new Set(opWords(FM_OP_WORDS.filter((w) => w.word === "FM_VEL")).map((w) => w.word));
-const VEL_SENS_KEYWORDS = new Set(opWords(FM_OP_WORDS.filter((w) => w.word === "FM_VEL")).map((w) => w.kw));
-// The IR's value for "the role's own" (16 on a carrier, 0 on a modulator).
-export const VEL_SENS_AUTO = -1;
-// A ratio 0–1 → sixteenths, or null when it is not one.
-export function velSensSixteenths(v) {
-  return typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1 ? Math.round(v * 16) : null;
-}
+// An operator's velocity sensitivity, `:vel1`–`:vel4` (language.md §6):
+// 0–15 of the note's velocity offset, a word as any operator word; a voice
+// writes its four after its registers.
+export const VEL_SENS_TARGETS = new Set(opWords(FM_OP_WORDS.filter((w) => w.level)).map((w) => w.word));
+const VEL_SENS_KEYWORDS = new Set(opWords(FM_OP_WORDS.filter((w) => w.level)).map((w) => w.kw));
 
 // Does the score write a velocity sensitivity anywhere — in a voice, inline,
 // or in a snippet or effect it defines or imports? Then every voice states all
@@ -142,7 +131,6 @@ export const PARAM_SET_TARGETS = new Set([
   ...[...SUPPORTED_TARGETS].filter(
     (t) => t !== "KEYON" && t !== "VEL",
   ),
-  ...INLINE_TARGETS,
   ...PCM_POINT_TARGETS,
 ]);
 
@@ -239,8 +227,7 @@ const BODY_KEYWORDS = new Set(["oct", "len", "gate", "gate-ratio", "gate-cut", "
   "csm-rate", "mode", "vel", "time", "prio", "pcm-voices", "step", "seed", "voice"]);
 export function isLanguageKeyword(name) {
   const t = canonicalTarget(":" + name);
-  return BODY_KEYWORDS.has(name) || SUPPORTED_TARGETS.has(t) || INLINE_TARGETS.has(t) ||
-    PCM_POINT_TARGETS.has(t);
+  return BODY_KEYWORDS.has(name) || SUPPORTED_TARGETS.has(t) || PCM_POINT_TARGETS.has(t);
 }
 
 // Keyword → IR target name (canonicalTarget).

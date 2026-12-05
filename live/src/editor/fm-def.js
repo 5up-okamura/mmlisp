@@ -52,15 +52,11 @@ export const ALG_LAYOUT = [
 // the OPN's, DT2 the OPM's, WS / EG / KSL / VIB the OPLL's, and the OPLL
 // has two operators, op1's TL alone.
 // In the panel's order (the envelope's first), each row the FM family's
-// word (src/ir/fm-words.js): its range, label and regs field. VEL's
-// slider runs 0–1 in sixteenths (language.md §6), not its -1 "the role's own".
+// word (src/ir/fm-words.js): its range, label and regs field.
 export const OP_PARAMS = ['FM_TL', 'FM_AR', 'FM_DR', 'FM_SL', 'FM_SR', 'FM_RR', 'FM_ML', 'FM_DT', 'FM_DT2_', 'FM_KS', 'FM_SSG',
   'FM_WS', 'FM_EG', 'FM_KSL', 'FM_VIB', 'FM_VEL']
   .map((word) => fmOpWord(word))
-  .map((w) => {
-    const vel = w.word === 'FM_VEL';
-    return { key: vel ? 'vel' : w.field, label: w.label, min: vel ? 0 : w.min, max: w.max, param: (op) => `${w.word}${op}` };
-  });
+  .map((w) => ({ key: w.level ? 'vel' : w.field, label: w.label, min: w.min, max: w.max, param: (op) => `${w.word}${op}` }));
 // The rows that are a register value, read and written alike (VEL is a
 // sensitivity, kept as velK with its role's default).
 export const OP_REG_PARAMS = OP_PARAMS.filter((pp) => pp.key !== 'vel');
@@ -126,8 +122,3 @@ export function replaceOrInsertDefParam(defText, defKey, valueText, closePos) {
   return `${defText.slice(0, closePos)}\n  ${defKey} ${valueText}${defText.slice(closePos)}`;
 }
 
-// A velocity sensitivity's sixteenths as the ratio the score writes
-// (`:vel1 0.5`); every sixteenth is an exact short decimal.
-export function velSensText(k16) {
-  return String(k16 / 16);
-}

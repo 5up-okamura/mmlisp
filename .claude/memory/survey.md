@@ -24,13 +24,12 @@ The table the code does not have (probed by compiling each form; Y = accepted, N
 
 | word | value | vector | curve | (macro) | + | * | $slot | symbol |
 |---|---|---|---|---|---|---|---|---|
-| generic chip words (:vol :pan :pitch :duty :noise-rate :env-rate :master, LFO words, :alg :fb :ams :fms, :tl1.. op words, :ccN :pressure, :env) | Y | Y | Y, sweep, from the value now | Y; macro + only :pitch, macro * none | Y | Y | Y | pan left/center/right, lfo-wave saw.., env none, env-rate note; `none` stops a sweep |
+| generic chip words (:vol :pan :pitch :duty :noise-rate :env-rate :master, LFO words, :alg :fb :ams :fms, :tl1.. :vel1.. op words, :ccN :pressure, :env) | Y | Y | Y, sweep, from the value now | Y; macro + only :pitch, macro * none | Y | Y | Y | pan left/center/right, lfo-wave saw.., env none, env-rate note; `none` stops a sweep |
 | song words (:master, LFO words, :noise-rate, :env-rate) and a def-val's :name | Y | Y | Y | Y (moves the song's value while the note sounds) | Y | Y | Y | as above |
 | :vel | Y | Y | Y, read per key-on, needs :from | Y, with + and * | Y | Y | N | N |
 | :oct | Y | Y | Y | N | Y | N | N | N |
 | :gate / :gate-ratio / :gate-cut, :len | Y | Y | Y | N | N | N | N | N |
 | :snap, :lfo-sync, :env-semi / :env-detune, :prog / :bank / :bend-range | Y | Y (:snap: list of lists) | Y | Y | Y | Y | Y | snap none (0) and its class list, lfo-sync on / off, env-semi / -detune none (0) |
-| :vel1-:vel4 | ratio | Y | N | N | N | N | N | N |
 | PCM points (:pcm-* :loop-*) | length | Y | Y, needs :from | N | N | N | N | none |
 | :mode | N (number refused) | Y | N | Y (numbers and symbols) | accidental on md noise | accidental | N | the part's symbols only |
 | :lfo-wave | Y | N ([..] is always the FDS table) | Y | N | Y | Y | Y | saw square triangle noise |
@@ -68,15 +67,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 
 - midi-plan.js takes a note's mask at its on (`lineAt(snap, n.on)`) and scales its bends by the range then: a `:snap` or `:bend-range` moved under a sounding note (an inline write, a sweep, a macro's later step) does not move that note's bend, where the chip players move the sounding note at once (language.md §5.3).
 
-### lang-words 12 — :vel1-:vel4 are fixed at compile time [driver-load]
-
-- Where: live/src/lang/compile/keywords.js:55-59;  live/src/lang/compile/params.js:259-275
-- Rule: An operator word takes curve, macro, +, *, $slot.
-- Exception: Value and vector only; the rest E_PARAM_VALUE / E_MACRO_TARGET.
-- Evidence: keywords.js:57-58: 'the driver composes it at each level write'. language.md §6 (747-749) documents every refusal.
-- Proposal: Keep.
-- Check: Reproduced; language.md:747-752 documents each refusal.
-
 ### lang-words 14 — Which of a note's own words has + / * is decided by case labels [unbuilt]
 
 - Where: live/src/lang/compile/track.js:216-232, 259-345;  live/src/lang/compile/per-note.js:309-345, 578
@@ -99,10 +89,9 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 
 - Where: live/src/lang/compile/track.js:207-211;  live/src/lang/compile/per-note.js:625-627, 642-668
 - Rule: A refused form is said where it is written.
-- Exception: `:vel1 [0.5 0.5] :vel1+ 1 c` reports E_PARAM_VALUE when the note reads it; with no note after it, nothing is said. Same for `:snap [[..]] :snap+ 1`.
-- Evidence: Compiled both. live-app.md handoff lists the lead.
+- Exception: A wrong form on a word holding a vector, or a name that is no word, is said only when a note reads it: `:shuffle [[1 2]] :shuffle+ 1`, `:step [1 2]` and `:time [1 2]` are E_UNKNOWN_KEYWORD with a note after and clean without; `:csm-rate [100 200] :csm-rate* 2` and `:pcm-start [0 1] :pcm-start+ 1` E_UNSUPPORTED_TARGET likewise.
+- Evidence: Compiled each with and without a note after (2026-12-06). `:step` and `:time` pass because BODY_KEYWORDS (keywords.js) counts them as known.
 - Proposal: Falls out of the table: addWriting checks the word's op forms at the write.
-- Check: Reproduced (`:vel1 [..] :vel1+ 1`, `:snap [[..]] :snap+ 1`: said with a note after, silent without; `:tempo*` is a word since 2026-12-04). The same hole covers names that are not words at all: `:step [1 2]` and `:time [1 2]` with no note after compile clean, because BODY_KEYWORDS (keywords.js:238-239) counts them as known. Lines: per-note.js:350-352 and 367-398.
 
 ### lang-words 18 — :lfo-wave [...] is the FDS's table on every machine [history ✗]
 

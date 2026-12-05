@@ -90,7 +90,7 @@ export const PCM_POINT_TARGETS = new Set(["LOOP_START", "LOOP_END", "LOOP_LEN",
 export const OP_MACRO_MAP = [
   ["pan", "PAN"],
   // The FM family's (chips/fm-words.js): a macro's key is its word lower-cased.
-  ...[...FM_CHANNEL_WORDS, ...opWords(FM_OP_WORDS.filter((w) => !w.inline))].map((w) => [w.word.toLowerCase(), w.word]),
+  ...[...FM_CHANNEL_WORDS, ...opWords()].map((w) => [w.word.toLowerCase(), w.word]),
 ];
 
 // The NOTE_ON macro args that step a word by its track's own write

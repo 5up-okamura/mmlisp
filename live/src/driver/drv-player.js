@@ -674,11 +674,16 @@ export class DrvPlayer {
   }
 
   // ── Level composition (driver.md §7; integer end-to-end) ────────────────
-  // An operator's velocity sensitivity in sixteenths (language.md §6): its
-  // own (`velk1` holds it plus one, so a fresh operator is unset), else the
-  // role's — 16 on a carrier, 0 on a modulator.
+  // An operator's velocity sensitivity (language.md §6), 0–15: its own
+  // (`velk1` holds it plus one, so a fresh operator is unset), else the
+  // role's — 15 on a carrier, 0 on a modulator.
+  _velSens(o, carrier) {
+    return o.velk1 ? o.velk1 - 1 : carrier ? 15 : 0;
+  }
+  // The same in sixteenths, as the level's sum takes it: the nearest to k/15.
   _velK(o, carrier) {
-    return o.velk1 ? o.velk1 - 1 : carrier ? 16 : 0;
+    const k = this._velSens(o, carrier);
+    return k + (k >> 3);
   }
   // An operator's composed TL. At sensitivity 16 a carrier is _carrierTl; any
   // other sensitivity holds the sum in 64ths of a step (vel × k, the faders ×
@@ -1944,10 +1949,9 @@ export class DrvPlayer {
       }
       case target >= TARGET_ID.FM_VEL1 && target <= TARGET_ID.FM_VEL4: {
         // Velocity sensitivity: no register of its own, it re-composes the
-        // operator's level. 0–16 sixteenths; anything else (-1) is the role's.
+        // operator's level. 0–15; -128, a voice's, is the role's own.
         const { idx, op } = opFor(TARGET_ID.FM_VEL1);
-        const k = value & 0xff;
-        op.velk1 = k <= 16 ? k + 1 : 0;
+        op.velk1 = value === -128 ? 0 : (value < 0 ? 0 : value > 15 ? 15 : value) + 1;
         op.tl = this._opLevel(ch, idx, regs.algorithm);
         this._ym(port, 0x40 + OP_ADDR_OFFSET[idx] + off, op.tl);
         return;
@@ -3083,6 +3087,10 @@ export class DrvPlayer {
       if (target === TARGET_ID.PAN) return regs.pan ?? 0; // a sweep without :from, a + or a * starts from it
       if (target >= TARGET_ID.FM_TL1 && target <= TARGET_ID.FM_TL4)
         return regs.ops[target - TARGET_ID.FM_TL1].voicedTl;
+      if (target >= TARGET_ID.FM_VEL1 && target <= TARGET_ID.FM_VEL4) {
+        const idx = target - TARGET_ID.FM_VEL1;
+        return this._velSens(regs.ops[idx], (fc === 2 && this._fm3Ops) || fmCarrierOpsForAlg(regs.algorithm & 7).includes(idx)); // (_fm3OpTl)
+      }
       // Op-param fields (AR/DR/SR/RR/SL/KS/ML/DT/SSG/AMEN, 0x16..0x3D), as
       // mmlispseq.c read_param reads them: the family selects the field, the
       // low 2 bits the operator, from the state the driver already keeps — so

@@ -18,7 +18,7 @@
 import { settleWrites } from "../machine/chips/settle.js";
 import { toSlotValue, snapNote, WAVE, waveEval, waveSlots, waveSteps } from "../ir/ranges.js";
 import { midiToHz, pitchToMidi } from "../ir/pitch.js";
-import { velK, levelSteps, levelGain, VOL_UNITY } from "../ir/levels.js";
+import { velK, velKRole, VEL_K_AUTO, levelSteps, levelGain, VOL_UNITY } from "../ir/levels.js";
 import { sampleCurveUnit } from "../ir/curves.js";
 import { buildChannelRegState, fmCarrierOpsForAlg } from "../machine/chips/opn-regs.js";
 import { KEY_OFF_LEAD_SECS, KEY_ORDER_EPS_SECS, HOLD_FRAMES, expandLoops, trackFlow, tempoMap } from "../ir/timing.js";
@@ -2365,11 +2365,12 @@ export class IRPlayer {
     if (!regs) return 0;
     const t = String(target || "").toUpperCase();
     // An FM word's field, by its entry (ir/fm-words.js) as _applyParam writes
-    // it: the TL's is the voiced level the composition starts from; the
-    // velocity sensitivity has no value to read.
+    // it: the TL's is the voiced level the composition starts from; a
+    // velocity sensitivity its voice does not set is the role's own.
     const m = OP_TARGET.exec(t);
     const ow = m && fmOpWord(m[1]);
-    if (ow) return ow.inline ? 0 : (regs.ops[+m[2] - 1]?.[ow.field === "tl" ? "voicedTl" : ow.field] ?? 0);
+    if (ow?.level) return regs.ops[+m[2] - 1]?.velK ?? velKRole((ch === 2 && this._fm3Ops) || this._carrierOps(regs).includes(+m[2] - 1)); // (_fm3OpTl)
+    if (ow) return regs.ops[+m[2] - 1]?.[ow.field === "tl" ? "voicedTl" : ow.field] ?? 0;
     const cw = fmChannelWord(t);
     if (cw) return regs[cw.field] ?? 0;
     switch (t) {
@@ -2410,10 +2411,10 @@ export class IRPlayer {
     if (ow) {
       const opIdx = +op[2] - 1, o = regs.ops[opIdx];
       if (ow.field === "velK") {
-        // Velocity sensitivity (sixteenths, -1 = the role's own): no register
-        // of its own.
+        // Velocity sensitivity (0–15; VEL_K_AUTO, a voice's, the role's
+        // own): no register of its own.
         const v = Math.round(value);
-        o.velK = v >= 0 && v <= 16 ? v : undefined;
+        o.velK = v === VEL_K_AUTO ? undefined : Math.max(ow.min, Math.min(ow.max, v));
       } else {
         // TL is the voiced (timbre) level, the base vel/vol/master attenuate from.
         set((v) => { o[ow.field === "tl" ? "voicedTl" : ow.field] = v; }, ow.min, ow.max);

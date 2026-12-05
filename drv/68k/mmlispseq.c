@@ -138,7 +138,7 @@ enum {
   T_RANGE_START = 0x46,
   T_RANGE_END = 0x47,
   T_RANGE_LEN = 0x48,
-  T_FM_VEL1 = 0x49, /* FM_VEL1-FM_VEL4: velocity sensitivity, -1 = the role's */
+  T_FM_VEL1 = 0x49, /* FM_VEL1-FM_VEL4: velocity sensitivity, -128 = the role's */
   T_VAL0 = 0x50, /* VAL0-VAL15: the value slots as write targets */
   T_VAL15 = 0x5f
 };
@@ -433,10 +433,15 @@ MML_HOT uint8_t carrier_tl(const MMLSeq *s, uint8_t voiced_tl, uint8_t vel, uint
   int tl = voiced_tl + ((off4 + (off4 >= 0 ? 2 : -2)) >> 2);
   return (uint8_t)clampi(tl, 0, 127);
 }
-/* An operator's velocity sensitivity in sixteenths: its own (`velk1`, the
- * channel's byte for it, holds it plus one), else the role's. */
+/* An operator's velocity sensitivity, 0-15: its own (`velk1`, the channel's
+ * byte for it, holds it plus one), else the role's. */
+static int op_vel_sens(uint8_t velk1, int carrier) {
+  return velk1 ? velk1 - 1 : carrier ? 15 : 0;
+}
+/* The same in sixteenths, as the level's sum takes it: the nearest to k/15. */
 static int op_velk(uint8_t velk1, int carrier) {
-  return velk1 ? velk1 - 1 : carrier ? 16 : 0;
+  int k = op_vel_sens(velk1, carrier);
+  return k + (k >> 3);
 }
 /* An operator's composed TL. At sensitivity 16 a carrier is carrier_tl; any
  * other holds the sum in 64ths of a step (vel x k, the faders x 16) and rounds
@@ -1053,9 +1058,9 @@ static void param_set_ex(MMLSeq *s, int ch, int target, int value, int force) {
   uint8_t oo = (uint8_t)(MML_OP_ADDR_OFFSET[idx] + off);
   if (OPRANGE(T_FM_TL1) || OPRANGE(T_FM_VEL1)) {
     /* A sensitivity has no register of its own: it re-composes the level.
-     * 0-16 sixteenths; anything else (-1) is the role's own. */
+     * 0-15; -128, a voice's, is the role's own. */
     if (OPRANGE(T_FM_TL1)) o->voiced_tl = (uint8_t)clampi(value, 0, 127);
-    else c->velk1[idx] = (uint8_t)((value & 0xff) <= 16 ? (value & 0xff) + 1 : 0);
+    else c->velk1[idx] = (uint8_t)(value == -128 ? 0 : clampi(value, 0, 15) + 1);
     o->tl = op_level(s, ch, idx, c->algorithm);
     ym(s, port, (uint8_t)(0x40 + oo), o->tl);
   } else if (OPRANGE(T_FM_AR1) || OPRANGE(T_FM_KS1)) {
@@ -1134,6 +1139,9 @@ static int read_param(const MMLSeq *s, int ch, int target) {
     if (target == T_PAN) return c->pan; /* a sweep without :from, a + or a * starts from it */
     if (target >= T_FM_TL1 && target <= T_FM_TL1 + 3)
       return c->ops[target - T_FM_TL1].voiced_tl;
+    if (target >= T_FM_VEL1 && target <= T_FM_VEL1 + 3)
+      return op_vel_sens(c->velk1[target - T_FM_VEL1], (fc == 2 && s->fm3_ops) || /* (fm3_op_tl) */
+                         ((MML_CARRIER_MASK[c->algorithm & 7] >> (target - T_FM_VEL1)) & 1));
     if (target >= T_FM_AR1 && target <= T_FM_AMEN4) {
       int fam = (target - T_FM_AR1) >> 2, op = (target - T_FM_AR1) & 3;
       const MMLOp *o = &c->ops[op];

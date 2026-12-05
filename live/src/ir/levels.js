@@ -1,5 +1,6 @@
 // The level model every voice shares: :vel, :vol and the master as signed
 // dB offsets, summed, then taken to a chip's steps at the write.
+import { fmOpWord } from "./fm-words.js";
 
 // ---------------------------------------------------------------------------
 // Unified level model — additive dB offsets
@@ -35,15 +36,20 @@ export function sumLevelOffsets(...offs) {
   for (const o of offs) off4 += Math.round(o * 4);
   return (off4 + (off4 >= 0 ? 2 : -2)) >> 2;
 }
-// An operator's velocity sensitivity (language.md §6, `:vel1`–`:vel4`), in
-// sixteenths: 16 takes the note's whole velocity offset, 0 none of it.
-// VEL_K_AUTO, what a voice that does not set it carries, is the role's own:
-// 16 on a carrier (and on every operator in CH3's special mode), 0 on a
-// modulator — the level model every voice had before the key existed.
+// An operator's velocity sensitivity (language.md §6, `:vel1`–`:vel4`): the
+// word holds 0–15 (VEL_K_MAX takes the note's whole velocity offset, 0 none
+// of it), and the level's sum takes it in sixteenths — velK, the nearest to
+// k/15. VEL_K_AUTO, what a voice that does not set it writes, is the role's
+// own: the whole offset on a carrier (and on every operator in CH3's special
+// mode), none on a modulator.
 export const VEL_K_UNITY = 16;
-export const VEL_K_AUTO = -1;
+export const VEL_K_MAX = 15;
+export const VEL_K_AUTO = fmOpWord("FM_VEL").auto;
+export const velKRole = (carrier) => (carrier ? VEL_K_MAX : 0);
+/** The word's value (0–15, else the role's own) in sixteenths. */
 export function velK(k, carrier) {
-  return k >= 0 && k <= VEL_K_UNITY ? k : carrier ? VEL_K_UNITY : 0;
+  if (!(k >= 0 && k <= VEL_K_MAX)) k = velKRole(carrier);
+  return k + (k >> 3);
 }
 
 /**

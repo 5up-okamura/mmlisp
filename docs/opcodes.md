@@ -375,7 +375,7 @@ same bounds.
 | 0x46 | RANGE_START | 2     | 0..0x7F00      | PCM range start (`:pcm-start`) → the next START |
 | 0x47 | RANGE_END   | 2     | 0..0x7F00      | PCM range end (`:pcm-end`) → a shot's, and a released loop note's, END |
 | 0x48 | RANGE_LEN   | 2     | 0..0x7F00      | PCM range length (`:pcm-len`); end = range start + this |
-| 0x49–0x4C | FM_VEL1–4 | 1   | −1, 0..16      | velocity sensitivity in sixteenths → composed TL (driver.md §7); −1 = the role's own |
+| 0x49–0x4C | FM_VEL1–4 | 1   | 0..15, −128    | velocity sensitivity → composed TL (driver.md §7); −128 = the role's own |
 | 0x4D | LFO_SYNC    | 1     | 0..1           | `:lfo-sync`: 1 = the channel's key-ons restart the LFO (YM $22 off, then on at its rate, ahead of the $28) |
 | 0x4E | NOISE_RATE  | 2     | 1..1023        | `:noise-rate`: the PSG's tone 3 period ($C0 latch + data), the noise's in NOISE_MODE 3 and 7; 9 before any write |
 | 0x4E–0x4F | —      | —     | —              | reserved                           |

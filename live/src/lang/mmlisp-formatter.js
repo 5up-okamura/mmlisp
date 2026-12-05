@@ -377,7 +377,7 @@ function formatList(node) {
     // Two rows align when their keys, trailing digits stripped (so
     // :ar1/:ar2/… group as one table), are the same list — or one list is a
     // prefix of the other: an operator row that carries a key the others do
-    // not (`:vel3 0.25` after op3's params) still lines up on what they
+    // not (`:vel3 4` after op3's params) still lines up on what they
     // share, and its extra pairs follow unaligned.
     const keyList = (g) => g.parts.map((p) => p.keyText.replace(/\d+$/, ""));
     const isPrefix = (a, b) => a.length <= b.length && a.every((k, i) => k === b[i]);

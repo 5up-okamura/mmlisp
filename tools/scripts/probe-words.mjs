@@ -33,6 +33,8 @@ const WORDS = {
   pitch: ["50", "-30", ["0", "200"], ["fm1", "fm3-1", "sqr1"]],
   semi: ["5", "-3", ["0", "12"], ["fm1", "fm3-1", "sqr1"]], // the pitch in semitones: a slot ×100 in the driver
   tl1: ["20", "40", ["0", "60"], ["fm1"]],
+  vel1: ["8", "4", ["0", "15"], ["fm1", "fm3-1"]],
+  vel4: ["8", "4", ["0", "15"], ["fm1"]],
   fb: ["2", "5", ["0", "7"], ["fm1"]],
   "lfo-rate": ["3", "6", ["0", "8"], ["fm1", "sqr1", "pcm1"]],
   snap: ["2192", "2184", ["0", "4095"], ["fm1", "fm3-1", "sqr1"]], // masks without c: every note snaps

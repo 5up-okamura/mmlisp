@@ -2,11 +2,12 @@
 // resolved and emitted, a def-wave's expression folded to its steps.
 
 import { sampleCurveUnit } from "../../ir/curves.js";
+import { VEL_K_AUTO } from "../../ir/levels.js";
 import { WAVE, waveSteps, waveCombine } from "../../ir/ranges.js";
 import { makeEvalCtx, exprHasValRef, CURVE_NAMES, parseCurveSpec } from "./curves.js";
 import { pushDiag, nodeSrc, atomValue, parseNumberLike } from "./diag.js";
 import { expandNode } from "./expand.js";
-import { canonicalTarget, VEL_SENS_TARGETS, velSensSixteenths, targetLacks, VEL_SENS_AUTO, keywordOf } from "./keywords.js";
+import { canonicalTarget, VEL_SENS_TARGETS, targetLacks, keywordOf } from "./keywords.js";
 import { evalValue, makeEnv } from "../mmlisp-eval.js";
 import { fmInitVoice, FM_CHANNEL_WORDS, opWords, FM_OP_WORDS } from "../../ir/fm-words.js";
 
@@ -255,7 +256,7 @@ export function warnWaveLen(trackState, name, data, src, diagnostics, trackName)
 // takes them as PARAM_SETs after the voice (mmb.md §11).
 const VOICE_KEYS = [
   ...FM_CHANNEL_WORDS.filter((w) => !w.track).map((w) => w.word),
-  ...opWords(FM_OP_WORDS.filter((w) => !w.inline)).map((w) => w.word),
+  ...opWords(FM_OP_WORDS.filter((w) => !w.level)).map((w) => w.word),
   ...VEL_SENS_TARGETS,
 ];
 const VOICE_KEY_SET = new Set(VOICE_KEYS);
@@ -320,13 +321,7 @@ export function resolveVoices(typedDefs, defs, paramDefs, diagnostics, velSens =
           (Math.round(v.value) < 0 || Math.round(v.value) > 127))
         err("E_VOICE_VALUE", `:key takes a MIDI note 0..127, got ${Math.round(v.value)}`,
           nodeSrc(td.items[k + 1]));
-      else if (v?.kind === "scalar" && VEL_SENS_TARGETS.has(target)) {
-        const k16 = velSensSixteenths(v.value);
-        if (k16 === null)
-          err("E_VOICE_VALUE", `${kw} takes a ratio 0..1 of the velocity, got ${v.value}`,
-            nodeSrc(td.items[k + 1]));
-        else kwMap.set(target, k16);
-      } else if (v?.kind === "scalar") {
+      else if (v?.kind === "scalar") {
         kwMap.set(target, Math.round(v.value));
         // A register this machine lacks: the voice plays without it here
         // (emitVoiceFromKwMap) and keeps it for the machines that have one.
@@ -352,7 +347,7 @@ export function resolveVoices(typedDefs, defs, paramDefs, diagnostics, velSens =
   if (velSens) {
     for (const td of typedDefs.values()) {
       if (td.tag !== "voice" || !td.kwMap) continue;
-      for (const t of VEL_SENS_TARGETS) if (!td.kwMap.has(t)) td.kwMap.set(t, VEL_SENS_AUTO);
+      for (const t of VEL_SENS_TARGETS) if (!td.kwMap.has(t)) td.kwMap.set(t, VEL_K_AUTO);
     }
   }
 }
@@ -369,7 +364,7 @@ function emitVoiceFromKwMap(kwMap, tick, events, src, part = null, machine = nul
   for (const target of VOICE_KEYS) {
     let value = kwMap.get(target);
     if (part && !part.words(target)) {
-      if (value !== undefined && value !== 0 && value !== VEL_SENS_AUTO && machine?.hasWord(target))
+      if (value !== undefined && value !== 0 && value !== VEL_K_AUTO && machine?.hasWord(target))
         dropped ??= keywordOf(target);
       continue;
     }

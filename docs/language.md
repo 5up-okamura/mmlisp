@@ -352,7 +352,7 @@ keywords at the form's first tick.
 | `:gate-ratio` | ratio `0.0`–`1.0`       | Gate as a fraction of the note length (`1.0` = full; above 0 it keeps at least one tick) |
 | `:gate-cut` | length token              | Gate = note length minus this time; a note no longer than it is not cut (full gate). A `:gate` / `:gate-cut` value that is not a length is `E_LENGTH_INVALID` (§7.4), a `:gate-ratio` ratio outside 0–1 `E_GATE_INVALID` |
 | `:vel`     | 0–15                      | Note-on velocity (also `:vel+` / `:vel*`); a curve or a vector moves it note by note (§5.4) |
-| `:vel1`–`:vel4` | ratio `0`–`1`        | An FM operator's velocity sensitivity (§6); a voice param, also in a `def-fm` |
+| `:vel1`–`:vel4` | 0–15                 | An FM operator's velocity sensitivity (§6); an operator word, also in a `def-fm` |
 | `:voice`   | a voice, sample or wave name, or a vector of them | The name written bare, as a word; a vector switches note by note (§5.4) |
 | `:seed`    | 0–4294967295              | The seed of the stochastic curves after it that write none; their draws start that sequence over here (§11.1). `:seed+` / `:seed*` is on the seed in force — the track's, else the score's; with none, `E_PARAM_VALUE` |
 | `:vol`     | 0–31 or curve             | Channel fader → `PARAM_SET` / `PARAM_SWEEP`              |
@@ -366,7 +366,7 @@ keywords at the form's first tick.
 | `:csm-rate`| Hz, curve or `none`       | Timer A rate (`fm3-csm` only, §15); `none` stops it until the next value; `:csm-rate+` / `:csm-rate*` is on the rate running, a sweep where it has got to |
 | `:shuffle` | 1–99, `[w1 … wN]` or `none` | Grid warp: a pair's first share, or a cycle's weights (§5.2) |
 | `:shuffle-base` | length token         | One step of the warped grid (default: sixteenth, §5.2); `:shuffle-base+` adds a length, `:shuffle-base*` scales it by a number |
-| hardware params | value / curve / `none` / `$slot` | `:alg :fb :ams :fms :lfo-rate :tl1`–`:tl4` `:ar :dr :sr :rr :sl :ml :dt :ks :ssg :am`(1–4) — §5.1 |
+| hardware params | value / curve / `none` / `$slot` | `:alg :fb :ams :fms :lfo-rate :tl1`–`:tl4` `:ar :dr :sr :rr :sl :ml :dt :ks :ssg :am :vel`(1–4) — §5.1 |
 
 The gate family decides how *short* a note is inside its slot, never whether
 the next note attacks: **a note keys off at its gate even when that gate fills
@@ -732,38 +732,42 @@ own level and all four compose (§15).
   The hard mute is the fader's.
 
 **Velocity sensitivity — `:vel1`–`:vel4`.** How much of a note's velocity
-reaches each operator, as a ratio `0`–`1` of the `:vel` offset. A voice that
-does not set it keeps the model above: `1` on a carrier, `0` on a modulator.
-Set on a modulator, velocity moves the timbre — a soft note is darker as well
-as quieter, as on a DX7; set below 1 on a carrier, it narrows how far velocity
-moves the level. `:vol` and `:master` are the mix's faders and keep reaching
+reaches each operator, `0`–`15`: `15` is the whole `:vel` offset, `0` none of
+it, `k` its fifteenths. A voice that does not set it keeps the model above:
+`15` on a carrier, `0` on a modulator. Set on a modulator, velocity moves the
+timbre — a soft note is darker as well as quieter, as on a DX7; set below 15
+on a carrier, it narrows how far velocity moves the level. `:vol` and `:master` are the mix's faders and keep reaching
 the carriers alone, whatever the sensitivity — a fader that moved a modulator
 would move the timbre:
 
 ```text
-carrier TL   = voicedTL[op] + k[op]·dVel + dVol + dMaster
-modulator TL = voicedTL[op] + k[op]·dVel          (k 0 by default: the voiced TL)
+carrier TL   = voicedTL[op] + k[op]/15·dVel + dVol + dMaster
+modulator TL = voicedTL[op] + k[op]/15·dVel       (k 0 by default: the voiced TL)
 ```
 
 ```lisp
 (def-fm piano init-fm :alg 4 :fb 5
-  :tl1 28 :vel1 0.5            ; modulator: half the velocity — brighter when struck harder
+  :tl1 28 :vel1 8              ; modulator: half the velocity — brighter when struck harder
   :tl2 0
-  :tl3 32 :vel3 0.25
-  :tl4 0 :vel4 0.75)           ; carrier: a narrower dynamic range than op2
+  :tl3 32 :vel3 4
+  :tl4 0 :vel4 11)             ; carrier: a narrower dynamic range than op2
 
 (fm1 piano :len 8 :vel 15 c :vel 9 e :vel 4 g)
 ```
 
-The value lands in sixteenths (`0.5`, `0.25`, `0.0625` …); one outside 0–1
-is `E_VOICE_VALUE` in a `def-fm` and `E_PARAM_VALUE` inline. It is part of the
-voice: a `def-fm` holds it, an inline write sets it until the next voice, and
-switching to a voice that does not set it returns every operator to its
-role's own — so it follows the algorithm, if a later `:alg` makes a modulator
-a carrier. It is fixed when written: there is no `+`/`*` form, no curve, no
-`$` value (`E_PARAM_VALUE`) and no macro (`E_MACRO_TARGET`). In FM3's
-independent-operator mode (§15) every operator's own is `1`, as each is a
-voice there. `:vel1` on a PSG or PCM track is `E_UNSUPPORTED_TARGET`.
+It is an operator word as `:tl1` is (§5.1): a value, a vector, `+` and `*`,
+a curve, a `$` value, a note's macro — a sounding note's level moves with it
+at once. It is part of the voice too: a `def-fm` holds it, an inline write
+sets it until the next voice, and switching to a voice that does not set it
+returns every operator to its role's own — so it follows the algorithm, if a
+later `:alg` makes a modulator a carrier; a `+` or `*` on the role's own
+reads `15` or `0`. In FM3's independent-operator mode (§15) every operator's
+own is `15`, as each is a voice there. `:vel1` on a PSG or PCM track is
+`E_UNSUPPORTED_TARGET`.
+
+```lisp
+(fm1 piano :len 4 :vel 6 :vel1 (linear 0..15 :len 1) c c c c) ; the soft notes darken over the bar
+```
 
 Authored values are integers — except the ratios after a `*`, such as a
 `:vel*` macro's `[1 0.75 0.5]`, and a velocity: `:vel` (inline, `+`, and a

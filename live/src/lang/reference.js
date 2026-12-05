@@ -459,10 +459,10 @@ export const REFERENCE = [
   {
     name: ':vel1–:vel4 (velocity sensitivity)', aliases: [':vel1', ':vel2', ':vel3', ':vel4', 'velocity sensitivity'],
     cat: 'fm', section: '§6', tracks: FM,
-    syntax: ':vel1–:vel4 0–1',
-    summary: 'How much of a note\'s velocity reaches one operator. Unset, a carrier takes all of it and a modulator none; on a modulator it makes a softer note darker too. vol and master still reach the carriers only. In a def-fm or inline, fixed (no macro, curve or $slot).',
-    insert: ':vel1 0.5',
-    example: '(def-fm keys init-fm :alg 4 :fb 5 :tl1 28 :vel1 0.5 :tl2 0 :tl3 32 :tl4 0)\n(fm1 keys :len 8 :vel 15 c :vel 9 e :vel 4 g e)',
+    syntax: ':vel1–:vel4 0–15  ·  :vel1+ 2  ·  :vel1 (curve …)  ·  (macro :vel1 […])',
+    summary: 'How much of a note\'s velocity reaches one operator. Unset, a carrier takes all of it and a modulator none; on a modulator it makes a softer note darker too. 0–15, 15 all of it. vol and master still reach the carriers only. In a def-fm, or a word as :tl1 is: a value, + and *, a curve, a $slot, a macro.',
+    insert: ':vel1 8',
+    example: '(def-fm keys init-fm :alg 4 :fb 5 :tl1 28 :vel1 8 :tl2 0 :tl3 32 :tl4 0)\n(fm1 keys :len 8 :vel 15 c :vel 9 e :vel 4 g e)',
   },
   {
     name: ':alg :fb :ams :fms', aliases: [':alg', ':fb', ':ams', ':fms', 'algorithm', 'feedback'], cat: 'fm', section: '§10', tracks: FM,

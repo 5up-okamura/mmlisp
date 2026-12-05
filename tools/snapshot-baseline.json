@@ -1841,18 +1841,18 @@
  },
  "drv/tests/m4-vel-sens.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
-  "ir": "e25a8a1489990063",
-  "regs": "a13c426b827b022e",
-  "mmb": "96482ac02c9ad456",
-  "vgm": "22513145dbc43fc5",
+  "ir": "969f3394fcb46d90",
+  "regs": "10d5de930c134597",
+  "mmb": "819bdbfe082d7cc7",
+  "vgm": "518666358d52fb69",
   "mid": "68aa11f9a935551b"
  },
  "drv/tests/m4-vel-sens.mmlisp @pal": {
   "diagnostics": "e3b0c44298fc1c14",
-  "ir": "ee4effe7cf08a4e1",
-  "regs": "a13c426b827b022e",
-  "mmb": "d63d00243696705d",
-  "vgm": "22513145dbc43fc5",
+  "ir": "0b8228fb9f415057",
+  "regs": "10d5de930c134597",
+  "mmb": "f09f609d97a33e83",
+  "vgm": "518666358d52fb69",
   "mid": "1fa820c71215fb7a"
  },
  "drv/tests/m4-voice-hoist.mmlisp": {

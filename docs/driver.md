@@ -846,7 +846,8 @@ addition, quantization once at the write:
 FM  (per carrier op of the current ALG, sensitivity k = 16):
     off4 = vel_tl4[vel] + vol_tl4[vol] + vol_tl4[master]
     TL   = clamp(0, 127, voicedTL[op] + round4(off4))
-FM  (any other k, 0..16 sixteenths; a modulator has no vol/master term):
+FM  (any other k, 0..16 sixteenths — the word's 0..15 as k + (k >> 3);
+     a modulator has no vol/master term):
     off64 = vel_tl4[vel] × k + (vol_tl4[vol] + vol_tl4[master]) × 16
     TL    = clamp(0, 127, voicedTL[op] + round64(off64))
 PSG:
@@ -886,12 +887,16 @@ Rules:
   not volume); CH3 in special mode composes all four, because each operator
   carries its own level (§13.4). Gate: `m4-tl-compose`.
 - **Velocity sensitivity** (`FM_VEL1`–`FM_VEL4`, language.md §6) scales the
-  vel offset per operator, `k` in sixteenths. Unset (`velk1[op]` 0 in
-  `MMLFmCh`, which holds k + 1; beside the operators so `MMLOp` keeps its
-  12-byte stride) it is the role's: 16 on a carrier — the first formula
-  above, unchanged — and 0 on a modulator, which then stays raw. A modulator
+  vel offset per operator. The word holds 0–15 and the sum takes it in
+  sixteenths, `k = v + (v >> 3)`, the nearest to v/15. Unset (`velk1[op]` 0
+  in `MMLFmCh`, which holds the word + 1; beside the operators so `MMLOp`
+  keeps its 12-byte stride; a voice's −128 unsets it) it is the role's: 15 on
+  a carrier — the first formula above, unchanged — and 0 on a modulator,
+  which then stays raw. A write is any operator word's: a PARAM_SET, a
+  sweep's or a macro's step re-composes the level at once, and `read_param`
+  gives the word, the role's where unset. A modulator
   with k > 0 composes its scaled vel and nothing else, and joins the ops every
-  level write recomposes. In CH3's special mode every operator's own is 16.
+  level write recomposes. In CH3's special mode every operator's own is 15.
   The sum at another k is held in 64ths and rounded once, `round64(x) =
   (x ± 32) >> 6`; the multiply is one `muls.w`. Gate: `m4-vel-sens`.
 - **Same-table requirement:** the JS reference and the 68k C use these

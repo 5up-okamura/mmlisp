@@ -17,8 +17,11 @@
 //   label  the Live panel's
 //   min, max  the value's range, clamped at the register write
 //   init   the value `init-fm`, the empty voice, holds; absent: not set
-//   inline an operator word written inline or in a def-fm only, never a
-//          macro's (the velocity sensitivity)
+//   level  an operator word with no register of its own, composed into the
+//          level (the velocity sensitivity): written after a voice's
+//          registers, not among them
+//   auto   a value outside the range that a voice writes for "not set":
+//          the write takes it as it is
 //   track  a channel word that is the track's, not the voice's: no def-fm
 //          key (the OPLL's sustain, a bit of its key register)
 // The order is the order a voice's writes go into the IR.
@@ -51,8 +54,9 @@ export const FM_OP_WORDS = [
   { kw: ":eg", word: "FM_EG", field: "eg", reg: "voice", label: "EG", min: 0, max: 1 },
   { kw: ":ksl", word: "FM_KSL", field: "ksl", reg: "voice", label: "KSL", min: 0, max: 3 },
   { kw: ":vib", word: "FM_VIB", field: "vib", reg: "voice", label: "VIB", min: 0, max: 1 },
-  // Velocity sensitivity in sixteenths (language.md §6); -1 is the role's own.
-  { kw: ":vel", word: "FM_VEL", field: "velK", reg: "tl", label: "VEL", min: -1, max: 16, inline: true },
+  // Velocity sensitivity (language.md §6); a voice that does not set it
+  // writes `auto`, the role's own (ir/levels.js VEL_K_AUTO).
+  { kw: ":vel", word: "FM_VEL", field: "velK", reg: "tl", label: "VEL", min: 0, max: 15, level: true, auto: -128 },
 ];
 
 // An operator's register groups (the words' `reg`), in the order a voice's

@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { EditorState, EditorSelection } from "../../live/vendor/codemirror.js";
 import { fieldsForAtom, findAtomAt, fieldAtOffset, clampField, fmtNum } from "../../live/src/editor/value-fields.js";
-import { ALG_CARRIERS, ALG_EDGES, ALG_LAYOUT, TWO_OP, fmParamToDefKey, replaceOrInsertDefParam, velSensText, defCloseAt, isFmVoiceDefNode } from "../../live/src/editor/fm-def.js";
+import { ALG_CARRIERS, ALG_EDGES, ALG_LAYOUT, TWO_OP, fmParamToDefKey, replaceOrInsertDefParam, defCloseAt, isFmVoiceDefNode } from "../../live/src/editor/fm-def.js";
 import { bracketField, closeOpenBrackets } from "../../live/src/editor/brackets.js";
 import { parse } from "../../live/src/lang/mmlisp-parser.js";
 
@@ -93,9 +93,6 @@ check("the def's text: a word replaced, inserted on its row, or before the )", (
   assert.equal(replaceOrInsertDefParam(def, ":tl3", "20", close), "(def-fm a init-fm :alg 4\n  :ar1 31 :tl1 30\n  :ar2 31\n  :tl3 20)");
   assert.equal(replaceOrInsertDefParam(def, ":fb", "5", close), "(def-fm a init-fm :alg 4\n  :ar1 31 :tl1 30\n  :ar2 31\n  :fb 5)");
   assert.equal(replaceOrInsertDefParam(def, ":fb", "5", -1), def, "no ) known: unchanged");
-  assert.equal(velSensText(16), "1");
-  assert.equal(velSensText(8), "0.5");
-  assert.equal(velSensText(0), "0");
 });
 check("a def-fm found and its ) placed", () => {
   const text = "(def-fm a init-fm :alg 4\n  :tl1 30)\n(fm1 @a c)";

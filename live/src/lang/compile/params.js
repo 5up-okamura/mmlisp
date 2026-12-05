@@ -4,7 +4,7 @@
 
 import { parseCurveSpec, requireCurveFrom, makeEvalCtx } from "./curves.js";
 import { pushDiag, atomValue, parseNumberLike, nodeSrc } from "./diag.js";
-import { targetDiag, canonicalTarget, TARGET_SYMBOLS, FRACTIONAL_TARGETS, opSuffix, velSensSixteenths } from "./keywords.js";
+import { targetDiag, canonicalTarget, TARGET_SYMBOLS, FRACTIONAL_TARGETS, opSuffix } from "./keywords.js";
 import { lengthTokenSeconds } from "./length.js";
 import { lookupBound, evalValue } from "../mmlisp-eval.js";
 
@@ -264,22 +264,4 @@ export function writeSnap(sym, op, valueNode, env, vals, push, diagnostics, src,
     v = { kind: "scalar", value: mask };
   }
   writeParam("SNAP", op, sym, v, push, env, vals, diagnostics, trackName, src);
-}
-
-// An inline `:vel2 0.5`: a ratio 0–1, fixed at compile time, on an FM track.
-export function writeVelSens(target, sym, op, valueNode, env, vals, push, diagnostics, src, trackName, typedDefs) {
-  const err = (code, msg) => pushDiag(diagnostics, "error", code, msg, src, trackName);
-  const ch = String(trackName).split(":")[0];
-  if (ch === "fm3-csm-rate") // a rate source, not a voice (a PSG or PCM track is its part's)
-    return err("E_UNSUPPORTED_TARGET", `${sym} is an FM operator's; ${ch} has none`);
-  if (op) return err("E_PARAM_VALUE", `${sym} is a ratio set as a whole; it has no '${op}' form`);
-  const v = readValue(valueNode, env, valueCtx(target, vals, diagnostics, trackName, src, typedDefs));
-  if (!v) return;
-  const k16 = v.kind === "scalar" ? velSensSixteenths(v.value) : null;
-  if (k16 === null) {
-    const what = v.kind === "scalar" ? v.value : v.kind === "signal" ? "a curve"
-      : v.kind === "runtime" ? "a $value" : `'${v.value ?? v.kind}'`;
-    return err("E_PARAM_VALUE", `${sym} takes a ratio 0..1 of the velocity, fixed at compile time, not ${what}`);
-  }
-  push("PARAM_SET", { target, value: k16 });
 }

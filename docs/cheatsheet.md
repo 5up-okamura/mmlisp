@@ -81,7 +81,7 @@ eighth), `N.` dotted, `N/M` a fraction of a whole note, `Nt` `Nf` `Nms`.
 | `:vel` | 15 | 0–15, 2 dB a step, in eighths (`14.5`); never mutes |
 | `:vel` `:oct` `:gate` `:gate-ratio` `:gate-cut` + a curve or vector | | note by note: a curve at each note's time, `[15 9 12 9]` one a key-on (§5.4) |
 | any other word + a vector | | the word's value, a note reading its next element: `:pan [left right]`, `:tl1 [30 45]`, `:mode [white0 periodic0]`, `:voice [kick hat]`; a `+` / `*` after it is arithmetic on it — `:tl1 [30 45] :tl1+ 5` holds `[35 50]` (§5.4) |
-| `:vel1`–`:vel4` | role | an FM operator's velocity sensitivity, 0–1: carriers 1, modulators 0 unless set (§6) |
+| `:vel1`–`:vel4` | role | an FM operator's velocity sensitivity, 0–15: carriers 15, modulators 0 unless set; a word as `:tl1` is (§6) |
 | `:vol` / `:master` | 31 | 0–31 fader, `0` mutes; `:master` is song-wide |
 | `:tempo` | 120 | BPM, song-wide, from any track; a curve sweeps it |
 | `:pan` | center | `left` `center` `right`, −1..1, a curve, `none`; a chip with pan bits snaps it (§19) |
@@ -111,7 +111,7 @@ intro intro                             ; at the top level: each form appends to
 (def-fm lead init-fm :alg 4 :fb 3 :tl1 30 :tl2 0 :tl3 30 :tl4 0)
 (def-fm lead-dark lead :fb 1)           ; extends lead
 (def-fm thud lead :key 35)              ; c4 sounds at MIDI 35, d two above
-(def-fm keys lead :vel1 0.5)            ; modulator op1 takes half the velocity: softer is darker
+(def-fm keys lead :vel1 8)              ; modulator op1 takes half the velocity: softer is darker
 (def-pcm hit :file "hit.wav")           ; relative to this file (§16)
 (def-val bright 20 0..40 :public)       ; a slot the game / a slider writes, read as $bright (§8)
 (def-val gain 256 0..512 :public)       ; as a factor, :vol* $gain is ×gain/256

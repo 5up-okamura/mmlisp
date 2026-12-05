@@ -527,12 +527,12 @@ full patch or extend one. See
 
 `:vel` normally moves only the carriers, so a softer note is quieter but the
 same colour. `:vel1`–`:vel4` give an operator its own share of the velocity,
-a ratio from 0 to 1. On a modulator it makes a soft note darker as well as
+from 0 to 15 (all of it). On a modulator it makes a soft note darker as well as
 quieter, the way a struck instrument behaves:
 
 ```lisp
 (def-fm keys init-fm :alg 4 :fb 5
-  :tl1 28 :vel1 0.5        ; op1 modulates op2: half the velocity
+  :tl1 28 :vel1 8          ; op1 modulates op2: half the velocity
   :tl2 0
   :tl3 32 :tl4 0)
 

@@ -44,7 +44,7 @@ export const MACRO_TARGET_RANGE = {
 
   // The FM family's, channel and operator (chips/fm-words.js) — an operator
   // word's range is its base's: clampForTarget() strips the trailing digit.
-  ...Object.fromEntries([...FM_CHANNEL_WORDS, ...FM_OP_WORDS].map((w) => [w.word, { min: w.min, max: w.max }])),
+  ...Object.fromEntries([...FM_CHANNEL_WORDS, ...FM_OP_WORDS].map((w) => [w.word, { min: w.min, max: w.max, ...(w.auto != null ? { auto: w.auto } : {}) }])),
 
   // FM panning — bits 7-6 of B4
   PAN: { min: -1, max: 1 },
@@ -156,7 +156,7 @@ export function clampForTarget(target, v) {
   const range =
     MACRO_TARGET_RANGE[target] ??
     MACRO_TARGET_RANGE[target.replace(/\d+$/, "")];
-  if (!range) return v;
+  if (!range || v === range.auto) return v;
   return Math.max(range.min, Math.min(range.max, v));
 }
 

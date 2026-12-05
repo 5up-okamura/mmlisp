@@ -33,7 +33,7 @@
     import { parseMidi, analyzeMidi, defaultMidiOptions, midiToMmlisp, midiDests, GRIDS } from './src/import/import-midi.js';
     import { chipScoreToMidi, heardRoles } from './src/import/import-to-midi.js';
     import { compileForMidi } from './src/midi/midi-plan.js';
-    import { VOL_UNITY, levelGain } from './src/ir/levels.js';
+    import { VOL_UNITY, VEL_K_AUTO, velKRole, levelGain } from './src/ir/levels.js';
 import { pitchToMidi } from './src/ir/pitch.js';
 import { macroFrames, openingBpm as irInitialBpm } from './src/ir/timing.js';
     import { compileMMLisp } from './src/lang/mmlisp2ir.js';
@@ -73,7 +73,7 @@ import { channelForms } from './src/lang/score-text.js';
     import { DEFAULT_THEME_ID, THEMES, contrastPole, colorsForState, THEME_FIELDS, parseHexRGB, toHex6 } from "./src/app/theme-colors.js";
     import { addCursorAt, bracketField, closeOpenBrackets, addCursorVertically, bracketLayer } from "./src/editor/brackets.js";
     import { AC_SNIPPETS, AC_FX_EXAMPLE, AC_DETAIL, scanDefNames, TRACK_KIND_OF_PART, AC_TRACK_SET, matchNames, nameCompletion, AC_WORDS, referenceCtxAt, defCompletion, AC_MUSIC_WORD, closeReferenceOnMove } from "./src/editor/completion-sources.js";
-    import { OP_PARAMS, OP_REG_PARAMS, isFmVoiceDefNode, TWO_OP, ALG_CARRIERS, ALG_LAYOUT, ALG_EDGES, defaultFmRegs, fmParamToDefKey, defCloseAt, velSensText, replaceOrInsertDefParam } from "./src/editor/fm-def.js";
+    import { OP_PARAMS, OP_REG_PARAMS, isFmVoiceDefNode, TWO_OP, ALG_CARRIERS, ALG_LAYOUT, ALG_EDGES, defaultFmRegs, fmParamToDefKey, defCloseAt, replaceOrInsertDefParam } from "./src/editor/fm-def.js";
     import { whitespaceFormatChanges, editorTheme, mmlispHighlight, mmlispMode, summarizeFoldHead, mmlispIndent, mmlispParenFold } from "./src/editor/mmlisp-mode.js";
     import { playheadField, resolvePlayhead, srcToRange, setPlayheadBase, setTrackLine, setSeq, playheadLayer } from "./src/editor/playhead.js";
     import { findAtomAt, fieldsForAtom, NAME_DEF_HEADS, clampField, NOTE_TO_IDX, CHROMA, setBars, fieldAtOffset, fmtNum, barAtOffset, setHover, setLogicalMarks, logicalSharedMark, logicalMark, logicalField, hoverField, barField } from "./src/editor/value-fields.js";
@@ -9770,7 +9770,7 @@ import { channelForms } from './src/lang/score-text.js';
           if (kv.has(k)) o[pp.key] = kv.get(k);
         }
         if (kv.has(`:am${op}`)) o.amen = kv.get(`:am${op}`) ? 1 : 0;
-        if (kv.has(`:vel${op}`)) o.velK = Math.max(0, Math.min(16, kv.get(`:vel${op}`)));
+        if (kv.has(`:vel${op}`)) o.velK = Math.max(0, Math.min(15, kv.get(`:vel${op}`)));
       }
 
       return regs;
@@ -10474,7 +10474,7 @@ import { channelForms } from './src/lang/score-text.js';
           ok = setLiveParamForChannel(pp.param(op), o[pp.key] ?? 0, ch) && ok;
         }
         ok = setLiveParamForChannel(`FM_AMEN${op}`, o.amen ?? 0, ch) && ok;
-        ok = setLiveParamForChannel(`FM_VEL${op}`, o.velK ?? -1, ch) && ok;
+        ok = setLiveParamForChannel(`FM_VEL${op}`, o.velK ?? VEL_K_AUTO, ch) && ok;
       }
       return ok;
     }
@@ -11984,7 +11984,7 @@ import { channelForms } from './src/lang/score-text.js';
       if (!defKey) return false;
       const ctx = _fmCursorDefContext ?? findFmDefAtCursor();
       if (!ctx) return false;
-      const text = /^FM_VEL/.test(paramName) ? velSensText(value) : String(value);
+      const text = String(value);
       if (ctx.readOnly) return false;
       const state = editorView.state;
       const oldText = state.doc.sliceString(ctx.from, ctx.to);
@@ -12284,13 +12284,8 @@ import { channelForms } from './src/lang/score-text.js';
         // A row shows the word it writes: TL the voice's :tl, not the level
         // the note composes from it (vel, :vol, MASTER — the strip shows those).
         for (const pp of OP_REG_PARAMS) setSliderCached(`sl-op${op}-${pp.key}`, `val-op${op}-${pp.key}`, (pp.key === 'tl' ? o.voicedTl ?? o.tl : o[pp.key]) ?? 0);
-        // A voice that does not set it shows the role's own: 1 on a carrier, 0 on a modulator.
-        const velK = o.velK ?? ((ALG_CARRIERS[shownAlg(regs.algorithm ?? 0)] ?? []).includes(op) ? 16 : 0);
-        if (_fmSliderCache[`sl-op${op}-vel`] !== velK) {
-          _fmSliderCache[`sl-op${op}-vel`] = velK;
-          setSlider(`sl-op${op}-vel`, `val-op${op}-vel`, velK);
-          setValueTextById(`val-op${op}-vel`, velSensText(velK));
-        }
+        // A voice that does not set it shows the role's own: 15 on a carrier, 0 on a modulator.
+        setSliderCached(`sl-op${op}-vel`, `val-op${op}-vel`, o.velK ?? velKRole((ALG_CARRIERS[shownAlg(regs.algorithm ?? 0)] ?? []).includes(op)));
         // Redraw the envelope only when one of its parameters changed.
         const envSig = `${o.voicedTl ?? o.tl},${o.ar},${o.dr},${o.sl},${o.d2r},${o.rr}`;
         if (_fmSliderCache[`_env${op}`] !== envSig) {
@@ -13663,7 +13658,7 @@ import { channelForms } from './src/lang/score-text.js';
     window.onOpParam = function(slider) {
       const paramName = slider.dataset.param;
       const val = parseInt(slider.value, 10);
-      setDataBoundDisplayValue(slider, /^FM_VEL/.test(paramName) ? velSensText(val) : val);
+      setDataBoundDisplayValue(slider, val);
 
       const om = slider.id.match(/^sl-op(\d)-/);
       if (om) drawOpEnvelope(+om[1]);

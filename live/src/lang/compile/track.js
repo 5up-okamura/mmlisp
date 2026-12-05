@@ -5,12 +5,12 @@ import { VEL_FINE } from "../../ir/levels.js";
 import { waveSteps } from "../../ir/ranges.js";
 import { compileTimeScalar, makeEvalCtx, readConstNumber, CURVE_NAMES, parseCurveSpec, buildTempoSweepFromCurve, sweepWait, isConstNumberNode, enterTrackSeeds, writeTrackSeed } from "./curves.js";
 import { pushDiag, nodeSrc, atomValue, parseNumberLike, describeNodeToken, pushUnknownDiag, parseIntLike } from "./diag.js";
-import { opSuffix, targetDiag, canonicalTarget, SUPPORTED_TARGETS, INLINE_TARGETS, PCM_POINT_TARGETS, namedCc, PCM_PITCH_TARGETS, pcmRejectsPitch, targetLacks, trackLacks, PARAM_SET_TARGETS, VEL_SENS_TARGETS, TARGET_SYMBOLS, macroKeyword, MACRO_TARGETS, SONG_TARGETS, isLanguageKeyword } from "./keywords.js";
+import { opSuffix, targetDiag, canonicalTarget, SUPPORTED_TARGETS, PCM_POINT_TARGETS, namedCc, PCM_PITCH_TARGETS, pcmRejectsPitch, targetLacks, trackLacks, PARAM_SET_TARGETS, TARGET_SYMBOLS, macroKeyword, MACRO_TARGETS, SONG_TARGETS, isLanguageKeyword } from "./keywords.js";
 import { isPerNoteLengthAtom, isRestAtom, isNoteAtom, resolveLengthNode, parseGateFamily, gateInvalid, framesToTicks, isOctShiftAtom, isVelShiftAtom, parseRestLength, parsePerNoteLength, parseLengthToken } from "./length.js";
 import { extractMacroStep, macroTargetGroup, clearMacroTarget, parseMacroSpec, macroOpOk, applyMacroEntryToState } from "./macros.js";
 import { makeShuffle, emitCsmRateEvent, csmRateNow, isPcmModeSymbol, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote } from "./notes.js";
 import { readTapArgs, resolveTaps } from "./taps.js";
-import { warnEnvLevel, readValue, valueCtx, writeSnap, writeVelSens, writeLfoTable, writePcmPoint, writeParam, semiAsPitch } from "./params.js";
+import { warnEnvLevel, readValue, valueCtx, writeSnap, writeLfoTable, writePcmPoint, writeParam, semiAsPitch } from "./params.js";
 import { emitWave, waveExpr, warnWaveLen, waveIndexOf, emitVoice } from "./voices.js";
 import { makeEnv, evalScalarValue, lookupBound, evalLet, evalFor, evalIf } from "../mmlisp-eval.js";
 import { movingValue, startMoving, writeNumber, endMoving, setOctave, loopOverWords, keyOnElements, startWriting, addWriting, holdsVector, endWriting, isOwnWord, holdLength, endLength, takeLength, REFUSED } from "./per-note.js";
@@ -667,7 +667,7 @@ export function compileChannelBody(
               // :tempo, whichever track carries it (§8).
               const valDef = vals?.get(stem.slice(1));
               const target = valDef ? `VAL${valDef.slot}` : canonicalTarget(stem);
-              if (!valDef && !SUPPORTED_TARGETS.has(target) && !INLINE_TARGETS.has(target) &&
+              if (!valDef && !SUPPORTED_TARGETS.has(target) &&
                   !PCM_POINT_TARGETS.has(target)) {
                 // Unrecognized `:keyword` — a typo or a stray track-header option
                 // used mid-body. Fail loudly instead of dropping it silently.
@@ -726,11 +726,6 @@ export function compileChannelBody(
               if (target === "SNAP") {
                 writeSnap(val, op, items[i], evalEnv, vals, push, diagnostics, nodeSrc(node),
                   trackName, typedDefs);
-                break;
-              }
-              if (VEL_SENS_TARGETS.has(target)) {
-                writeVelSens(target, val, op, items[i], evalEnv, vals, push, diagnostics,
-                  nodeSrc(node), trackName, typedDefs);
                 break;
               }
               if (!op && rawVal === "none" && TARGET_SYMBOLS[target]?.none === undefined) {
