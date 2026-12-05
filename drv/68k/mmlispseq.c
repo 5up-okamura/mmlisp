@@ -878,15 +878,11 @@ static void param_set_ex(MMLSeq *s, int ch, int target, int value, int force) {
     return;
   }
   if (target == T_NOISE_MODE) {
-    /* A macro's step is its note's, over the channel's mode, which every
-     * noise note re-asserts (language.md §5) — written as it steps, through
-     * a rest and a level of 0 as a timbre word's macro runs. */
-    if (force) {
-      psg_byte(s, (uint8_t)(0x80 | (3 << 5) | (value & 7)));
-      return;
-    }
+    /* The channel's mode, which every noise note re-asserts. A macro's step
+     * is written as it steps, through a rest and a level of 0 as a timbre
+     * word's macro runs, and stays as any channel word's (language.md §10). */
     s->noise_mode = (uint8_t)(value & 7);
-    if (s->psg[3].sounding) write_noise_cfg(s);
+    if (force || s->psg[3].sounding) write_noise_cfg(s);
     return;
   }
   if (target == T_GATE) {

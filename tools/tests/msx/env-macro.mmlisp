@@ -1,8 +1,8 @@
 ; msx: the hardware envelope a frame — an attack (a frame of triangle, then
 ; the channel's own level), a buzzer whose loop opens each cycle on a noise
 ; frame (the steps back onto the saw ride it: no restart), a shape that
-; changes mid-note (it starts over), and a note with no macro taking the
-; track's :env back.
+; changes mid-note (it starts over), and a note with no macro keeping the
+; shape the macro left (language.md §10).
 (def-score :target msx :title "msx env macro")
 (def pluck (macro :env [10 none] :vol [31 28 25 22 19 16 13 10 0]))
 (def buzz (macro :mode [#sus noise tone tone tone tone tone]

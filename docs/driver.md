@@ -1544,10 +1544,9 @@ zero. The slot id rides one byte appended after the value blob. This is the
 frame-tier interactive knob — the game writes a slot (`MMLisp_setVal`) and a
 vibrato/tremolo depth follows in real time, at the host-call latency (§3.4).
 
-A **noise macro** is its note's too: a NOISE_MODE macro's steps write the
-PSG's noise control without changing the channel's mode, which the next noise
-note re-asserts — every step, through a rest and a level of 0, as a timbre
-word's macro runs.
+A **noise macro**'s NOISE_MODE steps are the channel's mode, which every
+noise note re-asserts: each step is written as it steps, through a rest and a
+level of 0, as a timbre word's macro runs, and the last one stays.
 
 A **song word's macro** (MASTER, LFO_RATE, NOISE_RATE, VAL0–15) moves the
 live value and leaves the song's alone: its step marks the word moved by its

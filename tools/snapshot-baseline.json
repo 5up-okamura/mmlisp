@@ -1458,17 +1458,17 @@
  "drv/tests/m4-noise-rate.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "da48815c2190a061",
-  "regs": "f6c6f66434baf678",
+  "regs": "49f0ff14302afded",
   "mmb": "351e4264420c772f",
-  "vgm": "8456bda07eb93f94",
+  "vgm": "00e74fcbe20e69ca",
   "mid": "6676af0370c393f1"
  },
  "drv/tests/m4-noise-rate.mmlisp @pal": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "58263aa6ec8122a0",
-  "regs": "f6c6f66434baf678",
+  "regs": "49f0ff14302afded",
   "mmb": "084abed8181a41d3",
-  "vgm": "8456bda07eb93f94",
+  "vgm": "00e74fcbe20e69ca",
   "mid": "d83f7a46bcd576db"
  },
  "drv/tests/m4-pal-frames.mmlisp": {
@@ -2551,8 +2551,8 @@
  "tools/tests/msx/env-macro.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "f6173a840e6f8dbd",
-  "regs": "2dbc2af6375eafc6",
-  "vgm": "7ed08c9e2fc7ff8c",
+  "regs": "13f7703588bdd5e8",
+  "vgm": "72132841efdd2678",
   "mid": "9ecdb168b4fc61a2"
  },
  "tools/tests/msx/env.mmlisp": {

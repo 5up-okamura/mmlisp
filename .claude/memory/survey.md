@@ -60,10 +60,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 
 - `(fm3-1 :len 4 c c _ _ _ _)`: MMLispDRV writes a key-off ($28 = 2) at every rest after the first, the preview none (A/B: `extra-in-b` at each). Not audible (the operator is already off); which side is the rule is not settled. Not in ab-gate's corpus as a case.
 
-### found 2026-12-05 — what a channel word is after its macro ends is two rules [unclear]
-
-- A note's macro leaves an md channel word where its last step put it — `:tl1 20 (macro :tl1 [40 50]) c (macro none) c` plays the second note at TL 50, and :snap, :lfo-sync, :pan, the FM words all do so in MMLispDRV and the preview — while a noise `:mode` macro, the SSG's mixer (`ssg_mix`), a song word's (ruled: back at the next note) and the MIDI plan's :pan / :ccN / :pressure / :prog / :bank / :bend-range put the track's value back at the next note without the macro. language.md §19 says "as every macro it is its note's: the next note without one has the track's … back"; §10 does not say either way for a channel word. One rule is wanted; "back" on md costs the driver a saved value a macro-able channel word (or a restore pass at note-on, as restore_song_words).
-
 ### found 2026-12-05 — a sweep and a macro on one FM word part the preview from the driver [unclear]
 
 - `(fm1 :len 4 :tl1 (linear 0..60 :len 1) (macro :step 4f :tl1 [10 20 30]) c c c c)`: 8 A/B mismatches (A 348 writes, B 281). Not in the words gate (no form has both). :snap and :lfo-sync, stepped in the frame's macro phase by _wordMacros, agree; the FM words' macros (OP_MACRO_MAP, _applyParam at once) are the ones that part.

@@ -692,8 +692,8 @@ Accepted symbolic values:
 
 Default: `white0`. Curve/function outputs are snapped to integer `0..7`.
 Inline `:mode white2` sets the mode as persistent channel state — it holds
-across notes until the next `:mode`. A `:mode` macro (see §14) layers a
-temporary per-note override on top.
+across notes until the next `:mode`. A `:mode` macro (see §14) steps it
+through its note, and its last step stays the channel's mode.
 
 ---
 
@@ -886,7 +886,7 @@ velocity, lowered by the delay's per-tap step.
 
 - The channel starts in `white0`; inline `:mode` sets the persistent mode
   (see §11), and a `:mode` macro writes `NOISE_MODE` for per-frame timbre
-  motion as a temporary override
+  motion, its last step staying the channel's mode
 
 ---
 

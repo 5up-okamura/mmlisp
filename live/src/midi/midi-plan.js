@@ -206,8 +206,8 @@ function pointsIn(pts, a, b) {
 // note's steps move the song's value while it sounds, its track's next note
 // without the macro puts the song's back; every write holds to the next, the
 // later winning. `spans`: every track's notes, { a, on, off, limit, next }.
-// `back` false: a channel's word the macro leaves where its last step put it
-// (:snap, as the players write it).
+// `back` false: a channel's word, which the macro leaves where its last step
+// put it (language.md §10).
 function withNoteMacros(pts, key, spans, ctx, back = true) {
   const moves = [];
   for (const n of spans) {
@@ -401,7 +401,7 @@ function trackEvents(events, ctx, chan, drums, notes) {
   // A word's line with its notes' macros on it (withNoteMacros).
   const spans = noteSpans(events, ctx);
   const macroLine = (target, init, back) => withNoteMacros(line(target, init), target.toLowerCase(), spans, ctx, back);
-  const vol = line("VOL", VOL_UNITY), pan = line("PAN", 0), pitch = line("NOTE_PITCH", 0), snap = macroLine("SNAP", 0, false);
+  const vol = line("VOL", VOL_UNITY), pan = macroLine("PAN", 0, false), pitch = line("NOTE_PITCH", 0), snap = macroLine("SNAP", 0, false);
   const master = ctx.master;
 
   // The notes: their spans, ties summed, a hold to the next note; the voice
@@ -462,7 +462,7 @@ function trackEvents(events, ctx, chan, drums, notes) {
   // `:target midi`'s own words (chips/midi.js), as the score writes them:
   // its program, bank, controllers, pressure and bend range.
   const own = ctx.midiTarget && !drums;
-  const reach = own ? macroLine("BEND_RANGE", 0) : null;
+  const reach = own ? macroLine("BEND_RANGE", 0, false) : null;
   // (A write at tick 0 takes the line's first point: a written point is one
   // past the unwritten value, 0 here, −1 for a program, bank or controller.)
   const reached = reach ? reach.filter(([, v]) => v > 0) : [];
@@ -479,12 +479,12 @@ function trackEvents(events, ctx, chan, drums, notes) {
   if (own) {
     // The bank (CC0 / CC32) ahead of the program it picks from, each where
     // it is written; a write at the loop point again (forced).
-    for (const [t, v, f] of macroLine("BANK", -1).filter(([, v]) => v >= 0)) { ctrl(t, 0, v >> 7, f); ctrl(t, 32, v & 127, f); }
+    for (const [t, v, f] of macroLine("BANK", -1, false).filter(([, v]) => v >= 0)) { ctrl(t, 0, v >> 7, f); ctrl(t, 32, v & 127, f); }
     let last = null;
-    for (const [t, v, f] of macroLine("PROG", -1).filter(([, v]) => v >= 0)) if (v !== last || f) push(t, [st(0xc0), (last = v)], f);
+    for (const [t, v, f] of macroLine("PROG", -1, false).filter(([, v]) => v >= 0)) if (v !== last || f) push(t, [st(0xc0), (last = v)], f);
   }
   // Its controllers (`:cc74`) and pressure: a write, a sweep, a note's macro,
-  // which holds until the next note as a pan macro does.
+  // whose last step stays as any channel word's (language.md §10).
   const ccs = own ? [...new Set([
     ...events.filter((e) => PARAM_CMDS.has(e.cmd) && isCC(e.args?.target)).map((e) => Number(e.args.target.slice(2))),
     ...list.flatMap((n) => Object.keys(n.a).filter((k) => /^cc\d+$/.test(k)).map((k) => Number(k.slice(2)))),
@@ -492,7 +492,7 @@ function trackEvents(events, ctx, chan, drums, notes) {
   const owned = [...ccs.map((n) => ({ target: `CC${n}`, arg: `cc${n}`, bytes: (v) => [st(0xb0), n, v] })),
     ...(own && (events.some((e) => PARAM_CMDS.has(e.cmd) && e.args?.target === "PRESSURE") || list.some((n) => n.a.pressure))
       ? [{ target: "PRESSURE", arg: "pressure", bytes: (v) => [st(0xd0), v] }] : [])]
-    .map((c) => ({ ...c, line: line(c.target, -1), now: null }));
+    .map((c) => ({ ...c, line: macroLine(c.target, -1, false), now: null }));
   for (const c of owned) for (const n of list) n[`w_${c.arg}`] = macroWrites(n.a[c.arg], n, ctx);
 
   // The loop's first note: a player looping between the marks comes back to

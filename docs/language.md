@@ -417,7 +417,8 @@ On the `noise` channel, `:mode` sets the noise mode as **persistent channel
 state**: it emits `PARAM_SET NOISE_MODE`, and every noise note re-asserts the
 current mode. The channel starts in `white0`; `:mode white2` changes it and the
 new mode holds across notes until the next `:mode`. A `:mode` macro (§10)
-layers a *temporary* per-note override on top without disturbing this state. An
+steps it through the note, and its last step is the channel's mode from there,
+as any channel word's macro leaves it. An
 unknown symbol is rejected with `E_NOISE_MODE_INVALID`.
 
 `white0`–`white2` and `periodic0`–`periodic2` shift the noise at three fixed
@@ -1646,6 +1647,19 @@ there, holding its value. A macro with none ends at key-off on a level
 `:pan`, the timbre words — it does not see the key-off and runs on, through
 the release and a rest, until the track's next note: a vibrato goes on while
 the note dies away, as on a chip's own drivers.
+
+**After the macro.** A macro writes its word, and what the next note without
+it finds there is one of two things. A level (`:vel`, `:vol`), the pitch
+offset (`:pitch`, `:semi`) and a song word (*Song words* below) are composed
+again at each note: the next note has the track's or the song's value back.
+Every other word — `:pan`, `:mode`, `:env`, `:duty`, `:snap`, the FM
+registers, a MIDI channel's controllers and `:prog` — is the channel's
+register, and stays where the macro's last step put it, as an inline write
+would leave it; write the word inline to set it again.
+
+```lisp
+(fm1 :tl1 20 (macro :tl1 [40 50]) c (macro none) c :tl1 20 c) ; the second note at 50, the third at 20
+```
 
 ```lisp
 (def vib (macro :pitch (triangle -30..30 :len 1/16)))        ; on through the release
@@ -2900,7 +2914,7 @@ at a time, as on every machine: a chord is several channels.
   `def-fm` named on a channel is no instrument (`W_TARGET`). A `def` makes a
   patch of words: `(def lead :prog 81 :cc74 40)`.
 - **A controller** is `:cc0`–`:cc127`, a value 0–127: written, swept, or
-  stepped by a note's macro, which holds until the next note (as `:pan`'s
+  stepped by a note's macro, whose last step stays (§10, as `:pan`'s
   does). `:pressure 0–127` is the channel's pressure (aftertouch), the same
   way. A controller a word writes is that word's, and its `:ccN` an error
   that names it: `:vol` (with `:master`) is CC7 and `:pan` CC10, as the
@@ -3013,9 +3027,9 @@ no SSG sound (`E_TARGET`), nor does a `:mode` macro on noise. A note's
 macro steps the mixer and the noise period as a drum moves them through its
 hit: `(macro :mode [both noise])` on a sqr track, and `(macro :noise-rate
 [2 4 6 8])` on a sqr or the noise track, which writes the song's one period
-while the note sounds (the later write wins, §10's song words). A macro is
-its note's: the next note without one has the track's `:mode` and the
-song's `:noise-rate` back.
+while the note sounds (the later write wins, §10's song words). After the
+macro the mixer stays where its last step put it, and the song's
+`:noise-rate` is back at the next note without one (§10).
 
 **The SSG's hardware envelope.** A channel's level can be the envelope the
 three channels share instead of its own 4-bit one: **`:env 0–15`** (sticky,
@@ -3053,8 +3067,7 @@ writes the shape only where the chip runs another (that starts it over), so
 a step back onto the shape it runs rides the envelope as it goes; a note's
 first step is its key-on, and starts it over as any key-on on the envelope
 does. With `:mode` steps beside it, a note can open on a frame of noise and
-buzz after. As every macro it is its note's: the next note without one has
-the track's `:env` back.
+buzz after. The shape the macro's last step wrote stays the track's (§10).
 
 ```lisp
 (def-score :target msx)

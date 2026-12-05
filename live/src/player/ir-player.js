@@ -174,17 +174,15 @@ export class IRPlayer {
     this._laneExpr = new Array(PSG_LANES).fill(null); // a lane's wave expression with $slots: { tree, slots, vals }
     this._drawnWaves = new Map(); // def-wave name → the steps the editor drew over it (setWave)
     // Persistent PSG noise mode (FB+NF bits 0-7). A noise NOTE_ON re-asserts this
-    // current value; PARAM_SET NOISE_MODE updates it; the mode macro is a
-    // temporary override layered on top. Default white0 (0b1_00) matches the
-    // compiler's tick-0 default emission.
+    // current value; PARAM_SET NOISE_MODE and a mode macro's steps update it.
+    // Default white0 (0b1_00) matches the compiler's tick-0 default emission.
     this._psgNoiseMode = 0b1_00;
     // The SSG's hardware envelope (chips/ssg.js): each lane's shape in force
-    // (-1: its 4-bit level) — the track's `:env` (_psgEnvTrack), or a step
-    // of its note's macro — the shape the chip runs (the last R13 written),
+    // (-1: its 4-bit level), which the track's `:env` and a step of a note's
+    // macro write alike — the shape the chip runs (the last R13 written),
     // and the lane whose notes the period the lanes share follows
     // (`:env-rate note`), or null.
     this._psgEnv = new Array(PSG_LANES).fill(-1);
-    this._psgEnvTrack = new Array(PSG_LANES).fill(-1);
     this._envShapeNow = -1;
     this._envFollow = null;
     this._envRate = 0; // the song's envelope rate (ENV_RATE; 0: following a lane's notes)
@@ -194,12 +192,10 @@ export class IRPlayer {
     this._envSemi = new Array(PSG_LANES).fill(0);
     this._envDetune = new Array(PSG_LANES).fill(0);
     this._psgHz = new Array(PSG_LANES).fill(0);
-    // The SSG's mixer each lane's :mode sets and the song's noise period,
-    // which a note after one whose macro moved them writes back; and the
-    // lanes whose last note's macro did.
+    // The SSG's mixer each lane's :mode or a :mode macro's step sets, and the
+    // song's noise period (_songMacros).
     this._ssgMixBase = new Array(PSG_LANES).fill(null);
     this._noiseRateBase = null;
-    this._ssgMacroed = new Array(PSG_LANES).fill(false); // a note's :mode macro stepped the mixer
 
     // FM vol sweep state (same approach as PSG: store state, sample at NOTE_ON time)
 
@@ -468,7 +464,6 @@ export class IRPlayer {
     this._psgSnap.fill(0);
     this._psgNoiseMode = 0b1_00;
     this._psgEnv.fill(-1);
-    this._psgEnvTrack.fill(-1);
     this._envShapeNow = -1;
     this._envFollow = null;
     this._envRate = 0;
@@ -477,7 +472,6 @@ export class IRPlayer {
     this._psgHz.fill(0);
     this._ssgMixBase.fill(null);
     this._noiseRateBase = null;
-    this._ssgMacroed.fill(false);
     this._songMoved = null; // (_songMacros)
     this._loopCount.clear();
     this._psgKeyedUntil.fill(0);
@@ -2961,6 +2955,7 @@ export class IRPlayer {
   // goes on).
   _psgEnvStep(psgCh, v, t, keyOn, legato = false) {
     const shape = v >= 0 ? Math.min(15, Math.round(v)) : -1;
+    // (the lane's from here, as any channel word's macro step: language.md §10)
     this._psgEnv[psgCh] = shape;
     if (shape >= 0 && (shape !== this._envShapeNow || (!legato && t <= keyOn + 1e-9))) {
       this._psgWrites(this._psg((c) => c.envShape?.(shape) ?? [], null, psgCh), t);
@@ -3224,7 +3219,8 @@ export class IRPlayer {
     if (sync) resetLfo(when);
     const retrigger = (t) => { if (sync) resetLfo(t); };
     // Its macros on the lane's words (_noteMacro).
-    const mode = (v, t) => this._psgSetNoiseCfg(this._snapMacroOutput("NOISE_MODE", v), t, psgCh);
+    // (A :mode step is the channel's mode, which stays: language.md §10.)
+    const mode = (v, t) => this._psgSetNoiseCfg((this._psgNoiseMode = this._snapMacroOutput("NOISE_MODE", v)), t, psgCh);
     if (rateNote) {
       // Its mode re-asserted, and the note's :mode macro, as the PSG's
       // noise has them; its rate is the pitch below.
@@ -3237,16 +3233,12 @@ export class IRPlayer {
       this._psgTriggerNoise(when, psgCh);
       this._noteMacro(ev.args?.noise_mode, n, when, mode);
     }
-    // The SSG's mixer stepped by the note's `:mode` macro, frame by frame. A
-    // macro is its note's: after one, a note without it has the track's :mode
-    // back. (Its `:noise-rate` macro is a song word's: _songMacros.)
+    // The SSG's mixer stepped by the note's `:mode` macro, frame by frame;
+    // each step is the channel's mixer, which stays (language.md §10). (Its
+    // `:noise-rate` macro is a song word's: _songMacros.)
     const mixMacro = ev.args?.ssg_mix;
-    if (this._ssgMacroed[psgCh] && !mixMacro && this._ssgMixBase[psgCh] != null)
-      this._psgWrites(this._lane(psgCh, (e, ch) => e.mix?.(ch, this._ssgMixBase[psgCh], when) ?? []), when);
-    this._ssgMacroed[psgCh] = !!mixMacro;
-    // The envelope a note is on: its macro's steps (`:env`), else the track's.
+    // The envelope a note is on: the lane's, which its `:env` macro steps.
     const envMacro = ev.args?.ssg_env;
-    this._psgEnv[psgCh] = this._psgEnvTrack[psgCh];
     // A note's (macro :pan …) where the channel has a pan of its own; its
     // def-waves a step at a time; a pulse's duty (chips/rp2a03.js); the SSG's
     // mixer, written where it moves.
@@ -3254,7 +3246,7 @@ export class IRPlayer {
     if (ev.args?.wave) this._laneExpr[psgCh] = null;
     this._noteMacro(ev.args?.wave, n, when, (v, t) => this._writeLaneWaveIndex(psgCh, v, t, true));
     this._noteMacro(ev.args?.duty, n, when, (v, t) => this._psgSetDuty(psgCh, v, t));
-    this._noteMacro(mixMacro, n, when, (v, t) => this._psgWrites(this._lane(psgCh, (e, ch) => e.mix?.(ch, v, t) ?? []), t), { moved: true });
+    this._noteMacro(mixMacro, n, when, (v, t) => this._psgWrites(this._lane(psgCh, (e, ch) => e.mix?.(ch, (this._ssgMixBase[psgCh] = v), t) ?? []), t), { moved: true });
     // Its envelope macro a step a frame: the lane on the envelope or off it,
     // the shape written only where it is not the one the chip runs (R13
     // starts the envelope over), so a step back onto the same shape rides

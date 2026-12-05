@@ -366,10 +366,10 @@ export const wordMethods = {
       // track's from here on; a sounding note changes over now, its shape
       // starting at its key-on.
       case "SSG_ENV": return {
-        read: () => this._psgEnvTrack[psgCh] ?? -1,
+        read: () => this._psgEnv[psgCh] ?? -1,
         write: (v, t) => {
           const shape = Math.round(Number(v));
-          this._psgEnvTrack[psgCh] = this._psgEnv[psgCh] = !(shape >= 0) ? -1 : Math.min(15, shape);
+          this._psgEnv[psgCh] = !(shape >= 0) ? -1 : Math.min(15, shape);
           if (this._psgSounding[psgCh] && this._psgKeyed(psgCh, t)) this._psgRecompose(psgCh, t);
         },
       };

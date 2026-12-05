@@ -1778,16 +1778,12 @@ export class DrvPlayer {
       this._psgByte((p >> 4) & 0x3f);
       return;
     }
-    if (target === TARGET_ID.NOISE_MODE && force) {
-      // A macro's step is its note's, over the channel's mode, which every
-      // noise note re-asserts (language.md §5) — written as it steps, through
-      // a rest and a level of 0 as a timbre word's macro runs.
-      this._psgByte(0x80 | (0x03 << 5) | (value & 0x07));
-      return;
-    }
     if (target === TARGET_ID.NOISE_MODE) {
+      // The channel's mode, which every noise note re-asserts. A macro's step
+      // is written as it steps, through a rest and a level of 0 as a timbre
+      // word's macro runs, and stays as any channel word's (language.md §10).
       this._noiseMode = value & 0x07;
-      if (this._psg[3].sounding) this._writeNoiseCfg();
+      if (force || this._psg[3].sounding) this._writeNoiseCfg();
       return;
     }
     if (target === TARGET_ID.GATE) {
