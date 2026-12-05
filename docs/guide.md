@@ -1554,6 +1554,17 @@ written on a track stays at its number, a def extending this one has its own
 points read from the new start, and `:fx` now runs on what is left — its times
 from the new start, and a `normalize` on the new peak.
 
+**Its effects are tabs under the wave**, one for each effect of the def's
+`:fx`, in the chain's order. A tab opens its effect's controls, and the same
+tab again closes them; putting the cursor in an effect's form in the score
+opens its tab too. A control writes its value into the def as it moves — a
+time in whole ms, so a length written another way (`:len 8`) stays until its
+control is moved — and the wave, drawn after the chain, shows what it did. A
+tap on a number types it. **+ Effect** adds one after the open tab, or at the
+end, with what it needs already written (`(fade :len 100ms)`), and a def with
+no `:fx` gets one; **Remove** takes the open one out, and the `:fx` with the
+last. To reorder the chain, move the forms in the score.
+
 **While the song plays** the editor shows where it is. The vector editor
 outlines the step a playing macro is at — a curve's at its `:step`, a stage
 vector's run end to end as it is drawn — and the sample editor draws a line

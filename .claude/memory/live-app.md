@@ -325,16 +325,7 @@ for ("use a workflow"), not ours to start.
 - A dropped audio file stays what it is: a WAV a sample, never this.
 - **Its controls show by mode**: a CSM-only parameter is shown while no CSM
   is chosen today; a control is there only when the chosen mode uses it.
-- **`:fx` in the panel, under a def-pcm's wave** (which already draws the
-  wave after its chain, app.js `applySampleEffects`, so a tab's edit is
-  seen there): the chain as tabs. No
-  effect: an add button. Each effect a tab; the chosen tab's controls alone
-  are shown, generated from `SAMPLE_EFFECTS`; choosing the shown tab again
-  closes it. Add and remove are in the UI (a phone should not need the
-  text); reorder is drag and drop, the app's first, and waits. A bypass
-  would be the language's to add first, and is not asked for.
-- The cursor entering an effect's form chooses its tab, and that is the
-  only link: a tab never moves the cursor (on a phone the editor would
-  scroll and the keyboard rise; closing a tab would have nowhere to put
-  it), and after the entry the tabs are the UI's own state.
-- Build the `:fx` tabs first: the import session reuses them.
+- The `:fx` tabs under a def-pcm's wave are built (app.js `syncPcmFx`,
+  edit-tools.js `fxChainOf`; guide.md says how they work); the session's
+  pre-effects reuse them. Reorder by drag and drop waits (the app's first),
+  and a bypass would be the language's to add first, and is not asked for.

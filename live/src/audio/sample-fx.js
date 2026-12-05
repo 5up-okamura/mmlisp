@@ -19,43 +19,49 @@ import { sampleCurveUnit } from "../ir/curves.js";
 // "time" (a length token → seconds; `positive` when 0 is not a span),
 // "curve" (a one-shot curve name). `pos` names the param a bare positional
 // value fills: `(gain 6)`.
+//
+// The panel's controls (the sample editor's effect tabs) read the same
+// table: `reach` is a slider's span in the param's own unit (seconds for a
+// time; "dur" the sample's length, "nyq" its Nyquist), `step` its grain,
+// `log` a slider that moves by ratio, and `init` what a required param is
+// written with when the panel adds the effect.
 export const SAMPLE_EFFECTS = {
-  gain: { pos: "db", params: { db: { kind: "db", required: true } } },
-  normalize: { params: { peak: { kind: "db", def: 0, max: 0 } } },
+  gain: { pos: "db", params: { db: { kind: "db", required: true, init: 0, reach: [-24, 24], step: 0.5 } } },
+  normalize: { params: { peak: { kind: "db", def: 0, max: 0, reach: [-24, 0], step: 0.5 } } },
   comp: {
     params: {
-      threshold: { kind: "db", def: -18, max: 0 },
-      ratio: { kind: "num", def: 4, min: 1 },
-      attack: { kind: "time", def: 0 },
-      release: { kind: "time", def: 0.02 },
-      knee: { kind: "db", def: 6, min: 0 },
-      makeup: { kind: "db", def: 0 },
+      threshold: { kind: "db", def: -18, max: 0, reach: [-60, 0], step: 1 },
+      ratio: { kind: "num", def: 4, min: 1, reach: [1, 20], step: 0.5 },
+      attack: { kind: "time", def: 0, reach: [0, 0.1] },
+      release: { kind: "time", def: 0.02, reach: [0, 0.5] },
+      knee: { kind: "db", def: 6, min: 0, reach: [0, 24], step: 1 },
+      makeup: { kind: "db", def: 0, reach: [0, 24], step: 0.5 },
     },
   },
   limit: {
     params: {
-      ceiling: { kind: "db", def: 0, max: 0 },
-      release: { kind: "time", def: 0.005 },
+      ceiling: { kind: "db", def: 0, max: 0, reach: [-24, 0], step: 0.5 },
+      release: { kind: "time", def: 0.005, reach: [0, 0.2] },
     },
   },
-  crush: { pos: "bits", params: { bits: { kind: "int", required: true, min: 1, max: 8 } } },
-  hpf: { pos: "freq", params: { freq: { kind: "num", required: true, min: 1 } } },
-  lpf: { pos: "freq", params: { freq: { kind: "num", required: true, min: 1 } } },
-  drive: { pos: "db", params: { db: { kind: "db", required: true, min: 0 } } },
+  crush: { pos: "bits", params: { bits: { kind: "int", required: true, min: 1, max: 8, init: 8, reach: [1, 8], step: 1 } } },
+  hpf: { pos: "freq", params: { freq: { kind: "num", required: true, min: 1, init: 100, reach: [20, "nyq"], step: 1, log: true, unit: "Hz" } } },
+  lpf: { pos: "freq", params: { freq: { kind: "num", required: true, min: 1, init: 3000, reach: [20, "nyq"], step: 1, log: true, unit: "Hz" } } },
+  drive: { pos: "db", params: { db: { kind: "db", required: true, min: 0, init: 6, reach: [0, 36], step: 0.5 } } },
   fade: {
     params: {
-      at: { kind: "time", def: null },
-      len: { kind: "time", required: true, positive: true },
+      at: { kind: "time", def: null, reach: [0, "dur"] },
+      len: { kind: "time", required: true, positive: true, init: 0.1, reach: [0.001, "dur"] },
       curve: { kind: "curve", def: "linear" },
     },
   },
   reverb: {
     params: {
-      size: { kind: "num", def: 0.5, min: 0, max: 1 },
-      damp: { kind: "num", def: 0.5, min: 0, max: 1 },
-      mix: { kind: "num", def: 0.3, min: 0, max: 1 },
-      predelay: { kind: "time", def: 0 },
-      tail: { kind: "time", required: true, positive: true },
+      size: { kind: "num", def: 0.5, min: 0, max: 1, reach: [0, 1], step: 0.01 },
+      damp: { kind: "num", def: 0.5, min: 0, max: 1, reach: [0, 1], step: 0.01 },
+      mix: { kind: "num", def: 0.3, min: 0, max: 1, reach: [0, 1], step: 0.01 },
+      predelay: { kind: "time", def: 0, reach: [0, 0.2] },
+      tail: { kind: "time", required: true, positive: true, init: 0.5, reach: [0.01, 3] },
     },
   },
 };

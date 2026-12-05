@@ -1,15 +1,19 @@
 #!/usr/bin/env node
 // The page's editor parts held in node, as the page uses them: the value a
 // drag or long-press edits (its range, its label, what it writes back), the
-// panel's write of a def-fm word into the def's text, the brackets left open
-// and closed by the editor's shortcut, and the panel's algorithm tables
-// against the chip's own carriers.
+// panel's write of a def-fm word into the def's text, the sample editor's
+// effect tabs (a def-pcm's :fx read, and added to, taken from and written),
+// the brackets left open and closed by the editor's shortcut, and the
+// panel's algorithm tables against the chip's own carriers.
 
 import assert from "node:assert/strict";
 import { EditorState, EditorSelection } from "../../live/vendor/codemirror.js";
 import { fieldsForAtom, findAtomAt, fieldAtOffset, clampField, fmtNum } from "../../live/src/editor/value-fields.js";
 import { ALG_CARRIERS, ALG_EDGES, ALG_LAYOUT, TWO_OP, fmParamToDefKey, replaceOrInsertDefParam, defCloseAt, isFmVoiceDefNode } from "../../live/src/editor/fm-def.js";
 import { bracketField, closeOpenBrackets } from "../../live/src/editor/brackets.js";
+import { sampleDefOf, fxChainOf, fxAddEdit, fxRemoveEdit, fxParamEdit, fxAt, fxValueText, fxEffectText, FX_CURVES } from "../../live/src/editor/edit-tools.js";
+import { SAMPLE_EFFECTS } from "../../live/src/audio/sample-fx.js";
+import { compileMMLisp } from "../../live/src/lang/mmlisp2ir.js";
 import { parse } from "../../live/src/lang/mmlisp-parser.js";
 
 let n = 0;
@@ -130,6 +134,52 @@ check("the open brackets before the cursor closed, innermost first", () => {
   assert.deepEqual(close('(fm1 "(" c'), [true, '(fm1 "(" c)'], "a string's ( is text");
   assert.deepEqual(close("(fm1 ; (\n c"), [true, "(fm1 ; (\n c)"], "a comment's ( is text");
   assert.deepEqual(close("(fm1 c)"), [false, "(fm1 c)"]);
+});
+
+// --- the sample editor's effect tabs ----------------------------------------
+const applyChanges = (t, ch) => ch.slice().sort((a, b) => b.from - a.from).reduce((s, c) => s.slice(0, c.from) + c.insert + s.slice(c.to), t);
+const chainOf = (t) => fxChainOf(t, sampleDefOf(t, "a"), { bpm: 120 });
+const fxEdit = (t, make) => applyChanges(t, make(sampleDefOf(t, "a"), chainOf(t)));
+check("every effect, as the panel adds it, compiles and resolves", () => {
+  for (const type of Object.keys(SAMPLE_EFFECTS)) {
+    const t = `(def-pcm a :file "x.wav" :fx [${fxEffectText(type)}])`;
+    assert.ok(chainOf(t).effects[0].values, `${type}: ${fxEffectText(type)}`);
+    const errs = compileMMLisp(`${t}\n(pcm1 a c)`, "t.mmlisp").diagnostics?.filter((d) => d.code?.startsWith("E_SAMPLE_FX")) ?? [];
+    assert.deepEqual(errs.map((d) => d.message), [], type);
+  }
+});
+check("an effect added: a new :fx, into [], after the tab chosen, at the end", () => {
+  assert.equal(fxEdit(`(def-pcm a :file "x.wav")`, (d, c) => fxAddEdit(d, c, "gain")), `(def-pcm a :file "x.wav" :fx [(gain 0)])`);
+  assert.equal(fxEdit(`(def-pcm a :file "x.wav"\n  :rate 8000)`, (d, c) => fxAddEdit(d, c, "fade")),
+    `(def-pcm a :file "x.wav"\n  :rate 8000\n  :fx [(fade :len 100ms)])`, "a key on a line of its own");
+  assert.equal(fxEdit(`(def-pcm a :file "x.wav" :fx [])`, (d, c) => fxAddEdit(d, c, "lpf")), `(def-pcm a :file "x.wav" :fx [(lpf 3000)])`);
+  const two = `(def-pcm a :file "x.wav" :fx [(gain 6) (fade :len 8)])`;
+  assert.equal(fxEdit(two, (d, c) => fxAddEdit(d, c, "crush", 0)), `(def-pcm a :file "x.wav" :fx [(gain 6) (crush 8) (fade :len 8)])`);
+  assert.equal(fxEdit(two, (d, c) => fxAddEdit(d, c, "crush")), `(def-pcm a :file "x.wav" :fx [(gain 6) (fade :len 8) (crush 8)])`);
+});
+check("an effect taken out: first, last, the only one (its :fx goes), its own line", () => {
+  const two = `(def-pcm a :file "x.wav" :fx [(gain 6) (fade :len 8)])`;
+  assert.equal(fxEdit(two, (d, c) => fxRemoveEdit(two, c, 0)), `(def-pcm a :file "x.wav" :fx [(fade :len 8)])`);
+  assert.equal(fxEdit(two, (d, c) => fxRemoveEdit(two, c, 1)), `(def-pcm a :file "x.wav" :fx [(gain 6)])`);
+  const one = `(def-pcm a :file "x.wav" :fx [(gain 6)])`;
+  assert.equal(fxEdit(one, (d, c) => fxRemoveEdit(one, c, 0)), `(def-pcm a :file "x.wav")`);
+  const lines = `(def-pcm a :file "x.wav"\n  :fx [(normalize)\n       (fade :at 400ms :len 200ms)\n       (crush 6)])`;
+  assert.equal(fxEdit(lines, (d, c) => fxRemoveEdit(lines, c, 1)), `(def-pcm a :file "x.wav"\n  :fx [(normalize)\n       (crush 6)])`);
+});
+check("a param written: positional, keyed, not yet there; read as the compiler reads it", () => {
+  const two = `(def-pcm a :file "x.wav" :fx [(gain 6) (fade :len 8)])`;
+  assert.equal(fxEdit(two, (d, c) => fxParamEdit(c, 0, "db", "-3")), `(def-pcm a :file "x.wav" :fx [(gain -3) (fade :len 8)])`);
+  assert.equal(fxEdit(two, (d, c) => fxParamEdit(c, 1, "len", "250ms")), `(def-pcm a :file "x.wav" :fx [(gain 6) (fade :len 250ms)])`);
+  assert.equal(fxEdit(two, (d, c) => fxParamEdit(c, 1, "curve", "ease-out")), `(def-pcm a :file "x.wav" :fx [(gain 6) (fade :len 8 :curve ease-out)])`);
+  assert.equal(chainOf(two).effects[1].values.len, 0.25, "a musical length at the opening tempo");
+  assert.equal(chainOf(`(def-pcm a :file "x.wav" :fx [(gain x)])`).effects[0].values, null);
+  assert.equal(chainOf(`(def-pcm a :file "x.wav" :fx [(wah 3)])`).effects[0].spec, null);
+  assert.equal(chainOf(`(def-pcm a :file "x.wav" :fx 3)`), null, "not a [...]: not the tabs'");
+  assert.equal(fxAt(chainOf(two), two.indexOf(":len")), 1);
+  assert.equal(fxAt(chainOf(two), 3), null);
+  assert.deepEqual([fxValueText(SAMPLE_EFFECTS.gain.params.db, -3.26), fxValueText(SAMPLE_EFFECTS.fade.params.len, 0.1234),
+    fxValueText(SAMPLE_EFFECTS.reverb.params.mix, 0.333)], ["-3.5", "123ms", "0.33"]);
+  assert.ok(FX_CURVES.includes("linear") && !FX_CURVES.includes("sine"), "one-shot curves only");
 });
 
 console.log(`check:editor-parts ok — ${n} checks`);

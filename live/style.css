@@ -1100,6 +1100,23 @@
     .pcm-foot { align-items: center; }
     #vecSection.vec-readonly .vec-canvas { cursor: not-allowed; }
     .vec-len-ctl .tb-btn { margin-left: 0.25rem; }
+    /* The sample's :fx as tabs (syncPcmFx): a tab a button, the open one
+       .active; "+ Effect" a menu drawn as a small button. */
+    .fx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; margin-top: 0.4rem; }
+    .fx-tabs { display: contents; }
+    .fx-add {
+      font: inherit; font-size: var(--label); line-height: 1.4; padding: 0 0.4rem; border-radius: 0; cursor: pointer;
+      -webkit-appearance: none; appearance: none;
+      background: var(--background); color: var(--foreground); border: 1px solid var(--mid);
+    }
+    @media (hover: hover) { .fx-add:hover { border-color: var(--high); color: var(--high); } }
+    .fx-add[hidden] { display: none; }
+    .fx-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: 0.2rem 0.6rem; margin-top: 0.3rem; }
+    .fx-body[hidden] { display: none; }
+    .fx-body select { font: inherit; font-size: var(--label); background: var(--background); color: var(--foreground);
+      border: 1px solid var(--mid); border-radius: 2px; }
+    .fx-foot { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center;
+      font-size: var(--label); color: var(--sub); }
     /* per-operator ADSR envelope graph at the bottom of each op column */
     .op-env { width: 100%; height: 30px; min-height: 30px; display: block; }
     #fmParamSection.fm-disabled .op-env { opacity: var(--off); }

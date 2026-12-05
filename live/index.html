@@ -662,6 +662,14 @@
             <button type="button" class="tb-btn tb-small" id="pcmTrim"
               title="Cut the sample to its range: :pcm-start / :pcm-end become :offset / :frames, so the bank holds only what plays"
               onclick="trimPcmToRange()">Trim to Range</button></div>
+          <!-- The def's :fx as tabs (syncPcmFx): one open at a time, its
+               controls below; the wave above is drawn after the chain. -->
+          <div class="fx-bar" id="pcmFxBar">
+            <span class="fx-tabs" id="pcmFxTabs"></span>
+            <select class="fx-add" id="pcmFxAdd" aria-label="Add an effect"
+              title="Add an effect to the sample's :fx: after the tab open, else at the end"><option value="">+ Effect</option></select>
+          </div>
+          <div class="fx-body" id="pcmFxBody" hidden></div>
         </div>
       </div>
 

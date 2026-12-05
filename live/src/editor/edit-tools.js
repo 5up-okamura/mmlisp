@@ -8,7 +8,9 @@
 import { parse } from "../lang/mmlisp-parser.js";
 import { compileMMLisp } from "../lang/mmlisp2ir.js";
 import { canonicalTarget } from "../lang/compile/keywords.js";
-import { macroCurveSteps } from "../lang/compile/curves.js";
+import { CURVE_NAMES, LOOP_CURVE_NAMES, macroCurveSteps } from "../lang/compile/curves.js";
+import { resolveSampleEffects } from "../lang/compile/defs.js";
+import { SAMPLE_EFFECTS } from "../audio/sample-fx.js";
 import { waveCurveSteps } from "../lang/compile/voices.js";
 import { dirnamePosix, importKeyOf, isAbsolutePath, resolveSamplePath } from "../lang/compile/imports.js";
 import { MACRO_TARGET_RANGE, WAVE } from "../ir/ranges.js";
@@ -826,7 +828,7 @@ export function sampleDefOf(text, name, { roots = parsed(text) } = {}) {
     if (key === ":pcm-len") keys.delete(":pcm-end");
     if (key === ":loop-end") keys.delete(":loop-len");
     if (key === ":loop-len") keys.delete(":loop-end");
-    keys.set(key, { tok: val.kind === "atom" ? val.value : null, raw: val.value, key: nodeSpan(body[k], starts), value: nodeSpan(val, starts) });
+    keys.set(key, { tok: val.kind === "atom" ? val.value : null, raw: val.value, node: val, key: nodeSpan(body[k], starts), value: nodeSpan(val, starts) });
   }
   const last = body.at(-1);
   return {
@@ -961,6 +963,100 @@ export function trimSampleEdits(text, def, written, { ir, rate, frames, dur }) {
     else merged.push({ ...c });
   }
   return { changes: merged, cut: frames - (tail - head) };
+}
+
+// ---- the sample editor's effects ----
+// A def-pcm's `:fx [...]` as the panel's tabs, and the edits its controls
+// make. What an effect takes, and a control's reach, is sample-fx.js's table.
+
+/** The one-shot curves a fade's :curve takes, as the compiler checks it. */
+export const FX_CURVES = [...CURVE_NAMES].filter((n) => !LOOP_CURVE_NAMES.has(n));
+
+/**
+ * The def's chain as written: each effect's type, span and params as the
+ * text has them, with `values` the effect resolved as the compiler resolves
+ * it (`bpm` the score's opening tempo, for a musical length), null where it
+ * does not resolve. Null when `:fx` holds something other than a [...].
+ */
+export function fxChainOf(text, def, { bpm = 120 } = {}) {
+  const slot = def.keys.get(":fx") ?? null;
+  if (!slot) return { slot, vec: null, effects: [] };
+  const vec = slot.node;
+  if (vec?.kind !== "list" || vec.bracket !== "[]") return null;
+  const starts = lineStarts(text);
+  const effects = items(vec).map((node) => {
+    const it = node.kind === "list" && node.bracket === "()" ? items(node) : [];
+    const type = it[0]?.kind === "atom" ? it[0].value : null;
+    const spec = SAMPLE_EFFECTS[type] ?? null;
+    const params = {};
+    if (spec) {
+      let k = 1;
+      const isKey = (n) => n.kind === "atom" && String(n.value).startsWith(":");
+      if (spec.pos && k < it.length && !isKey(it[k])) params[spec.pos] = { value: nodeSpan(it[k++], starts) };
+      for (; k + 1 < it.length; k += 2)
+        if (isKey(it[k])) params[it[k].value.slice(1)] = { key: nodeSpan(it[k], starts), value: nodeSpan(it[k + 1], starts) };
+    }
+    const values = spec ? resolveSampleEffects({ kind: "list", bracket: "[]", items: [node] }, bpm, [], null)[0] ?? null : null;
+    return { type, spec, span: nodeSpan(node, starts), params, values };
+  });
+  return { slot, vec: nodeSpan(vec, starts), effects };
+}
+
+/** A param's value as the text writes it: a time in whole ms, a number to its step. */
+export function fxValueText(p, v) {
+  if (p.kind === "curve") return String(v);
+  if (p.kind === "time") return `${Math.round(v * 1000)}ms`;
+  const step = p.kind === "int" ? 1 : p.step ?? 0.01;
+  const q = Math.round(v / step) * step;
+  return String(Number(q.toFixed(4)));
+}
+
+/** An effect as the panel adds it: its required params at their `init`. */
+export function fxEffectText(type) {
+  const spec = SAMPLE_EFFECTS[type];
+  const req = Object.entries(spec.params).filter(([, p]) => p.required);
+  const words = req.map(([name, p]) => (name === spec.pos ? fxValueText(p, p.init) : `:${name} ${fxValueText(p, p.init)}`));
+  return `(${[type, ...words].join(" ")})`;
+}
+
+/** The change that writes `name` = `valueText` in effect `i`: over its value, or as a new key. */
+export function fxParamEdit(chain, i, name, valueText) {
+  const e = chain.effects[i];
+  const p = e.params[name];
+  if (p) return [{ from: p.value.from, to: p.value.to, insert: valueText }];
+  return [{ from: e.span.to - 1, to: e.span.to - 1, insert: ` :${name} ${valueText}` }];
+}
+
+/** The change that adds `type` after effect `after` (null: at the end); a def with no :fx gets one. */
+export function fxAddEdit(def, chain, type, after = null) {
+  const fx = fxEffectText(type);
+  if (!chain.slot) return [{ from: def.end, to: def.end, insert: `${def.indent == null ? " " : `\n${def.indent}`}${keyText(":fx", `[${fx}]`)}` }];
+  if (!chain.effects.length) return [{ from: chain.vec.from + 1, to: chain.vec.from + 1, insert: fx }];
+  const at = chain.effects[after ?? chain.effects.length - 1].span.to;
+  return [{ from: at, to: at, insert: ` ${fx}` }];
+}
+
+/** The change that takes effect `i` out: its line where it has one, the whole :fx with the last. */
+export function fxRemoveEdit(text, chain, i) {
+  if (chain.effects.length === 1) return [removeKey(text, chain.slot)];
+  let { from, to } = chain.effects[i].span;
+  while (text[from - 1] === " " || text[from - 1] === "\t") from--;
+  if (text[from - 1] === "\n") {
+    let end = to;
+    while (text[end] === " " || text[end] === "\t") end++;
+    if (text[end] === "\n") return [{ from, to: end + 1, insert: "" }];
+  }
+  if (text[from - 1] === "[") {
+    while (text[to] === " " || text[to] === "\t") to++;
+    return [{ from: chain.effects[i].span.from, to, insert: "" }];
+  }
+  return [{ from, to: chain.effects[i].span.to, insert: "" }];
+}
+
+/** The effect the offset `pos` is in, or null. */
+export function fxAt(chain, pos) {
+  const i = chain?.effects.findIndex((e) => e.span.from <= pos && pos <= e.span.to) ?? -1;
+  return i < 0 ? null : i;
 }
 
 // ---- a def's text for the score ----

@@ -47,7 +47,7 @@ import { collectImports, readImportsAsync, importPath, importKeyOf, dirnamePosix
     import { folderFromHandle, folderFromArchive, folderOfFile } from './src/app/source-folder.js';
     import { formatMMLisp } from './src/lang/mmlisp-formatter.js';
     import { portSnippet, portMode, fmVoiceNames } from './src/port/snippet-port.js';
-    import { loopSelection, loopLengths, layeredNotes, matchNotes, applyLogical, logicalAffected, logicalInputError, excludedBy, lengthTicks, vectorAt, vectorOfWave, writeVector, sampleDefOf, writtenPoints, samplePoints, moveSamplePoint, samplePointEdit, trimSampleEdits, importFxChain, ownDefText, scoreDefsText } from './src/editor/edit-tools.js';
+    import { loopSelection, loopLengths, layeredNotes, matchNotes, applyLogical, logicalAffected, logicalInputError, excludedBy, lengthTicks, vectorAt, vectorOfWave, writeVector, sampleDefOf, writtenPoints, samplePoints, moveSamplePoint, samplePointEdit, trimSampleEdits, fxChainOf, fxAddEdit, fxRemoveEdit, fxParamEdit, fxAt, fxValueText, FX_CURVES, importFxChain, ownDefText, scoreDefsText } from './src/editor/edit-tools.js';
 import { channelForms } from './src/lang/score-text.js';
     import { VectorEditor } from './src/editor/vector-editor.js';
     import { PcmEditor } from './src/editor/pcm-editor.js';
@@ -6172,6 +6172,9 @@ import { channelForms } from './src/lang/score-text.js';
     let _pcmEditor = null;                  // the sample editor (src/editor/pcm-editor.js), once its section is built
     let _pcmCompiled = null;                // { doc, metadata }: the score's samples, last asked (compiledSamples)
     let _pcmWave = null;                    // the wave it has, baked (requestPcmWave)
+    let _fxShown = null;                    // { name, tab, key }: the def the effect tabs show, the tab open (null: none), what is built (syncPcmFx)
+    let _fxCursorAt = null;                 // the effect the cursor was in last: entering one opens its tab
+    let _fxOwnEdit = false;                 // the tabs wrote the text: the cursor's effect is re-read, not entered
     let _fmShownRegs = null;                // the FM editor's last subject's registers, kept while dimmed
     let _fmCopied = null;                   // its cursor def, if it was one: what a dimmed Copy copies
     const _mutedChannels = new Set();      // muted channel names (heads)
@@ -10212,7 +10215,187 @@ import { channelForms } from './src/lang/score-text.js';
         const db = Number((20 * Math.log10(peak)).toFixed(1)) || 0; // no -0.0
         info.textContent = `${wave.rate} Hz · ${data.length} frames · peak ${peak > 0 ? `${db > 0 ? '+' : ''}${db.toFixed(1)} dB` : 'silent'}`;
       }
+      syncPcmFx(s);
     }
+
+    // ---- the sample's effects: its :fx as tabs (edit-tools.js fxChainOf) ----
+    // A tab an effect; one open at a time, its controls below, the one open
+    // chosen again closes it. The cursor entering an effect's form opens its
+    // tab, and that is the only link: a tab never moves the cursor. Every
+    // control writes the def's text as the FM panel's sliders do, and the
+    // wave above, drawn after the chain, follows the compile.
+    function pcmFxNow() {
+      const s = _pcmSubject;
+      if (!s) return null;
+      const doc = editorView.state.doc;
+      const text = s.copy ? s.copy.text : doc.toString();
+      const def = sampleDefOf(text, s.name, { roots: s.copy ? s.copy.roots : parseCached(doc) });
+      const chain = def && fxChainOf(text, def, { bpm: openingBpm() });
+      return chain ? { text, def, chain } : null;
+    }
+    function pcmFxWrite(make) {
+      const now = pcmFxNow();
+      if (!now || _pcmSubject.copy || !_pcmActive) return;
+      _fxOwnEdit = true;
+      editorView.dispatch({ changes: make(now) });
+      scheduleHotSwap();
+    }
+    // The sample's length before its chain, in seconds: a fade cuts what the
+    // panel draws, and a span that shrank under a slider would move its value.
+    const fxSliceSec = () => (_pcmWave?.frames ? _pcmWave.frames / _pcmWave.rate : 1);
+    // A control's span in the param's unit: "dur" the sample, "nyq" its Nyquist.
+    function fxReach(p) {
+      const at = (x) => (x === 'dur' ? Math.max(0.01, fxSliceSec()) : x === 'nyq' ? (_pcmWave?.rate ?? 44100) / 2 : x);
+      const [lo, hi] = p.reach.map(at);
+      return [lo, Math.max(hi, lo + (p.step ?? 0.001))];
+    }
+    const FX_POS = 1000; // a slider's positions
+    const fxToPos = (p, [lo, hi], v) => Math.max(0, Math.min(FX_POS, Math.round(FX_POS *
+      (p.log ? Math.log(Math.max(v, lo) / lo) / Math.log(hi / lo) : (v - lo) / (hi - lo)))));
+    const fxFromPos = (p, [lo, hi], pos) => (p.log ? lo * (hi / lo) ** (pos / FX_POS) : lo + ((hi - lo) * pos) / FX_POS);
+    // A value as the control shows it; a fade's :at left out is the end's.
+    function fxShowValue(p, v) {
+      if (p.kind === 'curve') return ''; // its select shows it
+      if (v == null) return 'end';
+      if (p.kind === 'time') return `${Math.round(v * 1000)} ms`;
+      const n = fxValueText(p, v);
+      return p.kind === 'db' ? `${n} dB` : p.unit ? `${n} ${p.unit}` : n;
+    }
+
+    function syncPcmFx(s) {
+      const tabsEl = document.getElementById('pcmFxTabs'), body = document.getElementById('pcmFxBody');
+      const add = document.getElementById('pcmFxAdd');
+      const now = pcmFxNow();
+      const chain = now?.chain ?? null;
+      const writable = _pcmActive && !s.copy && !!chain;
+      if (_fxShown?.name !== s.name) { _fxShown = { name: s.name, tab: null, key: null }; _fxCursorAt = null; }
+      if (writable) {
+        const at = fxAt(chain, editorView.state.selection.main.head);
+        if (at != null && at !== _fxCursorAt && !_fxOwnEdit) _fxShown.tab = at;
+        _fxCursorAt = at;
+      }
+      _fxOwnEdit = false;
+      const effects = chain?.effects ?? [];
+      if (_fxShown.tab != null && _fxShown.tab >= effects.length) _fxShown.tab = null;
+      if (add.options.length === 1)
+        for (const type of Object.keys(SAMPLE_EFFECTS)) add.add(new Option(type, type));
+      add.hidden = !!s.copy;
+      add.disabled = !writable;
+      // Built again only when what it shows changes; a value moved is set in place,
+      // so a slider under the pointer is not taken from it.
+      const key = JSON.stringify([s.name, _fxShown.tab, effects.map((e) => e.type), writable]);
+      if (key !== _fxShown.key) {
+        _fxShown.key = key;
+        tabsEl.replaceChildren(...effects.map((e, i) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'tb-btn tb-small' + (i === _fxShown.tab ? ' active' : '');
+          b.textContent = e.type ?? '?';
+          b.title = e.spec ? `${e.type}: show its controls (again: close them)` : 'Not an effect: see the score';
+          b.setAttribute('aria-pressed', String(i === _fxShown.tab));
+          b.onclick = () => { _fxShown.tab = _fxShown.tab === i ? null : i; syncPcmFx(_pcmSubject); };
+          return b;
+        }));
+        body.replaceChildren();
+        const e = effects[_fxShown.tab];
+        body.hidden = !e;
+        if (e) buildFxControls(body, e, _fxShown.tab, writable);
+      }
+      const e = effects[_fxShown.tab];
+      if (e?.spec) for (const [name, p] of Object.entries(e.spec.params)) {
+        const v = e.values?.[name] ?? p.def ?? p.init ?? null;
+        const wrap = body.querySelector(`[data-fx-param="${name}"]`);
+        if (!wrap) continue;
+        wrap.querySelector('.val').textContent = fxShowValue(p, v);
+        const ctl = wrap.querySelector('input, select');
+        if (ctl === document.activeElement && ctl.matches(':active')) continue;
+        if (p.kind === 'curve') ctl.value = v;
+        else ctl.value = fxToPos(p, fxReach(p), v ?? (name === 'at' ? Math.max(0, fxSliceSec() - (e.values?.len ?? 0)) : 0));
+      }
+    }
+
+    function buildFxControls(body, e, i, writable) {
+      if (!e.spec) {
+        const note = document.createElement('div');
+        note.className = 'fx-foot';
+        note.textContent = `${e.type ?? 'this'} is not an effect: the score says what it takes`;
+        body.appendChild(note);
+        return;
+      }
+      for (const [name, p] of Object.entries(e.spec.params)) {
+        const wrap = document.createElement('div');
+        wrap.className = 'knob-wrap';
+        wrap.dataset.fxParam = name;
+        const label = document.createElement('div');
+        label.className = 'knob-label';
+        const val = document.createElement('span');
+        val.className = 'val';
+        label.append(name, val);
+        wrap.appendChild(label);
+        const write = (v) => pcmFxWrite(({ chain }) => fxParamEdit(chain, i, name, fxValueText(p, v)));
+        if (p.kind === 'curve') {
+          const sel = document.createElement('select');
+          for (const c of FX_CURVES) sel.add(new Option(c, c));
+          sel.disabled = !writable;
+          sel.onchange = () => write(sel.value);
+          wrap.appendChild(sel);
+        } else {
+          const sl = document.createElement('input');
+          sl.type = 'range';
+          sl.min = 0; sl.max = FX_POS; sl.step = 1;
+          sl.disabled = !writable;
+          sl.oninput = () => {
+            const v = fxFromPos(p, fxReach(p), Number(sl.value));
+            val.textContent = fxShowValue(p, v);
+            write(v);
+          };
+          wrap.appendChild(sl);
+          // The number typed: in the unit shown (ms for a time), past the slider's reach
+          // as far as the effect takes it.
+          val.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            if (!writable) return;
+            const ms = p.kind === 'time' ? 1000 : 1;
+            const cur = () => pcmFxNow()?.chain.effects[i]?.values?.[name] ?? p.def ?? p.init ?? 0;
+            openPanelValuePopup(val, {
+              min: p.min != null ? p.min * ms : p.kind === 'time' ? 0 : NaN,
+              max: p.max != null ? p.max * ms : NaN,
+              step: p.kind === 'time' ? 1 : p.step ?? 1,
+              get: () => Number(fxValueText(p, cur()).replace('ms', '')),
+              set: (v) => write(v / ms),
+            });
+          });
+        }
+        body.appendChild(wrap);
+      }
+      const foot = document.createElement('div');
+      foot.className = 'fx-foot';
+      foot.append(e.values ? '' : 'A value here does not read: a control writes a new one');
+      if (writable) {
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'tb-btn tb-small';
+        rm.textContent = 'Remove';
+        rm.title = `Take (${e.type} …) out of :fx`;
+        rm.onclick = () => {
+          _fxShown.tab = null;
+          pcmFxWrite(({ text, chain }) => fxRemoveEdit(text, chain, i));
+        };
+        foot.appendChild(rm);
+      }
+      body.appendChild(foot);
+    }
+
+    document.getElementById('pcmFxAdd').addEventListener('change', (ev) => {
+      const type = ev.target.value;
+      ev.target.value = '';
+      if (!type) return;
+      const now = pcmFxNow();
+      if (!now) return;
+      const after = _fxShown?.tab ?? null;
+      _fxShown.tab = after == null ? now.chain.effects.length : after + 1;
+      pcmFxWrite(({ def, chain }) => fxAddEdit(def, chain, type, after));
+    });
 
     // ---- the editors' playhead (IRPlayer.setOnPosition) ----
     // As it schedules a note, the player says where the note's macros and its
