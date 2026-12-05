@@ -346,11 +346,11 @@ keywords at the form's first tick.
 
 | Keyword    | Value                     | Effect                                                   |
 | ---------- | ------------------------- | -------------------------------------------------------- |
-| `:oct`     | integer ≥ 0               | Octave (also `:oct+`, §7; a curve or a vector moves it note by note, §5.4); under 0 (`:oct -1`, a `<` or `o-` from 0) and a note it puts past MIDI 127 are `E_NOTE_RANGE` |
-| `:len`     | length token, a vector or a curve | Default note length; `0` = hold, the track waits for the key-off (§17); a vector or a curve gives each note its own (§5.4) |
-| `:gate`    | length token              | Absolute sounding time per slot; `0` = hold until runtime KEY-OFF |
-| `:gate-ratio` | ratio `0.0`–`1.0`       | Gate as a fraction of the note length (`1.0` = full; above 0 it keeps at least one tick) |
-| `:gate-cut` | length token              | Gate = note length minus this time; a note no longer than it is not cut (full gate). A `:gate` / `:gate-cut` value that is not a length is `E_LENGTH_INVALID` (§7.4), a `:gate-ratio` ratio outside 0–1 `E_GATE_INVALID` |
+| `:oct`     | integer ≥ 0               | Octave (also `:oct+` / `:oct*`, §7.0; a curve or a vector moves it note by note, §5.4); under 0 (`:oct -1`, a `<` or `o-` from 0) and a note it puts past MIDI 127 are `E_NOTE_RANGE` |
+| `:len`     | length token, a vector or a curve | Default note length; `0` = hold, the track waits for the key-off (§17); a vector or a curve gives each note its own (§5.4); `:len+` adds a length, `:len*` scales it (§7.0) |
+| `:gate`    | length token              | Absolute sounding time per slot; `0` = hold until runtime KEY-OFF; `:gate+` / `:gate*` on the time it holds (§7.0) |
+| `:gate-ratio` | ratio `0.0`–`1.0`       | Gate as a fraction of the note length (`1.0` = full; above 0 it keeps at least one tick); `:gate-ratio+` / `:gate-ratio*` on the ratio it holds (§7.0) |
+| `:gate-cut` | length token              | Gate = note length minus this time; a note no longer than it is not cut (full gate); `:gate-cut+` / `:gate-cut*` on the cut it holds (§7.0). A `:gate` / `:gate-cut` value that is not a length is `E_LENGTH_INVALID` (§7.4), a `:gate-ratio` ratio outside 0–1 `E_GATE_INVALID` |
 | `:vel`     | 0–15                      | Note-on velocity (also `:vel+` / `:vel*`); a curve or a vector moves it note by note (§5.4) |
 | `:vel1`–`:vel4` | 0–15                 | An FM operator's velocity sensitivity (§6); an operator word, also in a `def-fm` |
 | `:voice`   | a voice, sample or wave name, or a vector of them | The name written bare, as a word; a vector switches note by note (§5.4) |
@@ -796,14 +796,29 @@ divide with a fraction (`:vel* 0.5`).
 
 | Context             | Absolute    | Add           | Multiply       | Resolution   |
 | ------------------- | ----------- | ------------- | -------------- | ------------ |
-| inline vel / oct    | `:vel 12`   | `:vel+ 2`     | `:vel* 0.5`    | compile time |
+| a note's own words  | `:vel 12`   | `:vel+ 2`     | `:vel* 0.5`    | compile time |
 | inline other params | `:tl1 30`   | `:tl1+ 5`     | `:tl1* 0.5`    | runtime `PARAM_ADD` / `PARAM_MUL` |
 | macro `:vel`        | `:vel [..]` | `:vel+ [..]`  | `:vel* [..]`   | per note-on (baked) |
 | macro `:pitch`/`:semi` | `:pitch [..]` | `:pitch+ [..]` | —          | per frame (additive over live offset) |
 | echo / delay        | —           | `:vel+` `:semi+` | `:vel*` `:gate*` | compile time |
 
-- `vel`/`oct` have a compile-time base in the track state, so the IR carries
-  plain absolute values.
+- A note's own words — `:vel`, `:oct`, `:len`, and the gate as `:gate`,
+  `:gate-ratio` or `:gate-cut` — have a compile-time base in the track
+  state, so the IR carries plain absolute values. Over a vector or a curve
+  each `+` / `*` is a term laid over it, read note by note (§5.4). A length's
+  `+` adds a length, which may be one taken away (`:len+ 16`, `:len+ -16`),
+  and its `*` scales it (`:len* 2`); a result below 0 is `E_LENGTH_INVALID`
+  (`E_GATE_INVALID` for the gate). The gate holds one value, the kind
+  written last — a time, a ratio (the default: a full gate), a time cut off
+  — and a suffix is arithmetic on that kind, spelled for it: `:gate 8
+  :gate+ 16` is a dotted eighth, and `:gate+` on a ratio is `E_GATE_INVALID`
+  (a time added to a ratio has no value). A tap's `:gate*` (§12) is another
+  word: the tap's sounding length, whatever the gate holds.
+
+```lisp
+(fm1 :len 4 c :len+ 16 c :len* 2 c :gate-ratio 0.5 c :gate-ratio+ 0.25 c) ; a quarter, + a sixteenth, twice that; a gate of 1/2 then 3/4
+(fm1 :len [8 16] :len* 2 c c)                                                ; a quarter, an eighth
+```
 - Inline hardware params (`:tl1+`, `:ar1*`, …) are runtime read-modify-write on
   the register's live value — every FM op-param, not just level/TL. A full
   `$slot` expression (`:tl1 (+ $a (* $b 2))`) lowers to a param-opcode chain;

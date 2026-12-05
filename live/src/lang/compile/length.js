@@ -275,10 +275,12 @@ export function resolveCurveHold(spec, bpm) {
 }
 
 // A number as a length: a note denominator, like a literal (`4` a quarter,
-// `0` a hold) — null below 0.
-export function denominatorTicks(n) {
+// `0` a hold) — null below 0. `signed`: what a `+` adds, which may take a
+// length away — `-16` a sixteenth less.
+export function denominatorTicks(n, signed = false) {
   const d = Math.round(n);
-  return d < 0 ? null : d === 0 ? 0 : Math.round(WHOLE_TICKS / d);
+  if (d < 0) return signed ? -denominatorTicks(-d) : null;
+  return d === 0 ? 0 : Math.round(WHOLE_TICKS / d);
 }
 
 // A length in a structural position (§7.4), in ticks — or null, with the
@@ -290,10 +292,11 @@ export function denominatorTicks(n) {
 // `4` ≡ a quarter note, uniform with a literal number. Frames convert to ticks
 // at the active tempo, as an Nf length does (§4). A length is decided at
 // compile time: a `$value` is not one, nor a curve or a vector — which `:len`
-// alone holds, each note reading its length there (per-note.js).
-export function resolveLengthNode(node, trackState, ctx, env, what) {
+// alone holds, each note reading its length there (per-note.js). `signed`:
+// the length after a `+`, which may be one taken away (`-16`, `(- 0 8)`).
+export function resolveLengthNode(node, trackState, ctx, env, what, signed = false) {
   const denominator = (n) => {
-    const t = denominatorTicks(n);
+    const t = denominatorTicks(n, signed);
     if (t === null)
       pushDiag(ctx.diagnostics, "error", "E_LENGTH_INVALID",
         `${what} takes a length, and ${Math.round(n)} is a denominator below 0`, nodeSrc(node) ?? ctx.src, ctx.trackName);
@@ -311,6 +314,8 @@ export function resolveLengthNode(node, trackState, ctx, env, what) {
       return n === null ? null : denominator(n); // null: diagnostic already pushed
     }
   } else if (v !== null) {
+    const neg = signed && v.startsWith("-") ? parseLengthToken(v.slice(1), null, trackState.currentTempo) : null;
+    if (neg !== null) return -neg;
     const t = parseLengthToken(v, null, trackState.currentTempo);
     if (t !== null) return t;
     // A `let` name is never a length token (E_LET_NAME), so the two can't meet.

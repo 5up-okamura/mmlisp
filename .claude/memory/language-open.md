@@ -87,8 +87,7 @@ position only where the driver's shape refuses it. Rulings from the talk:
   same day: a suffix is arithmetic on what a word holds, and those set the
   gate from the note's length instead (language.md had called the gate
   "the one exception"). No alias — nobody had scores yet. A tap's `:gate*`
-  stays: it is the suffix. A track's `:gate*` / `:gate+` (on what the gate
-  holds) is free now and not built: no use yet.
+  stays: it is the suffix.
 - **`:voice` is the name as a word; its vector only switches** (the voice
   already on is not re-sent): an FM switch is ~48 writes, and the rule is
   there to keep the driver's work light. Agreed — it stays.

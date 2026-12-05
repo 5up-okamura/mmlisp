@@ -1,6 +1,7 @@
-// A note's own words read note by note (language.md §5.4): `:vel`, `:oct`
-// and the gate (`:gate`, `:gate-ratio`, `:gate-cut`) written a curve or a vector keep the expression, and every
-// key-on reads it again — a curve at the note's time, a vector one element a
+// A note's own words read note by note (language.md §5.4): `:vel`, `:oct`,
+// the gate (`:gate`, `:gate-ratio`, `:gate-cut`) and `:len` written a curve
+// or a vector keep the expression, and every key-on — for `:len`, whatever
+// takes a length — reads it again — a curve at the note's time, a vector one element a
 // key-on, a `noise` curve one draw. What a word holds is a list of terms,
 // and its value is their arithmetic (§7.1): the value it was written, then
 // each `+` / `*` written after it while it moves (`:vel+ -2`, `v+`, `>`) — a
@@ -24,24 +25,28 @@ import { VEL_FINE } from "../../ir/levels.js";
 import { sampleCurveUnit } from "../../ir/curves.js";
 import { clampForTarget } from "../../ir/ranges.js";
 import { pushDiag, atomValue } from "./diag.js";
-import { canonicalTarget } from "./keywords.js";
+import { canonicalTarget, opSuffix } from "./keywords.js";
 import { framesToTicks, ticksToFrames, resolveCurveHold, denominatorTicks } from "./length.js";
 import { evalValue, EvalError, isEvalHead, lookupBound } from "../mmlisp-eval.js";
 
-// The words, each its label, its value now, how a value is held at each
-// step of the fold — as each write is held when nothing moves (track.js:
-// `:vel+` and `v+` clamp to 0–15, `>` stops at octave 0) — and how it lands.
+// The words, each its label, its value now as the term a `+` / `*` lays
+// itself over, how a value is held at each step of the fold — as each write
+// is held when nothing moves (track.js: `:vel+` and `v+` clamp to 0–15, `>`
+// stops at octave 0) — and how it lands. `ticks(terms)`: the word holds a
+// length, in ticks — a term a curve or an expression gives is note
+// denominators, taken to ticks as it is read (a `*`'s is a factor). `len`
+// is read by what takes a length (takeLength), the others at a key-on.
 const WORDS = {
   vel: {
     label: ":vel",
-    get: (s) => s.defaultVel ?? 15,
+    now: (s) => ({ value: s.defaultVel ?? 15 }),
     hold: (v) => Math.max(0, Math.min(15, v)),
     // On the driver's grid: eighths of a step (§6), clamped as an inline :vel.
     set: (s, v) => { s.defaultVel = Math.max(0, Math.min(15, Math.round(v * VEL_FINE) / VEL_FINE)); },
   },
   oct: {
     label: ":oct",
-    get: (s) => s.defaultOct,
+    now: (s) => ({ value: s.defaultOct }),
     hold: (v, say) => {
       if (v < 0) say("E_NOTE_RANGE", `octave ${Math.round(v)} is below 0: c0 is the lowest note`);
       return Math.max(0, v);
@@ -50,24 +55,44 @@ const WORDS = {
   },
   // The gate is one value written three ways — `:gate` a time, `:gate-ratio` a
   // ratio, `:gate-cut` a time cut off — and holds the one written last (`kind`,
-  // `label` on its term). A time a term computes is a note denominator, as a
-  // written one; a written vector's lengths are ticks already.
+  // `label` on its first term; a ratio has no kind).
   gate: {
     label: ":gate-ratio",
-    get: (s) => (s.defaultGate?.type === "ratio" ? s.defaultGate.value : 1),
+    invalid: "E_GATE_INVALID",
+    now: (s) => (s.defaultGate && s.defaultGate.type !== "ratio"
+      ? { value: s.defaultGate.value, kind: s.defaultGate.type, label: s.defaultGate.type === "cut" ? ":gate-cut" : ":gate" }
+      : { value: s.defaultGate?.value ?? 1 }),
+    ticks: (terms) => !!terms[0].kind,
     hold: (v) => v,
     set: (s, v, say, term) => {
       if (term.kind) {
-        const ticks = term.node === undefined ? v : denominatorTicks(v);
-        if (ticks === null) return say("E_GATE_INVALID", `${term.label} takes a length, and reads ${Math.round(v)}, a denominator below 0, here`);
-        s.defaultGate = { type: term.kind, value: ticks };
+        if (v < 0) return say("E_GATE_INVALID", `${term.label} takes a length, and reads ${Math.round(v)} ticks here`);
+        s.defaultGate = { type: term.kind, value: Math.round(v) };
         return;
       }
       if (!(v >= 0 && v <= 1)) say("E_GATE_INVALID", `:gate-ratio takes a ratio 0.0 to 1.0, and reads ${+v.toFixed(3)} here`);
       s.defaultGate = { type: "ratio", value: Math.max(0, Math.min(1, v)) };
     },
   },
+  len: {
+    label: ":len",
+    invalid: "E_LENGTH_INVALID",
+    now: (s) => ({ value: s.defaultLength }),
+    ticks: () => true,
+    hold: (v) => v,
+    set: (s, v, say) => {
+      if (v < 0) return say("E_LENGTH_INVALID", `:len takes a length, and reads ${Math.round(v)} ticks here`);
+      s.defaultLength = Math.round(v);
+    },
+  },
 };
+
+// The kind of value the gate holds here: "ticks", "cut" or "ratio" — what
+// a `+` / `*` on it must be spelled for (`:gate+`, `:gate-cut+`, `:gate-ratio+`).
+export function gateKind(trackState) {
+  const terms = trackState.perNote?.gate;
+  return terms ? terms[0].kind ?? "ratio" : trackState.defaultGate?.type ?? "ratio";
+}
 
 // The octave a :oct, an o± or a > / < leaves: below 0 there is no note to
 // play (c0 is MIDI 12, the lowest a note names), as past the top a note is
@@ -146,23 +171,21 @@ export function startMoving(trackState, word, op, term) {
   const held = (trackState.perNote ??= {});
   (trackState.perNoteSaid ??= new Set()).delete(word); // a new movement may be refused anew
   if (!op) held[word] = [{ ...term, op: "set" }];
-  else (held[word] ??= [{ op: "set", value: WORDS[word].get(trackState) }]).push({ ...term, op });
+  else (held[word] ??= [{ op: "set", ...WORDS[word].now(trackState) }]).push({ ...term, op });
 }
 
+/** Does the word move here? */
+export const isMoving = (trackState, word) => !!trackState.perNote?.[word];
+
 // A number written to the word: relative, it is laid over the movement;
-// absolute, it ends it.
-export function writeNumber(trackState, word, op, value) {
+// absolute, it ends it. (A length word's number is in ticks.)
+export function writeNumber(trackState, word, op, value, ctx) {
   const terms = trackState.perNote?.[word];
   if (!terms) return;
   // Each shift stays a term of its own: the fold holds the value at every
   // step, as the writes are held one by one when nothing moves.
-  if (op) terms.push({ op, value });
+  if (op) terms.push({ op, value, ctx });
   else delete trackState.perNote[word];
-}
-
-// Another word ends the movement (`:gate` and `:gate-cut` are not ratios).
-export function endMoving(trackState, word) {
-  if (trackState.perNote) delete trackState.perNote[word];
 }
 
 // A term's value at this key-on — a number, or a vector's numbers; its
@@ -180,36 +203,59 @@ function readTerm(trackState, term) {
   return r.kind === "vector" ? r.values : r.value;
 }
 
+// The word's value at this reading: its terms' arithmetic (§7.1: a number
+// for every element, vectors met from their first, the longest's length),
+// which the readings go round — or null, said.
+function foldWord(trackState, word, terms, say) {
+  const { hold, ticks, label, invalid } = WORDS[word];
+  const lengths = ticks?.(terms);
+  const read = terms.map((term) => readTerm(trackState, term));
+  if (read.includes(null)) return null; // the term's reading said why
+  const round = Math.max(1, ...read.filter(Array.isArray).map((x) => x.length));
+  const k = (terms.count = (terms.count ?? -1) + 1) % round;
+  let v = null;
+  for (const [n, term] of terms.entries()) {
+    if (Array.isArray(read[n])) term.len = round;
+    let x = Array.isArray(read[n]) ? read[n][k] : read[n];
+    if (x === undefined) continue; // no element here: the others stand
+    // A length a curve or an expression gives is a note denominator.
+    if (lengths && term.node !== undefined && term.op !== "*" && Number.isFinite(x)) {
+      const t = denominatorTicks(x, term.op === "+");
+      if (t === null) {
+        say(invalid, `${term.label ?? label} takes a length, and reads ${Math.round(x)}, a denominator below 0, here`);
+        return null;
+      }
+      x = t;
+    }
+    v = hold(v === null || term.op === "set" ? x : term.op === "+" ? v + x : v * x, say);
+  }
+  if (!Number.isFinite(v)) {
+    say("E_EVAL_TYPE", `${label} reads no number here`);
+    return null;
+  }
+  return v;
+}
+
+// A value out of range is said once a movement, not at every reading.
+function sayer(trackState, word, diagnostics, src, trackName) {
+  const said = (trackState.perNoteSaid ??= new Set());
+  return (code, msg) => {
+    if (said.has(word)) return;
+    said.add(word);
+    pushDiag(diagnostics, "error", code, msg, src, trackName);
+  };
+}
+
 /** A key-on: every moving word takes its value for this note. */
 export function keyOnWords(trackState, diagnostics, src, trackName) {
   writeKeyOn(trackState);
   const held = trackState.perNote;
   if (!held) return;
-  const said = (trackState.perNoteSaid ??= new Set());
   for (const [word, terms] of Object.entries(held)) {
-    // A value out of range is said once a movement, not at every note.
-    const say = (code, msg) => {
-      if (said.has(word)) return;
-      said.add(word);
-      pushDiag(diagnostics, "error", code, msg, src, trackName);
-    };
-    const { hold, set } = WORDS[word];
-    // What the word holds is its terms' arithmetic (§7.1: a number for
-    // every element, vectors met from their first, the longest's length),
-    // and the notes go round it.
-    const read = terms.map((term) => readTerm(trackState, term));
-    if (read.includes(null)) continue; // the term's reading said why
-    const round = Math.max(1, ...read.filter(Array.isArray).map((x) => x.length));
-    const k = (terms.count = (terms.count ?? -1) + 1) % round;
-    let v = null;
-    terms.forEach((term, n) => {
-      if (Array.isArray(read[n])) term.len = round;
-      const x = Array.isArray(read[n]) ? read[n][k] : read[n];
-      if (x === undefined) return; // no element here: the others stand
-      v = hold(v === null || term.op === "set" ? x : term.op === "+" ? v + x : v * x, say);
-    });
-    if (!Number.isFinite(v)) { say("E_EVAL_TYPE", `${WORDS[word].label} reads no number at this note`); continue; }
-    set(trackState, v, say, terms[0]);
+    if (word === "len") continue; // (read by what takes a length: takeLength)
+    const say = sayer(trackState, word, diagnostics, src, trackName);
+    const v = foldWord(trackState, word, terms, say);
+    if (v !== null) WORDS[word].set(trackState, v, say, terms[0]);
   }
 }
 
@@ -228,7 +274,6 @@ export function loopOverWords(trackState) {
     ...Object.entries(trackState.perNote ?? {}).flatMap(([word, terms]) =>
       terms.filter((t) => t.node !== undefined || Array.isArray(t.value)).map((t) => [t, t.label ?? WORDS[word].label])),
     ...[...(trackState.keyOnWrites?.values() ?? [])].flatMap((terms) => terms.map((t) => [t, t.kw])),
-    ...(trackState.lenHeld ? [[trackState.lenHeld, ":len"]] : []),
   ];
   const before = new Map(moving().map(([t]) => [t, t.reads])), read = new Map();
   return {
@@ -253,55 +298,32 @@ export function loopOverWords(trackState) {
 
 // ── `:len` ──────────────────────────────────────────────────────────────────
 
-// `:len` holds a curve or a vector as a note's own word does, and what reads
-// it is whatever takes its length from it: a note or a rest written without
-// one, a `(note …)` without one, a tuplet (one slot for all its notes), an
-// echo (one spacing for all its taps). A note that writes its length reads
-// nothing, and uses nothing up.
+// `:len` moves as a note's own word does (WORDS.len), and what reads it is
+// whatever takes its length from it: a note or a rest written without one, a
+// `(note …)` without one, a tuplet (one slot for all its notes), an echo (one
+// spacing for all its taps). A note that writes its length reads nothing, and
+// uses nothing up.
 
-/** `:len` holds `ticks` (a written vector's lengths) or a moving term. */
-export function holdLength(trackState, held) {
-  if (held === REFUSED) return;
-  trackState.lenHeld = Array.isArray(held)
-    ? { ticks: held, len: held.length, count: 0, reads: 0, timed: false }
-    : { ...held, count: 0 };
-}
-
-/** One length written to `:len` ends what it held. */
-export function endLength(trackState) {
-  trackState.lenHeld = null;
-}
-
-/** The length a reader takes: `:len` now, moved on if it holds several. */
+/** The length a reader takes: `:len` now, moved on if it moves. */
 export function takeLength(trackState) {
-  const h = trackState.lenHeld;
-  if (!h) return trackState.defaultLength;
-  let ticks = null;
-  if (h.ticks) {
-    ticks = h.ticks[h.count++ % h.len];
-    h.reads++;
-  } else {
-    const x = readTerm(trackState, h); // null: its reading said why
-    const n = Array.isArray(x) ? x[h.count++ % x.length] : x;
-    ticks = n === null ? null : Number.isFinite(n) ? denominatorTicks(n) : null;
-    if (n !== null && ticks === null && !h.rangeSaid) {
-      h.rangeSaid = true;
-      pushDiag(h.ctx.diagnostics, "error", "E_LENGTH_INVALID",
-        `:len takes a length, and reads ${Number.isFinite(n) ? `${Math.round(n)}, a denominator below 0,` : "no number"} here`,
-        h.ctx.src, h.ctx.trackName);
-    }
+  const terms = trackState.perNote?.len;
+  if (terms) {
+    // (Said where the terms were written: a reader has no place of its own.)
+    const ctx = terms.findLast((t) => t.ctx)?.ctx;
+    const say = ctx ? sayer(trackState, "len", ctx.diagnostics, ctx.src, ctx.trackName) : () => {};
+    const v = foldWord(trackState, "len", terms, say);
+    // The length now is the one read: what follows without reading (a
+    // dotted share, a refused form) stands on it.
+    if (v !== null) WORDS.len.set(trackState, v, say);
   }
-  // The length now is the one read: what follows without reading (a dotted
-  // share, a refused form) stands on it.
-  if (ticks !== null) trackState.defaultLength = ticks;
   return trackState.defaultLength;
 }
 
 // ── A vector on every other word ────────────────────────────────────────────
 
-// The words with a reading of their own: the note's own and `:len`, above.
-const OWN = new Set([":vel", ":vel+", ":vel*", ":oct", ":oct+", ":gate", ":gate-ratio", ":gate-cut", ":len"]);
-export const isOwnWord = (kw) => OWN.has(kw);
+// The words with a reading of their own (WORDS, above), each with its `+` and `*`.
+const OWN = new Set([":vel", ":oct", ":gate", ":gate-ratio", ":gate-cut", ":len"]);
+export const isOwnWord = (kw) => OWN.has(opSuffix(kw).stem);
 
 /**
  * The elements a word's value gives one a key-on, as nodes the word's own

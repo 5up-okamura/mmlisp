@@ -80,6 +80,7 @@ eighth), `N.` dotted, `N/M` a fraction of a whole note, `Nt` `Nf` `Nms`.
 | `:gate` `:gate-ratio` `:gate-cut` | full | sounding part: absolute, a ratio (`0.7`), or length minus (`12t`) |
 | `:vel` | 15 | 0–15, 2 dB a step, in eighths (`14.5`); never mutes |
 | `:vel` `:oct` `:gate` `:gate-ratio` `:gate-cut` + a curve or vector | | note by note: a curve at each note's time, `[15 9 12 9]` one a key-on (§5.4) |
+| `:vel+` `:oct*` `:len+ 16` `:len* 2` `:gate-ratio+ 0.25` … | | every note's own word takes `+` and `*`; a length's `+` adds a length (`-16` takes one away); the gate's is on the kind it holds — `:gate 8 :gate+ 16`, not `:gate-ratio+` there (§7.0) |
 | any other word + a vector | | the word's value, a note reading its next element: `:pan [left right]`, `:tl1 [30 45]`, `:mode [white0 periodic0]`, `:voice [kick hat]`; a `+` / `*` after it is arithmetic on it — `:tl1 [30 45] :tl1+ 5` holds `[35 50]` (§5.4) |
 | `:vel1`–`:vel4` | role | an FM operator's velocity sensitivity, 0–15: carriers 15, modulators 0 unless set; a word as `:tl1` is (§6) |
 | `:vol` / `:master` | 31 | 0–31 fader, `0` mutes; `:master` is song-wide |

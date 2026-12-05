@@ -13,19 +13,19 @@ import { readTapArgs, resolveTaps } from "./taps.js";
 import { warnEnvLevel, readValue, valueCtx, writeSnap, writeLfoTable, writePcmPoint, writeParam, semiAsPitch } from "./params.js";
 import { emitWave, waveExpr, warnWaveLen, waveIndexOf, emitVoice } from "./voices.js";
 import { makeEnv, evalScalarValue, lookupBound, evalLet, evalFor, evalIf } from "../mmlisp-eval.js";
-import { movingValue, startMoving, writeNumber, endMoving, setOctave, loopOverWords, keyOnElements, startWriting, addWriting, holdsVector, endWriting, isOwnWord, holdLength, endLength, takeLength, REFUSED } from "./per-note.js";
+import { movingValue, startMoving, writeNumber, setOctave, loopOverWords, keyOnElements, startWriting, addWriting, holdsVector, endWriting, isOwnWord, takeLength, gateKind, isMoving, REFUSED } from "./per-note.js";
 import { ALL_CHANNEL_NAMES } from "../../machine/targets.js";
 
-// A tuplet's next share of its slot.
 // A written vector of lengths, `[8 4. 24t]`, in ticks — each element read
 // as one length is, null where it is none (said); null when the node is no
-// such vector.
-function writtenLengths(node, trackState, ctx, env, what) {
+// such vector. `signed`: lengths a `+` adds, which may be taken away.
+function writtenLengths(node, trackState, ctx, env, what, signed = false) {
   if (node?.kind !== "list" || node.bracket !== "[]") return null;
   const elems = node.items.filter((n) => n.kind !== "comment");
-  return elems.length ? elems.map((n) => resolveLengthNode(n, trackState, ctx, env, what)) : null;
+  return elems.length ? elems.map((n) => resolveLengthNode(n, trackState, ctx, env, what, signed)) : null;
 }
 
+// A tuplet's next share of its slot.
 function tupletShare(state) {
   const t = state.tuplet;
   t.acc += t.total;
@@ -182,9 +182,8 @@ export function compileChannelBody(
             const target = canonicalTarget(stem);
             // A word the language has not is said now, by its own reader:
             // a vector is not held for a key-on that may never come.
-            // (A word with no `+` / `*` of its own — `:voice`, the gate,
-            // `:len` — is not one with it: its reader says so.)
-            const known = (isLanguageKeyword(stem.slice(1)) || vals?.has(stem.slice(1))) && !(op && (stem === ":voice" || isOwnWord(stem)));
+            // (`:voice` has no `+` / `*`: its reader says so.)
+            const known = (isLanguageKeyword(stem.slice(1)) || vals?.has(stem.slice(1))) && !(op && stem === ":voice");
             const elems = known && keyOnElements(stem === ":shuffle" || target === "SNAP" || target === "WAVE" || target === "LFO_WAVE",
               items[i], evalEnv, trackState, makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs));
             const held = holdsVector(trackState, stem);
@@ -224,9 +223,10 @@ export function compileChannelBody(
               break;
             }
             case ":oct":
-            case ":oct+": {
-              // absolute / +add against the running octave base; a curve or a
-              // vector moves it note by note (§5.4)
+            case ":oct+":
+            case ":oct*": {
+              // absolute / +add / *multiply against the running octave base; a
+              // curve or a vector moves it note by note (§5.4)
               const { op } = opSuffix(val);
               const ctx = makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs);
               const moving = movingValue(items[i], evalEnv, trackState, ctx);
@@ -236,7 +236,7 @@ export function compileChannelBody(
               );
               if (raw !== null && !Number.isNaN(raw)) {
                 writeNumber(trackState, "oct", op, raw);
-                setOctave(trackState, Math.round(op === "+" ? trackState.defaultOct + raw : raw), say(nodeSrc(node)));
+                setOctave(trackState, Math.round(op === "+" ? trackState.defaultOct + raw : op === "*" ? trackState.defaultOct * raw : raw), say(nodeSrc(node)));
               }
               break;
             }
@@ -262,62 +262,83 @@ export function compileChannelBody(
               else writeTrackSeed(trackState, n);
               break;
             }
-            case ":len": {
+            case ":len":
+            case ":len+":
+            case ":len*":
+            case ":gate":
+            case ":gate+":
+            case ":gate*":
+            case ":gate-cut":
+            case ":gate-cut+":
+            case ":gate-cut*":
+            case ":gate-ratio":
+            case ":gate-ratio+":
+            case ":gate-ratio*": {
+              // A note's length and its gate (§7.4): `:len`, `:gate` and
+              // `:gate-cut` take a length, `:gate-ratio` a ratio — or a curve or
+              // a vector of them, read note by note (§5.4). The gate holds the
+              // one written last. `+` adds a length (a ratio to a ratio), which
+              // may be one taken away; `*` scales by a number.
+              const { stem, op } = opSuffix(val);
+              const word = stem === ":len" ? "len" : "gate";
+              const kind = { ":len": "ticks", ":gate": "ticks", ":gate-cut": "cut", ":gate-ratio": "ratio" }[stem];
               const ctx = makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs);
-              // A written vector is its lengths, each read as a length is; a
-              // curve, or an expression's vector, is read by each reader (§5.4).
-              const written = writtenLengths(items[i], trackState, ctx, evalEnv, val);
+              const kindName = { ticks: "time", cut: "time cut off", ratio: "ratio" };
+              if (word === "gate" && op && gateKind(trackState) !== kind) {
+                const has = gateKind(trackState);
+                pushDiag(diagnostics, "error", "E_GATE_INVALID",
+                  `${val} is arithmetic on the gate's ${kindName[kind]}, and the gate holds a ${kindName[has]} here: ` +
+                    `write ${{ ticks: ":gate", cut: ":gate-cut", ratio: ":gate-ratio" }[has]}${op} …, or ${stem} first`,
+                  nodeSrc(node), trackName);
+                break;
+              }
+              // What the term is: lengths in ticks, or numbers (a ratio, a factor).
+              const lengths = kind !== "ratio" && op !== "*";
+              const label = word === "gate" ? { label: val, ...(kind !== "ratio" && !op ? { kind } : {}) } : {};
+              const written = lengths && writtenLengths(items[i], trackState, ctx, evalEnv, val, op === "+");
               if (written) {
-                if (!written.includes(null)) holdLength(trackState, written);
+                if (!written.includes(null))
+                  startMoving(trackState, word, op, { value: written, reads: 0, len: written.length, ctx, ...label });
                 break;
               }
               const moving = movingValue(items[i], evalEnv, trackState, ctx);
-              if (moving) { holdLength(trackState, moving); break; }
-              const t = resolveLengthNode(items[i], trackState, ctx, evalEnv, val);
-              if (t !== null) {
-                endLength(trackState);
-                trackState.defaultLength = t;
-              }
-              break;
-            }
-            case ":gate":
-            case ":gate-ratio":
-            case ":gate-cut": {
-              // `:gate` and `:gate-cut` take a length (§7.4), `:gate-ratio` a ratio —
-              // or a curve or a vector of them, read note by note (§5.4).
-              // The gate holds the one written last.
-              if (val !== ":gate-ratio") {
-                const ctx = makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs);
-                const kind = val === ":gate-cut" ? "cut" : "ticks";
-                const written = writtenLengths(items[i], trackState, ctx, evalEnv, val);
-                if (written) {
-                  if (!written.includes(null))
-                    startMoving(trackState, "gate", null, { value: written, kind, label: val, reads: 0, len: written.length });
-                  break;
-                }
-                const moving = movingValue(items[i], evalEnv, trackState, ctx);
-                if (moving) {
-                  startMoving(trackState, "gate", null, moving === REFUSED ? moving : { ...moving, kind, label: val });
-                  break;
-                }
-                const t = resolveLengthNode(items[i], trackState, ctx, evalEnv, val);
-                if (t !== null) {
-                  endMoving(trackState, "gate");
-                  trackState.defaultGate = { type: kind, value: t };
-                }
+              if (moving) {
+                startMoving(trackState, word, op, moving === REFUSED ? moving : { ...moving, ...label });
                 break;
               }
-              const moving = movingValue(items[i], evalEnv, trackState,
-                makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs));
-              if (moving) { startMoving(trackState, "gate", null, moving); break; }
-              let g;
-              if (items[i]?.kind === "list" || lookupBound(evalEnv, rawVal) !== undefined) {
-                const f = readConstNumber(items[i], evalEnv, diagnostics, trackName, nodeSrc(node), typedDefs);
-                if (f === undefined) break;
-                g = f !== null && f >= 0 && f <= 1 ? { type: "ratio", value: f } : null;
-              } else g = parseGateFamily(val, rawVal, trackState.currentTempo);
-              if (g !== null) { endMoving(trackState, "gate"); trackState.defaultGate = g; }
-              else gateInvalid(diagnostics, val, rawVal ?? "an expression out of range", nodeSrc(node), trackName);
+              let x;
+              if (lengths) x = resolveLengthNode(items[i], trackState, ctx, evalEnv, val, op === "+");
+              else if (op) // a ratio added, or a factor: a number, said by its reader when it is none
+                x = compileTimeScalar(items[i], rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs, true);
+              else if (items[i]?.kind === "list" || lookupBound(evalEnv, rawVal) !== undefined) {
+                x = readConstNumber(items[i], evalEnv, diagnostics, trackName, nodeSrc(node), typedDefs);
+                if (x === undefined) x = null; // said
+                else if (!(x >= 0 && x <= 1)) {
+                  gateInvalid(diagnostics, val, rawVal ?? "an expression out of range", nodeSrc(node), trackName);
+                  x = null;
+                }
+              } else {
+                const g = parseGateFamily(val, rawVal, trackState.currentTempo);
+                if (g === null) gateInvalid(diagnostics, val, rawVal, nodeSrc(node), trackName);
+                x = g?.value ?? null;
+              }
+              if (x === null || Number.isNaN(x)) break;
+              const moves = isMoving(trackState, word);
+              writeNumber(trackState, word, op, x, ctx);
+              if (op && moves) break; // laid over the movement, read note by note
+              // The value now, the old one's arithmetic: held to the word's range.
+              const now = !op ? 0 : word === "len" ? trackState.defaultLength
+                : kind === "ratio" ? (trackState.defaultGate?.value ?? 1) : trackState.defaultGate.value;
+              const v = op === "+" ? now + x : op === "*" ? now * x : x;
+              if (op && (kind === "ratio" ? !(v >= 0 && v <= 1) : !(v >= 0))) {
+                const unit = kind === "ratio" ? "" : " ticks";
+                if (kind === "ratio") gateInvalid(diagnostics, val, `${+now.toFixed(3)} ${op} ${x} = ${+v.toFixed(3)}`, nodeSrc(node), trackName);
+                else pushDiag(diagnostics, "error", word === "len" ? "E_LENGTH_INVALID" : "E_GATE_INVALID",
+                  `${stem} takes a length of 0 or more, not ${now}${unit} ${op} ${x} = ${Math.round(v)}${unit}`, nodeSrc(node), trackName);
+                break;
+              }
+              if (word === "len") trackState.defaultLength = Math.round(v);
+              else trackState.defaultGate = { type: kind, value: kind === "ratio" ? v : Math.round(v) };
               break;
             }
             case ":shuffle":

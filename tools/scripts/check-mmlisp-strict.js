@@ -175,11 +175,33 @@ async function main() {
       expected: ["W_LOOP_BAKES", "E_GATE_INVALID"],
     },
     {
-      // A ratio and a cut are words of their own; the gate has no suffix
-      // forms on a track (a tap's :gate* is the suffix as anywhere).
-      label: "the gate has no * or - or + form on a track",
-      src: "(fm1 :gate* 0.5 c :gate- 16 c :gate+ 1 c :gate* [0.5 1] c (delay 2 :gate-ratio 0.5 :time 16) c)",
-      expected: ["E_UNKNOWN_KEYWORD", "E_UNKNOWN_KEYWORD", "E_UNKNOWN_KEYWORD", "E_UNKNOWN_KEYWORD", "E_DELAY_TARGET"],
+      // The gate's + and * are arithmetic on the kind it holds, spelled for
+      // it: a time (:gate), a time cut off (:gate-cut), a ratio (the
+      // default, a full gate). A tap's :gate* is the suffix as anywhere.
+      label: "the gate's + and * are on the kind it holds",
+      src: "(fm1 :gate* 0.5 c :gate- 16 c :gate 8 :gate-ratio+ 0.1 c (delay 2 :gate-ratio 0.5 :time 16) c)",
+      expected: ["E_GATE_INVALID", "E_UNKNOWN_KEYWORD", "E_GATE_INVALID", "E_DELAY_TARGET"],
+    },
+    {
+      label: "every note's own word has + and *",
+      src: "(fm1 :len 4 :len+ 16 c :len* 2 c :len+ -8 c :gate 8 :gate+ 16 c :gate* 2 c :gate-cut 16 :gate-cut+ 16 c " +
+        ":gate-ratio 0.5 :gate-ratio+ 0.25 c :gate-ratio* 0.5 c :oct 2 :oct* 2 c)",
+      sameAs: "(fm1 :len (ticks 120) c :len (ticks 240) c :len 2 c :gate 8. c :gate 4. c :gate-cut 8 c :gate-ratio 0.75 c :gate-ratio 0.375 c :oct 4 c)",
+      expected: [],
+    },
+    {
+      // Over a movement, each term in ticks: a curve's or an expression's
+      // values are note denominators, a written vector's lengths.
+      label: "a + and * on a moving length",
+      src: "(fm1 :len (* 2 [2 4]) :len+ 16 c c :len [4 8] :len+ [16 -16] c c :len* 2 c :gate [8 16] :gate* 2 c c)",
+      sameAs: "(fm1 :len (ticks 120) c :len (ticks 72) c :len (ticks 120) c :len (ticks 24) c :len (ticks 240) c " +
+        ":gate 4 :len (ticks 48) c :gate 8 :len (ticks 240) c)",
+      expected: [],
+    },
+    {
+      label: "a length a + takes below 0",
+      src: "(fm1 :len 8 :len+ -4 c :gate 16 :gate+ -8 c)",
+      expected: ["E_LENGTH_INVALID", "E_GATE_INVALID"],
     },
     {
       // :len holds a vector or a curve: whatever takes its length from it

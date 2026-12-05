@@ -27,8 +27,8 @@ The table the code does not have (probed by compiling each form; Y = accepted, N
 | generic chip words (:vol :pan :pitch :duty :noise-rate :env-rate :master, LFO words, :alg :fb :ams :fms, :tl1.. :vel1.. op words, :ccN :pressure, :env) | Y | Y | Y, sweep, from the value now | Y; macro + only :pitch, macro * none | Y | Y | Y | pan left/center/right, lfo-wave saw.., env none, env-rate note; `none` stops a sweep |
 | song words (:master, LFO words, :noise-rate, :env-rate) and a def-val's :name | Y | Y | Y | Y (moves the song's value while the note sounds) | Y | Y | Y | as above |
 | :vel | Y | Y | Y, read per key-on, needs :from | Y, with + and * | Y | Y | N | N |
-| :oct | Y | Y | Y | N | Y | N | N | N |
-| :gate / :gate-ratio / :gate-cut, :len | Y | Y | Y | N | N | N | N | N |
+| :oct | Y | Y | Y | N | Y | Y | N | N |
+| :gate / :gate-ratio / :gate-cut, :len | Y | Y | Y | N | Y (the gate's on the kind it holds) | Y | N | N |
 | :snap, :lfo-sync, :env-semi / :env-detune, :prog / :bank / :bend-range | Y | Y (:snap: list of lists) | Y | Y | Y | Y | Y | snap none (0) and its class list, lfo-sync on / off, env-semi / -detune none (0) |
 | PCM points (:pcm-* :loop-*) | length | Y | Y, needs :from | N | N | N | N | none |
 | :mode | N (number refused) | Y | N | Y (numbers and symbols) | accidental on md noise | accidental | N | the part's symbols only |
@@ -40,7 +40,7 @@ The table the code does not have (probed by compiling each form; Y = accepted, N
 | :wave | name or wave expression | list | N | vector of names only | N | N | inside the expression | wave names |
 | :voice | name | Y, switches only | N | N | N | N | N | voice names |
 
-Leads corrected: :oct has + only, not * (`:oct*` is E_UNKNOWN_KEYWORD). A macro's + is :vel's, :pitch's and :semi's; its * is :vel's alone. :keyon is macro-only alongside :semi.
+A macro's + is :vel's, :pitch's and :semi's; its * is :vel's alone. :keyon is macro-only alongside :semi.
 
 **Not read.** Read in full: keywords.js, params.js, per-note.js, taps.js, track.js 120-780 and 1320-1500, ir/ranges.js, ir/fm-words.js, parts.js's model comment, language.md §5-5.1, §5.4, §7.0, §10 targets, parts of §6 / §19; language-open.md, pcm.md, live-app.md's decided list and handoff. Probed by compiling about 600 word forms on md, pc88, x68k, fc, pce, midi.
 
@@ -67,23 +67,12 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 
 - midi-plan.js takes a note's mask at its on (`lineAt(snap, n.on)`) and scales its bends by the range then: a `:snap` or `:bend-range` moved under a sounding note (an inline write, a sweep, a macro's later step) does not move that note's bend, where the chip players move the sounding note at once (language.md §5.3).
 
-### lang-words 14 — Which of a note's own words has + / * is decided by case labels [unbuilt]
+### lang-words 15 — Two holders for 'a word holds a vector' [copy]
 
-- Where: live/src/lang/compile/track.js:216-232, 259-345;  live/src/lang/compile/per-note.js:309-345, 578
-- Rule: + and * are arithmetic on what a word holds.
-- Exception: :vel has + and *; :oct has + only (`:oct*` is E_UNKNOWN_KEYWORD); :gate, :gate-ratio, :gate-cut and :len have neither. The fold in per-note.js (startMoving / keyOnWords) is already generic over op.
-- Evidence: language-open.md: 'A track's :gate* / :gate+ is free now and not built: no use yet'; live-app.md handoff repeats it for :len. :oct* is not recorded anywhere.
-- Proposal: Recorded as not built; do not build without a use. When it is, it comes from the table (every own word, both ops), not per-case labels. :oct* could be listed with the others in language-open.md so the gap is one decision.
-- Check: Behaviour reproduced (`:oct*`, `:gate+`, `:gate*`, `:len+`, `:gate-ratio+` all E_UNKNOWN_KEYWORD, with or without a vector held). The per-note.js lines are wrong (the file is 410 lines): WORDS is 34-70, startMoving 144-150, keyOnWords 184-213, and the op list is written a third time in OWN at per-note.js:303 (beside the case labels and track.js:187's `known`).
-
-### lang-words 15 — Three holders for 'a word holds a vector' [copy]
-
-- Where: live/src/lang/compile/per-note.js:309-345 (perNote / WORDS), 538-573 (lenHeld), 607-672 (keyOnWrites)
+- Where: live/src/lang/compile/per-note.js (WORDS / foldWord, writeKeyOn)
 - Rule: One model: the vector is the word's value and a reader takes its next element.
-- Exception: A note's own words fold terms to a state value; :len has its own holder and reader; every other word re-emits writes through trackState.writeWord. loopOverWords (499-527) has to gather all three.
-- Evidence: live-app.md handoff lists it ('Two mechanisms for one rule ... and lenHeld a third').
+- Exception: A note's own words (:len among them since 2026-12-06) fold terms to a value; every other word re-emits writes through trackState.writeWord (keyOnWrites). loopOverWords gathers both.
 - Proposal: One holder of terms per word; the word's table entry says how a read lands (set state / take a length / emit a write). No output change expected: check-snapshot.
-- Check: Holds; line numbers corrected: perNote / WORDS per-note.js:34-70 and 144-213, lenHeld 263-298, keyOnWrites 337-398, loopOverWords 224-254.
 
 ### lang-words 17 — A wrong + / * on a word holding a vector is said at the next note, or never [unbuilt]
 

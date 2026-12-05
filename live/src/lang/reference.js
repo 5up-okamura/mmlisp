@@ -350,23 +350,23 @@ export const REFERENCE = [
 
   // ---- track keywords ------------------------------------------------------
   {
-    name: ':oct', aliases: [':oct+'], cat: 'track', section: '§5', tracks: null,
-    syntax: ':oct N  ·  :oct+ N',
-    summary: 'The octave notes are read in, 0 up. Default 4 (middle C); under 0 is an error.',
+    name: ':oct', aliases: [':oct+', ':oct*'], cat: 'track', section: '§5', tracks: null,
+    syntax: ':oct N  ·  :oct+ N  ·  :oct* N',
+    summary: 'The octave notes are read in, 0 up. Default 4 (middle C); under 0 is an error. :oct+ and :oct* are arithmetic on it.',
     insert: ':oct 4',
     example: '(fm1 :oct 3 :len 8 c e g :oct 5 c e g)',
   },
   {
-    name: ':len', cat: 'track', section: '§5', tracks: null,
-    syntax: ':len L  ·  :len [L …]  ·  :len (curve)',
-    summary: 'The default note length. Default 8; 0 holds a note and the track waits for the key-off (Tools > Release Holds in the editor). A vector or a curve is a rhythm: each note or rest written without a length takes the next — a tuplet and an echo one for all — and a note with its own length takes none.',
+    name: ':len', aliases: [':len+', ':len*'], cat: 'track', section: '§5', tracks: null,
+    syntax: ':len L  ·  :len [L …]  ·  :len (curve)  ·  :len+ L  ·  :len* N',
+    summary: 'The default note length. Default 8; 0 holds a note and the track waits for the key-off (Tools > Release Holds in the editor). A vector or a curve is a rhythm: each note or rest written without a length takes the next — a tuplet and an echo one for all — and a note with its own length takes none. :len+ adds a length (-16 takes one away), :len* scales it.',
     insert: ':len 8',
     example: '(fm1 :len 8 c e :len 16 g g g g :len 4 c)',
   },
   {
-    name: ':gate', aliases: [':gate-ratio', ':gate-cut', 'staccato'], cat: 'track', section: '§5', tracks: null,
-    syntax: ':gate L  ·  :gate-ratio 0.0–1.0  ·  :gate-cut L',
-    summary: 'How long a note sounds in its slot: an absolute length, a ratio, or the slot minus a length — one value, the one written last. Every note keys off at its gate, so the next re-attacks. A vector or a curve on any of the three moves it note by note.',
+    name: ':gate', aliases: [':gate-ratio', ':gate-cut', ':gate+', ':gate*', ':gate-ratio+', ':gate-ratio*', ':gate-cut+', ':gate-cut*', 'staccato'], cat: 'track', section: '§5', tracks: null,
+    syntax: ':gate L  ·  :gate-ratio 0.0–1.0  ·  :gate-cut L  ·  :gate+ L  ·  :gate-ratio* N …',
+    summary: 'How long a note sounds in its slot: an absolute length, a ratio, or the slot minus a length — one value, the one written last. Every note keys off at its gate, so the next re-attacks. A vector or a curve on any of the three moves it note by note; + and * are on the kind it holds (:gate 8 :gate+ 16), a length\'s + adding a length.',
     insert: ':gate-ratio 0.5',
     example: '(fm1 :len 8 c e g e :gate-ratio 0.3 c e g e)',
   },
