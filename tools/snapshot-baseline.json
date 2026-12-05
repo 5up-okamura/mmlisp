@@ -1458,17 +1458,17 @@
  "drv/tests/m4-noise-rate.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "da48815c2190a061",
-  "regs": "1e84c73e53fae5ef",
+  "regs": "f6c6f66434baf678",
   "mmb": "351e4264420c772f",
-  "vgm": "bc5ff1476d1639dd",
+  "vgm": "8456bda07eb93f94",
   "mid": "6676af0370c393f1"
  },
  "drv/tests/m4-noise-rate.mmlisp @pal": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "58263aa6ec8122a0",
-  "regs": "1e84c73e53fae5ef",
+  "regs": "f6c6f66434baf678",
   "mmb": "084abed8181a41d3",
-  "vgm": "bc5ff1476d1639dd",
+  "vgm": "8456bda07eb93f94",
   "mid": "d83f7a46bcd576db"
  },
  "drv/tests/m4-pal-frames.mmlisp": {
@@ -1710,6 +1710,22 @@
   "mmb": "f2fa90ff98bbe87e",
   "vgm": "b4878648d7e66a71",
   "mid": "ce2bcc4627f18214"
+ },
+ "drv/tests/m4-song-macros.mmlisp": {
+  "diagnostics": "ab77988e1a526bf3",
+  "ir": "766f8aa22aaac09a",
+  "regs": "c4c5aefc83ceef2e",
+  "mmb": "ebac8f6c95e496cf",
+  "vgm": "dea580c272a5b308",
+  "mid": "433769ebca39a12d"
+ },
+ "drv/tests/m4-song-macros.mmlisp @pal": {
+  "diagnostics": "ab77988e1a526bf3",
+  "ir": "7b7d7d1294714da8",
+  "regs": "c4c5aefc83ceef2e",
+  "mmb": "1de8323485a85d69",
+  "vgm": "49a57d3c4276446c",
+  "mid": "2c35751483909bc6"
  },
  "drv/tests/m4-song-sweeps.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
@@ -2647,8 +2663,8 @@
  "tools/tests/pc88/ssg-macro.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "e23d8cd576270ab6",
-  "regs": "855893b083fefe44",
-  "vgm": "a30bbde96474513e",
+  "regs": "ec306c5c8f4e860d",
+  "vgm": "7789a128c6946bff",
   "mid": "1cd15e92a845eb40"
  },
  "tools/tests/pc88/ssg.mmlisp": {

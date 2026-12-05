@@ -77,7 +77,7 @@ const READ_TARGETS = new Set(["VOL", "MASTER", "PAN", "NOTE_PITCH", "SNAP", "PRO
 const isCC = (t) => /^CC\d+$/.test(t);
 const READ_NOTE_ARGS = new Set([
   "pitch", "length", "gate", "vel", "legato", "fm3Op", "opMask", "sample", "rate", "mode", "baseRate",
-  "pitchMacro", "velMacro", "note_semi", "keyon", "pan", "vol",
+  "pitchMacro", "velMacro", "note_semi", "keyon", "pan", "vol", "master",
 ]);
 const STRUCTURE = new Set(["NOTE_ON", "PCM_NOTE_ON", "PCM_NOTE_OFF", "REST", "TIE", "MARKER", "JUMP", "TRIG", "TEMPO_SET", "TEMPO_SWEEP"]);
 const PARAM_CMDS = new Set(["PARAM_SET", "PARAM_ADD", "PARAM_MUL", "PARAM_FROM_VAL", "PARAM_SWEEP", "PARAM_SWEEP_STOP"]);
@@ -202,6 +202,33 @@ function pointsIn(pts, a, b) {
 }
 
 // The value a line holds at `tick`.
+// A song word's line with the notes' macros on it (language.md §10): each
+// note's steps move the song's value while it sounds, its track's next note
+// without the macro puts the song's back; every write holds to the next, the
+// later winning. `spans`: every track's notes, { a, on, off, limit, next }.
+function withNoteMacros(pts, key, spans, ctx) {
+  const moves = [];
+  for (const n of spans) {
+    if (!n.a[key]) continue;
+    for (const [t, v] of macroWrites(n.a[key], n, ctx) ?? []) moves.push([t, v, false]);
+    if (n.limit < ctx.endTick && !n.next?.[key]) moves.push([n.limit, lineAt(pts, n.limit), false]);
+  }
+  if (!moves.length) return pts;
+  return [...pts, ...moves].sort((x, y) => x[0] - y[0]);
+}
+
+// Every note of a track's events, as the macros read it: { a, on, off, limit,
+// next } (the track's next note's args).
+function noteSpans(events, ctx) {
+  const ons = events.filter((e) => e.cmd === "NOTE_ON" || e.cmd === "PCM_NOTE_ON");
+  return ons.map((ev, k) => {
+    const a = ev.args ?? {};
+    const length = Number(a.length) || 0, gate = a.gate != null ? Math.min(a.gate, length) : length;
+    const limit = ons[k + 1]?.tick ?? Infinity;
+    return { a, on: ev.tick, off: length === 0 || gate === 0 ? Infinity : ev.tick + gate, limit: Math.min(limit, ctx.endTick), next: ons[k + 1]?.args };
+  });
+}
+
 function lineAt(pts, tick) {
   let lo = 0, hi = pts.length - 1;
   if (tick < pts[0][0]) return pts[0][1];
@@ -658,6 +685,11 @@ export function midiPlan(ir, { vals: given = {} } = {}) {
   const slotLines = vals.map((v) => [v.name, paramLine(all.filter((e) => PARAM_CMDS.has(e.cmd) && e.args?.target === `VAL${v.slot}`), `VAL${v.slot}`, inits[v.name], ctx, endTick)]);
   for (const [name, pts] of slotLines) lines[name] = pts;
   ctx.master = paramLine(all.filter((e) => PARAM_CMDS.has(e.cmd) && e.args?.target === "MASTER"), "MASTER", VOL_UNITY, ctx, endTick);
+  // The notes' macros on the song's words: the slots, then the master (which
+  // a macro's step may read a slot for).
+  const spans = played.flatMap((events) => noteSpans(events, ctx));
+  for (const v of vals) lines[v.name] = withNoteMacros(lines[v.name], `val${v.slot}`, spans, ctx);
+  ctx.master = withNoteMacros(ctx.master, "master", spans, ctx);
 
   // What the file leaves out: a machine's own words, as the score wrote them
   // (a part's start-up write, which has no src, is no one's).
@@ -669,7 +701,7 @@ export function midiPlan(ir, { vals: given = {} } = {}) {
       const t = e.args?.target;
       if (!READ_TARGETS.has(t) && !isCC(t) && !valTargets.has(t)) leftOut.add(t);
     } else if (!STRUCTURE.has(e.cmd) && !e.cmd.startsWith("LOOP_")) leftOut.add(e.cmd);
-    if (e.cmd === "NOTE_ON") for (const k of Object.keys(e.args ?? {})) if (!READ_NOTE_ARGS.has(k) && !/^cc\d+$|^pressure$/.test(k)) leftOut.add(k.toUpperCase());
+    if (e.cmd === "NOTE_ON") for (const k of Object.keys(e.args ?? {})) if (!READ_NOTE_ARGS.has(k) && !/^cc\d+$|^pressure$|^val\d+$/.test(k)) leftOut.add(k.toUpperCase());
   }
   if (leftOut.size) {
     const names = [...leftOut].sort();

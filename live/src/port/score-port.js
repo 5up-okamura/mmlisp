@@ -2439,12 +2439,6 @@ class Porter {
   songRule(w, kw, val, ctx) {
     const KEEP = {};
     const DROP = { drop: true };
-    // A song's word steps in a note's macro only on a part that says so
-    // (the SSG's noise rate).
-    if (ctx.macro && this.toHas(w) && !ctx.destPart?.songMacros?.(w)) {
-      this.say(`${kw} in a macro on ${this.nameOf(ctx.head)}: on the ${this.to.system} it is the song's, not a note's; taken out`);
-      return DROP;
-    }
     // FM's LFO (the OPN's, the OPM's) onto the PC Engine's or the FDS's,
     // which have words of those names for an LFO of their own: not that LFO.
     if (/^LFO_/.test(w) && ["pce", "fc"].includes(this.to.name)) {

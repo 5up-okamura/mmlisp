@@ -519,8 +519,10 @@ PCM voices have their own state (§14).
 | macro engine | up to 8 binds + 8 running slots × {descriptor idx, step clock, cursor, state} (`MML_MACRO_BINDS`, §13.1) |
 
 **Song state**: the master level, the LFO rate, the 16 val slots (§6.4), the
-noise rate (the PSG's tone 3 period as `:noise-rate` last wrote it), and one
-sweep slot each for MASTER, LFO_RATE, VAL0–15 and NOISE_RATE
+noise rate (the PSG's tone 3 period as `:noise-rate` last wrote it) — the
+master and the val slots each with the song's copy beside the live value, a
+macro's moves (§13.2) kept off it — the channel each of these 19 words was
+last moved by, and one sweep slot each for MASTER, LFO_RATE, VAL0–15 and NOISE_RATE
 (`MML_GLOBAL_SWEEPS` = 19, §4 step 3), besides the tempo and CSM-rate sweeps.
 
 **Track control block**, one per active track; `MML_MAX_TRACKS` = 32 — a
@@ -1545,9 +1547,15 @@ vibrato/tremolo depth follows in real time, at the host-call latency (§3.4).
 A **noise macro** is its note's too: a NOISE_MODE macro's steps write the
 PSG's noise control without changing the channel's mode, which the next noise
 note re-asserts — every step, through a rest and a level of 0, as a timbre
-word's macro runs — and a NOISE_RATE macro's steps write tone 3's period without
-changing the song's rate, which the next noise note with no such macro bound
-writes back.
+word's macro runs.
+
+A **song word's macro** (MASTER, LFO_RATE, NOISE_RATE, VAL0–15) moves the
+live value and leaves the song's alone: its step marks the word moved by its
+channel, and any other write to the word — a value, a sweep's step — sets the
+song's value and clears the mark. The channel's next key-on (`note_on`,
+`pcm_note_on`) with no macro bound on the word writes the song's value back
+where its own channel moved it last; `READ_PARAM` and a `+` / `*` read the
+song's value.
 
 `NOTE_SEMI`/`KEYON` (macro-only targets, opcodes.md §7) resolve here: `NOTE_SEMI`
 adds `value × 100` cents to the note pitch (no retrigger, chiptune arpeggio),

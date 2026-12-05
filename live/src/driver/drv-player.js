@@ -440,12 +440,15 @@ export class DrvPlayer {
     this._increment = bpmToTickIncrement(120, this._frameHz);
     this._hands = new Map();
     this._diagnostics = [];
-    this._master = VOL_UNITY;
+    this._master = VOL_UNITY; // the level every channel composes with now
+    this._masterSong = VOL_UNITY; // the song's :master, which a note's macro moves _master off
     this._lfoRate = null;
     this._sePan = 0; // an effect's pan on the DAC (_b4Of)
     this._noiseMode = 4; // white0 — compiler emits an explicit tick-0 set anyway
     this._noiseRate = 9; // where a sweep with no :from starts before any write
-    this._noiseRateMoved = false;
+    // A song word a note's macro moved off the song's value, by its index
+    // (_songWordIx): the macro's channel, or -1 (mmlispseq.c song_moved).
+    this._songMoved = new Array(3 + 16).fill(-1);
     this._fm = Array.from({ length: 6 }, freshFmChannel);
     this._psg = Array.from({ length: 4 }, () => ({
       velBase: VEL_FINE_MAX, // score's sticky velocity; vel is the macro-driven live one
@@ -497,8 +500,9 @@ export class DrvPlayer {
     // Dynamic value slots (driver.md §6.4): 16 × i16, seeded from VAL_TABLE,
     // overwritten by SET_VAL. $time (slot 0xFF) reads the frame counter instead.
     this._valSlots = new Int16Array(16);
+    this._valSong = new Int16Array(16); // each slot as the song or the host wrote it
     const vi = song?.valInits ?? [];
-    for (let i = 0; i < 16; i++) this._valSlots[i] = vi[i] ?? 0;
+    for (let i = 0; i < 16; i++) this._valSlots[i] = this._valSong[i] = vi[i] ?? 0;
     this._tempoSweep = null;
     this._reg27 = 0; // CH3/CSM mode register (bit7 CSM, bit6 special)
     this._fm3Ops = false; // CH3's operators are tracks of their own (FM3_MODE 1 / 3)
@@ -1035,6 +1039,7 @@ export class DrvPlayer {
     // note at full volume. ir-player does the same with `regs.vel = noteVel`.
     this._restoreLevelBase(ch, TARGET_ID.VEL, exVel);
     this._restoreLevelBase(ch, TARGET_ID.VOL); // and the fader (§7.2)
+    this._restoreSongWords(ch);
     // Live mixer: a muted / non-soloed track advances but does not sound — skip
     // the key and its macros (which gate on the keyed state). Always true during
     // the trace gate (nothing muted), so it doesn't affect verification.
@@ -1061,13 +1066,6 @@ export class DrvPlayer {
       if (!legato && audible) st.keyed = true; // the note is active
       if (psgCh === 3) {
         this._writeNoiseCfg();
-        // The song's `:noise-rate` back after a note's macro moved it, where
-        // this note has none.
-        if (this._noiseRateMoved && !this._macroActive[this._macroCh(ch)]?.has(TARGET_ID.NOISE_RATE)) {
-          this._noiseRateMoved = false;
-          this._psgByte(0x80 | (2 << 5) | (this._noiseRate & 0x0f));
-          this._psgByte((this._noiseRate >> 4) & 0x3f);
-        }
       } else this._writePsgPitch(psgCh, ...this._onsetPitch(ch, note, st.pitchCents));
       // Legato: keep the tone sounding (att = the PSG "key"); just the frequency
       // moved. A non-sounding channel still needs its attenuation to start.
@@ -1691,6 +1689,28 @@ export class DrvPlayer {
     return ch === 5 && this._sePanLive() ? encodeB4({ ...r, pan: this._sePan }) : encodeB4(r);
   }
 
+  // A song word's index in _songMoved, or -1 for a channel's word.
+  _songWordIx(target) {
+    if (target === TARGET_ID.MASTER) return 0;
+    if (target === TARGET_ID.LFO_RATE) return 1;
+    if (target === TARGET_ID.NOISE_RATE) return 2;
+    if (VAL_TARGET_IDS.has(target)) return 3 + (target - TARGET_ID.VAL0);
+    return -1;
+  }
+
+  // A note on `ch`: each song word its last note's macro moved is the song's
+  // again where this note has no macro on it (language.md §10).
+  _restoreSongWords(ch) {
+    const TARGET = [TARGET_ID.MASTER, TARGET_ID.LFO_RATE, TARGET_ID.NOISE_RATE];
+    for (let w = 0; w < 3 + 16; w++) {
+      if (this._songMoved[w] !== ch) continue;
+      const target = w < 3 ? TARGET[w] : TARGET_ID.VAL0 + (w - 3);
+      if (this._macroActive[this._macroCh(ch)]?.has(target)) continue;
+      this._paramSet(ch, target, w === 0 ? this._masterSong : w === 1 ? this._lfoRate ?? 0
+        : w === 2 ? this._noiseRate : this._valSong[w - 3]);
+    }
+  }
+
   // A slot as a write's value or a `+`'s operand, on its target: an inline
   // :semi's is semitones, ×100 onto the pitch (opcodes.md §7).
   _slotOperand(target, slot) {
@@ -1713,9 +1733,14 @@ export class DrvPlayer {
     }
     // A macro (force) writes eighths, a host or relative write whole steps.
     if (target === TARGET_ID.VEL && !force) value *= VEL_FINE;
+    // A song word: a note's macro (force) moves it off the song's value,
+    // which any other write sets — the later write winning (language.md §10).
+    const w = this._songWordIx(target);
+    if (w >= 0) this._songMoved[w] = force ? channelId : -1;
     // Global targets first.
     if (target === TARGET_ID.MASTER) {
       this._master = value < 0 ? 0 : value > 31 ? 31 : value;
+      if (!force) this._masterSong = this._master;
       // Every channel takes it now, an effect's too: written by a part an
       // effect displaced, its ghost is swapped out for the recompose, so the
       // effect follows the song's fader as it does when any other part
@@ -1736,21 +1761,19 @@ export class DrvPlayer {
     }
     if (VAL_TARGET_IDS.has(target)) {
       this._valSlots[target - TARGET_ID.VAL0] = value < -32768 ? -32768 : value > 32767 ? 32767 : value;
+      if (!force) this._valSong[target - TARGET_ID.VAL0] = this._valSlots[target - TARGET_ID.VAL0];
       return;
     }
     if (target === TARGET_ID.LFO_RATE) {
       const rate = value < 0 ? 0 : value > 8 ? 8 : value;
-      this._lfoRate = rate;
+      if (!force) this._lfoRate = rate;
       this._ym(0, 0x22, rate === 0 ? 0x00 : 0x08 | ((rate - 1) & 0x07));
       return;
     }
     if (target === TARGET_ID.NOISE_RATE) {
       // Tone 3's period: sqr3's notes write the same register, the later heard.
       const p = value < 1 ? 1 : value > 1023 ? 1023 : value;
-      // A macro's step is its note's: the song's rate is back at the noise's
-      // next note without one (_noteOn).
-      if (force) this._noiseRateMoved = true;
-      else this._noiseRate = p;
+      if (!force) this._noiseRate = p;
       this._psgByte(0x80 | (2 << 5) | (p & 0x0f));
       this._psgByte((p >> 4) & 0x3f);
       return;
@@ -2492,6 +2515,7 @@ export class DrvPlayer {
   _pcmNoteOn(channelId, sampleId, note) {
     const vi = channelId - 20; // pcm1–pcm3 → voice 0–2
     if (vi < 0 || vi > 2) return;
+    this._restoreSongWords(channelId);
     const s = this._song.samples[sampleId];
     if (!s || s.len === 0) return;
     const v = this._pcmVoices[vi];
@@ -2540,7 +2564,8 @@ export class DrvPlayer {
       case 0x06: // SET_VAL (slot, value low, value high)
         if (a0 < 16) {
           this._gsweeps[2 + a0] = null; // the latest write wins over a score sweep
-          this._valSlots[a0] = i16(a1 | (a2 << 8));
+          this._valSlots[a0] = this._valSong[a0] = i16(a1 | (a2 << 8));
+          this._songMoved[3 + a0] = -1;
         }
         break;
       case 0x08: // PRIME — every idle track's leading setup, now
@@ -3026,10 +3051,11 @@ export class DrvPlayer {
 
   // Logical current value of a target, for PARAM_ADD read-modify-write.
   _readParam(ch, target) {
-    if (target === TARGET_ID.MASTER) return this._master;
+    // (a song word's is the song's, under a note's macro)
+    if (target === TARGET_ID.MASTER) return this._masterSong;
     if (target === TARGET_ID.LFO_RATE) return this._lfoRate ?? 0;
     if (target === TARGET_ID.NOISE_RATE) return this._noiseRate;
-    if (VAL_TARGET_IDS.has(target)) return this._valSlots[target - TARGET_ID.VAL0];
+    if (VAL_TARGET_IDS.has(target)) return this._valSong[target - TARGET_ID.VAL0];
     {
       const op = this._fm3OpFor(ch);
       if (op) {
@@ -3562,7 +3588,8 @@ export class DrvPlayer {
     const v = toSlotValue(value);
     if (v === null) return;
     this._gsweeps[2 + slot] = null; // the latest write wins over a score sweep
-    this._valSlots[slot] = v;
+    this._valSlots[slot] = this._valSong[slot] = v;
+    this._songMoved[3 + slot] = -1;
   }
 
   getVal(name) {

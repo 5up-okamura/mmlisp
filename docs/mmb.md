@@ -475,7 +475,7 @@ Macro descriptor (8 bytes):
 | Offset | Size | Field       | Notes                                            |
 | ------ | ---- | ----------- | ------------------------------------------------ |
 | 0x00   | 1    | target      | target id (opcodes.md §7); also fixes value width |
-| 0x01   | 1    | flags       | bit0 = i16 values (the i16 targets a macro takes, §7.4: NOTE_PITCH, NOISE_RATE); bit1 = additive (`:pitch+`/`:semi+` — driver composes each sample with the channel's live pitch offset instead of overwriting it); bit2 = scaled (`(* <LFO> $slot)` — driver multiplies each sample by a value slot read live per frame, driver.md §13.2; see the appended slot byte below); bit3 = tick clock (`step` counts the note's track ticks, driver.md §13.2); bit4 = release from where the macro is (below); bits5–7 reserved 0 |
+| 0x01   | 1    | flags       | bit0 = i16 values (the i16 targets a macro takes, §7.4: NOTE_PITCH, NOISE_RATE, VAL0–15); bit1 = additive (`:pitch+`/`:semi+` — driver composes each sample with the channel's live pitch offset instead of overwriting it); bit2 = scaled (`(* <LFO> $slot)` — driver multiplies each sample by a value slot read live per frame, driver.md §13.2; see the appended slot byte below); bit3 = tick clock (`step` counts the note's track ticks, driver.md §13.2); bit4 = release from where the macro is (below); bits5–7 reserved 0 |
 | 0x02   | 1    | step        | `:step` clock, 1–255: frames of the score's clock (§4: 60 or 50 Hz), or ticks when `flags` bit3 |
 | 0x03   | 1    | loop_start  | step index the sustain loop begins; `0xFF` = one-shot (hold the last attack value) |
 | 0x04   | 1    | release     | step index the release begins; `0xFF` = no release |

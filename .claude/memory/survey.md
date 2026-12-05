@@ -25,7 +25,7 @@ The table the code does not have (probed by compiling each form; Y = accepted, N
 | word | value | vector | curve | (macro) | + | * | $slot | symbol |
 |---|---|---|---|---|---|---|---|---|
 | generic chip words (:vol :pan :pitch :duty :noise-rate :env-rate :master, LFO words, :alg :fb :ams :fms, :tl1.. op words, :ccN :pressure, :env) | Y | Y | Y, sweep, from the value now | Y; macro + only :pitch, macro * none | Y | Y | Y | pan left/center/right, lfo-wave saw.., env none, env-rate note; `none` stops a sweep |
-| song words (:master, LFO words, :noise-rate, :env-rate) and a def-val's :name | Y | Y | Y | N, except :noise-rate on SN noise / SSG tracks | Y | Y | Y | as above |
+| song words (:master, LFO words, :noise-rate, :env-rate) and a def-val's :name | Y | Y | Y | Y (moves the song's value while the note sounds) | Y | Y | Y | as above |
 | :vel | Y | Y | Y, read per key-on, needs :from | Y, with + and * | Y | Y | N | N |
 | :oct | Y | Y | Y | N | Y | N | N | N |
 | :gate / :gate-ratio / :gate-cut, :len | Y | Y | Y | N | N | N | N | N |
@@ -63,11 +63,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 ### found 2026-12-04 — a rest after a rest on an fm3-N track [unclear]
 
 - `(fm3-1 :len 4 c c _ _ _ _)`: MMLispDRV writes a key-off ($28 = 2) at every rest after the first, the preview none (A/B: `extra-in-b` at each). Not audible (the operator is already off); which side is the rule is not settled. Not in ab-gate's corpus as a case.
-
-### lang-words 6 — every song word takes a macro [ruled 2026-12-04, to build]
-
-- Ruling: a note's `(macro …)` may step every song word — :master, the LFO words, :noise-rate, :env-rate, a def-val's :name — by the :noise-rate rule: it moves the song's value while the note sounds, and the track's next note without that macro puts the song's value back; `(macro :w none)` is that (no mid-note restore; write the song's value inline for that). `songMacros` goes.
-- Cost: md driver work (C sequencer, drv-player, the preview, gates); a :master macro recomposes every channel each frame, as a :master sweep already does.
 
 ### lang-words 8 — INLINE_TARGETS is a mixed bag, and its comment contradicts the code on :env [copy]
 

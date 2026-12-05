@@ -357,7 +357,8 @@ typedef struct {
 
   MMLFmCh fm[6];
   MMLPsgCh psg[4];
-  uint8_t master;
+  uint8_t master;      /* the level every channel composes with now */
+  uint8_t master_song; /* the song's :master, which a note's macro moves `master` off */
   /* Master's own shift, and the last value sent as PCM_MASTER. See
    * pcm_compose_master. */
   uint8_t pcm_master_shift;
@@ -368,7 +369,11 @@ typedef struct {
   uint8_t noise_mode;
   uint8_t lfo_rate;
   uint16_t noise_rate; /* `:noise-rate`: tone 3's period as the song last wrote it */
-  uint8_t noise_rate_moved; /* a note's macro moved the period off it */
+  /* A song word a note's macro moved off the song's value, as the macro's
+   * channel + 1 (0 = the song's): master, lfo_rate, noise_rate, then the 16
+   * value slots (song_word). That channel's next note without the macro puts
+   * the song's back (language.md §10). */
+  uint8_t song_moved[3 + 16];
   uint8_t reg27;       /* CH3/CSM mode register (bit7 CSM, bit6 special) */
   uint8_t fm3_op_mask; /* FM3 independent-OP key bits (0x10..0x80 -> $28) */
   uint8_t fm3_ops;     /* CH3's operators are tracks of their own (FM3_MODE 1 / 3) */
@@ -409,6 +414,7 @@ typedef struct {
   MMLGlobalSweep tempo_sweep;
   MMLGlobalSweep csm_sweep;
   int16_t val[16]; /* VAL_TABLE seed; slot 0xFF is $time, never stored here */
+  int16_t val_song[16]; /* each slot as the song or the host wrote it (song_moved) */
 
   /* Change-only shadow, driver.md §4.
    *

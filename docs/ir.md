@@ -201,7 +201,7 @@ FM / PSG note. Also used (with extra fields) on FM3 operator tracks.
 | `pan`        | spec (§6)  | −1/0/+1 | no  | `PAN` macro.                                                                   |
 | `noise_mode` | spec (§6)  | 0–7     | no  | `NOISE_MODE` macro (noise channel notes only).                                 |
 | `ssg_mix`    | spec (§6)  | 0–3     | no  | `SSG_MIX` macro: a `:mode` macro on an SSG tone track (`pc88`, `msx`, `fc`'s 5B). |
-| `noise_rate` | spec (§6)  | 1–31 (`md`: 1–1023) | no  | `NOISE_RATE` macro on an SSG track or `md`'s noise: the song's noise period, stepped from the note. |
+| `master`, `lfo_rate`, `noise_rate`, `env_rate`, `val0` … `val15` | spec (§6) | per target | no | A song word's macro (language.md §10): the song's value moved while the note sounds, back at the track's next note without one. The OPM's and the wave chips' LFO words likewise (`lfo_freq` …). |
 | `duty`       | spec (§6)  | 0–16    | no  | `DUTY` macro: a pulse's duty in sixteenths (`fc`'s and `gb`'s pulses, the VRC6's, the MMC5's). |
 | `wave`       | spec (§6)  | index   | no  | `WAVE` macro: steps of `metadata.waves` indices (a wave channel's, `msx` / `pce` / `gb` / `fc`); a step naming the wave the channel plays writes nothing. |
 | `fm_tl1` … `fm_amen4` | spec (§6) | per target | no | FM operator-param macros: any supported target lower-cased (`FM_TL1` → `fm_tl1`). |

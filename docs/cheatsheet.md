@@ -169,11 +169,13 @@ vib, vib-delay, slide-up, drop; combine one of each; they work on FM too).
 A macro is sticky: it runs on every following note until cleared. With no
 release, a `:vel` / `:vol` / `:keyon` macro ends at key-off and any other runs
 on to the next note (a vibrato through the release). Targets:
-`:vel :vol :pitch :semi :keyon :pan :mode`, `:duty` `:wave` `:noise-rate`
+`:vel :vol :pitch :semi :keyon :pan :mode`, `:duty` `:wave`
 where the channel has them (§19), the FM voice (`:alg :fb :ams
 :fms`) and the operators (`:tl1`–`:tl4`, `:ar :dr :sr :rr :sl :ml :dt :ks :ssg
-:am` 1–4). The song-wide `:master` and `:lfo-rate` are inline only (a sweep, not
-a macro). `:step` is frames (`2f`) or a note length (`16`, on the beat).
+:am` 1–4). A song-wide word — `:master`, `:lfo-rate`, `:noise-rate`, a
+`def-val`'s `:name` — moves while the macro's note sounds and is back at the
+track's next note without it. `:step` is frames (`2f`) or a note length (`16`,
+on the beat).
 
 ## Curves (§11)
 

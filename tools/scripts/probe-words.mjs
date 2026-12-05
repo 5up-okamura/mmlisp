@@ -35,6 +35,7 @@ const WORDS = {
   tl1: ["20", "40", ["0", "60"], ["fm1"]],
   fb: ["2", "5", ["0", "7"], ["fm1"]],
   "lfo-rate": ["3", "6", ["0", "8"], ["fm1", "sqr1", "pcm1"]],
+  m: ["9", "20", ["0", "40"], ["fm1", "sqr1", "pcm1"]], // a value slot, read each 16th by fm2's :tl1 $m
 };
 const FORMS = {
   set: (w, a, b) => `:${w} ${a} c c :${w} ${b} c c c c`,
@@ -45,6 +46,9 @@ const FORMS = {
   "sweep-slot": (w, a, b, [, t]) => `:${w} ${a} c :${w} (linear :from $m :to ${t} :len 1/1) c c c c c`,
   "sweep-to": (w, a, b, [, t]) => `:${w} ${a} c :${w} (linear :to ${t} :len 1/1) c c c c c`,
   "sweep+": (w, a, b, [f, t]) => `:${w} ${a} c :${w} (linear ${f}..${t} :len 1/1) c :${w}+ 2 c c c c`,
+  // a note's macro: its note's, the song's value back at the next note
+  // without it (a song word's), `+` from the song's
+  macro: (w, a, b) => `:${w} ${a} c (macro :${w} [${b} ${a} ${b}]) c c (macro none) c :${w}+ 2 c c`,
   "sweep-set": (w, a, b, [f, t]) => `:${w} ${a} c :${w} (linear ${f}..${t} :len 1/1) c :${w} ${b} c c c c`,
 };
 
@@ -56,7 +60,7 @@ const src = (word, track, form) => {
   const body = FORMS[form](word, a, b, range);
   return `(def-pcm pad :file "pad.wav" :loop-start 9ms :loop-end 36ms)
 (def-val m 9 -64..64 :public)
-${TRACKS[track]} :tempo 120 :len 4 ${body})`;
+${TRACKS[track]} :tempo 120 :len 4 ${body})${word === "m" ? "\n(fm2 :len 16 (x 32 :tl1 $m c))" : ""}`;
 };
 const cell = (word, track, form) => {
   const r = abCompare(src(word, track, form), { maxSec: 5, filename: "probe.mmlisp", samples: (ir) => loadSamplesForIr(ir) });

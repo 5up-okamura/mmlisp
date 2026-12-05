@@ -1,0 +1,21 @@
+; A note's macro on a song word (language.md §10): it moves the song's value
+; while the note sounds, the song's :master, :lfo-rate, :noise-rate or value
+; slot staying the song's; the track's next note without the macro puts it
+; back, and any other write sets the song's — the later write winning.
+(def-val depth 40 0..127 :public)
+(def-pcm pad :file "pad.wav" :loop-start 9ms :loop-end 36ms)
+
+(fm1 :tempo 120 :len 4 :ams 2 :lfo-rate 3
+  (macro :master [31 20 10 #sus 25]) c (macro :master none) c
+  (macro :lfo-rate [8 1 #sus 5] :depth [0 60 120]) e g
+  (macro none) c :master+ -4 c
+  (macro :master (linear 31..0 :len 8f)) e :master 28 g (macro none) c)
+
+(fm2 :len 4 :tl1 $depth
+  c (macro :depth [50 60]) e c :tl1 $depth g c _)
+
+(noise :len 8 :mode white3
+  (macro :noise-rate [5 200 900]) c c (macro none) c :noise-rate 60 c
+  (macro :noise-rate [300]) c :noise-rate 20 c c c)
+
+(pcm1 pad :len 4 :mode loop (macro :master [31 8]) c (macro none) c c _)

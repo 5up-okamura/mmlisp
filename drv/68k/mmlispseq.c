@@ -818,11 +818,27 @@ static void pcm_restart(MMLSeq *s, int vi);
 
 static void ghost_swap(MMLSeq *s, int ch);
 
+/* A song word's index in song_moved, or -1 for a channel's word. */
+static int song_word(int target) {
+  if (target == T_MASTER) return 0;
+  if (target == T_LFO_RATE) return 1;
+  if (target == T_NOISE_RATE) return 2;
+  if (T_IS_VAL(target)) return 3 + (target - T_VAL0);
+  return -1;
+}
+
 static void param_set_ex(MMLSeq *s, int ch, int target, int value, int force) {
   /* A macro (force) writes eighths, a host or relative write whole steps. */
   if (target == T_VEL && !force) value *= VEL_FINE;
+  /* A song word: a note's macro (force) moves it off the song's value, which
+   * any other write sets — the later write winning (language.md §10). */
+  {
+    int w = song_word(target);
+    if (w >= 0) s->song_moved[w] = force ? (uint8_t)(ch + 1) : 0;
+  }
   if (target == T_MASTER) {
     s->master = (uint8_t)clampi(value, 0, 31);
+    if (!force) s->master_song = s->master;
     /* Every channel takes it now, an effect's too: written by a part an
      * effect displaced, its ghost is swapped out for the recompose, so the
      * effect follows the song's fader as it does when any other part writes
@@ -844,21 +860,19 @@ static void param_set_ex(MMLSeq *s, int ch, int target, int value, int force) {
   }
   if (T_IS_VAL(target)) {
     s->val[target - T_VAL0] = (int16_t)clampi(value, -32768, 32767);
+    if (!force) s->val_song[target - T_VAL0] = s->val[target - T_VAL0];
     return;
   }
   if (target == T_LFO_RATE) {
     int rate = clampi(value, 0, 8);
-    s->lfo_rate = (uint8_t)rate;
+    if (!force) s->lfo_rate = (uint8_t)rate;
     ym(s, 0, 0x22, (uint8_t)(rate == 0 ? 0x00 : 0x08 | ((rate - 1) & 7)));
     return;
   }
   if (target == T_NOISE_RATE) {
     /* Tone 3's period: sqr3's notes write the same register, the later heard. */
     uint16_t p = (uint16_t)clampi(value, 1, 1023);
-    /* A macro's step is its note's: the song's rate is back at the noise's
-     * next note without one (write_noise_note). */
-    if (force) s->noise_rate_moved = 1;
-    else s->noise_rate = p;
+    if (!force) s->noise_rate = p;
     psg_byte(s, (uint8_t)(0x80 | (2 << 5) | (p & 0x0f)));
     psg_byte(s, (uint8_t)((p >> 4) & 0x3f));
     return;
@@ -1090,10 +1104,11 @@ static int read_slot(const MMLSeq *s, uint8_t slot) {
  * the field, the low two bits the operator — reading state the sequencer
  * already keeps, so a relative write has a real base instead of a silent 0. */
 static int read_param(const MMLSeq *s, int ch, int target) {
-  if (target == T_MASTER) return s->master;
+  /* (a song word's is the song's, under a note's macro) */
+  if (target == T_MASTER) return s->master_song;
   if (target == T_LFO_RATE) return s->lfo_rate;
   if (target == T_NOISE_RATE) return s->noise_rate;
-  if (T_IS_VAL(target)) return s->val[target - T_VAL0];
+  if (T_IS_VAL(target)) return s->val_song[target - T_VAL0];
   {
     int op = fm3_op_for(s, ch);
     if (op) {
@@ -1414,6 +1429,19 @@ static int macro_bound(const MMLSeq *s, int ch, uint8_t target) {
   for (int i = 0; i < s->bind_count[ch]; i++)
     if (s->binds[ch][i].target == target) return 1;
   return 0;
+}
+
+/* A note on `ch`: each song word its last note's macro moved is the song's
+ * again where this note has no macro on it (language.md §10). */
+static void restore_song_words(MMLSeq *s, int ch) {
+  static const uint8_t TARGET[3] = { T_MASTER, T_LFO_RATE, T_NOISE_RATE };
+  for (int w = 0; w < 3 + 16; w++) {
+    if (s->song_moved[w] != ch + 1) continue;
+    int target = w < 3 ? TARGET[w] : T_VAL0 + (w - 3);
+    if (macro_bound(s, ch, (uint8_t)target)) continue;
+    param_set(s, ch, target, w == 0 ? s->master_song : w == 1 ? s->lfo_rate
+              : w == 2 ? s->noise_rate : s->val_song[w - 3]);
+  }
 }
 
 /* NOTE_ON re-instantiates every bind into a fresh slot, in bind order (§13.1).
@@ -1847,6 +1875,7 @@ static void pcm_cut(MMLSeq *s, int vi) {
 static void pcm_note_on(MMLSeq *s, int channel_id, int sample_id, int loop) {
   int vi = channel_id - CH_PCM1;
   if (vi < 0 || vi >= MML_PCM_VOICES) return;
+  restore_song_words(s, channel_id);
   const uint8_t *e = find_sample(s, sample_id);
   if (!e) return;
   uint32_t len = rd32(e, 8);
@@ -2047,6 +2076,7 @@ static void note_on(MMLSeq *s, MMLTrack *t, int note, int32_t dur, int32_t ex_ga
    * full volume. ir-player does the same with `regs.vel = noteVel`. */
   restore_level_base(s, ch, T_VEL, ex_vel);
   restore_level_base(s, ch, T_VOL, -1); /* and the fader (§7.2) */
+  restore_song_words(s, ch);
   if (fm3op) {
     /* FM3 independent-OP: the F-number came from the preceding FM3_OP_PITCH.
      * The patch is the shared CH3's, but the LEVEL is this operator's own and
@@ -2071,13 +2101,6 @@ static void note_on(MMLSeq *s, MMLTrack *t, int note, int32_t dur, int32_t ex_ga
     if (!legato) st->keyed = 1;
     if (pc == 3) {
       write_noise_cfg(s);
-      /* The song's `:noise-rate` back after a note's macro moved it, where
-       * this note has none. */
-      if (s->noise_rate_moved && !macro_bound(s, ch, T_NOISE_RATE)) {
-        s->noise_rate_moved = 0;
-        psg_byte(s, (uint8_t)(0x80 | (2 << 5) | (s->noise_rate & 0x0f)));
-        psg_byte(s, (uint8_t)((s->noise_rate >> 4) & 0x3f));
-      }
     } else {
       int n = note, cents = st->pitch_cents;
       onset_pitch(s, ch, &n, &cents);
@@ -3026,7 +3049,7 @@ int mml_load(MMLSeq *s, const uint8_t *mmb, uint32_t len) {
       uint16_t vn = rd16(mmb, off);
       if (vn > 16) vn = 16;
       for (uint16_t k = 0; k < vn; k++)
-        s->val[k] = (int16_t)rd16(mmb, off + 2 + (uint32_t)k * 2);
+        s->val[k] = s->val_song[k] = (int16_t)rd16(mmb, off + 2 + (uint32_t)k * 2);
     }
     else if (id == SEC_VOICE_TABLE && size >= 2) {
       s->voice_count = rd16(mmb, off);
@@ -3063,14 +3086,14 @@ int mml_load(MMLSeq *s, const uint8_t *mmb, uint32_t len) {
   s->increment = (uint16_t)((120u * 96u * 256u + (uint32_t)s->frame_hz * 30u)
                             / ((uint32_t)s->frame_hz * 60u));
   for (uint8_t i = 0; i < s->track_count; i++) s->trk[i].inc = s->increment;
-  s->master = VOL_UNITY;
+  s->master = s->master_song = VOL_UNITY;
   s->pcm_master_shift = 0;
   /* The engine resets its emit sites to unity, so 0 is what it already has:
    * a score that merely restates `master 31` must emit nothing. */
   s->pcm_sent_master = 0;
   s->noise_mode = 4; /* white0; the compiler emits an explicit tick-0 set */
   s->noise_rate = 9; /* where a sweep with no :from starts before any write */
-  s->noise_rate_moved = 0;
+  for (int w = 0; w < 3 + 16; w++) s->song_moved[w] = 0;
   for (int ch = 0; ch < 6; ch++) {
     MMLFmCh *c = &s->fm[ch];
     c->algorithm = 7;
@@ -3190,7 +3213,8 @@ void mml_set_val(MMLSeq *s, uint8_t slot, int16_t value) {
   /* The latest write wins: a host write ends the score's sweep of the slot. */
   if (slot < 16) {
     s->gsweeps[2 + slot].active = 0;
-    s->val[slot] = value;
+    s->val[slot] = s->val_song[slot] = value;
+    s->song_moved[3 + slot] = 0;
   }
 }
 

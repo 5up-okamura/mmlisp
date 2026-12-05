@@ -19,9 +19,6 @@ export const ssgTone = {
   level: SSG_LEVEL,
   words: words("SSG_MIX", "SSG_ENV", "ENV_SEMI", "ENV_DETUNE"),
   songWords: SONG_WORDS,
-  // The noise period a note's macro may step (the later write wins): the
-  // SSG's drums move it through a hit.
-  songMacros: words("NOISE_RATE"),
   modes: { tone: ["SSG_MIX", 0], noise: ["SSG_MIX", 1], both: ["SSG_MIX", 2], env: ["SSG_MIX", 3] },
   modeError: { code: "E_PARAM_VALUE", message: "sqr :mode must be tone, noise, both or env" },
 };
@@ -34,7 +31,6 @@ export const ssgNoise = {
   level: SSG_LEVEL,
   words: words("SSG_ENV", "ENV_SEMI", "ENV_DETUNE"),
   songWords: SONG_WORDS,
-  songMacros: words("NOISE_RATE"),
   modes: {},
   modeError: { code: "E_PARAM_VALUE", message: "the SSG's noise has no :mode; its period is the song's :noise-rate 1-31" },
   // It is a tone channel's mixer on noise: the two names are one channel.

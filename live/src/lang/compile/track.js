@@ -1413,32 +1413,31 @@ export function compileChannelBody(
               // to every keyword — sugar for writing the pair per target.
               for (const groupSym of group ?? [sym]) {
                 let { target, op } = macroKeyword(groupSym);
+                // A value slot's name (`:name`, language.md §8): its slot, a
+                // song word as :master is.
+                const valDef = vals?.get(opSuffix(groupSym).stem.slice(1));
+                if (valDef) target = `VAL${valDef.slot}`;
                 // A `:mode` macro on a part whose modes are its mixer's (the
                 // SSG's) steps the mixer.
                 if (target === "NOISE_MODE" && trackState.part?.modes?.tone?.[0] === "SSG_MIX") target = "SSG_MIX";
                 else if (target === "SSG_MIX") target = null; // reached by :mode alone
                 // A keyword that names no target is a typo, as it is inline
                 // (E_UNKNOWN_KEYWORD) — never a macro that silently drops.
-                if (!MACRO_TARGETS.has(target)) {
+                if (!valDef && !MACRO_TARGETS.has(target)) {
                   pushDiag(diagnostics, "error", "E_MACRO_TARGET",
                     namedCc(target) ?? `${groupSym} is not a macro target (language.md §10 lists them)`,
                     nodeSrc(rest[j]), trackName);
                   continue;
                 }
-                // A macro runs from a note's key-on; the song's own values
-                // are not a note's. A looping sweep moves them over time.
-                if (SONG_TARGETS.has(target) && !trackState.part?.songMacros?.(target)) {
-                  pushDiag(diagnostics, "error", "E_MACRO_TARGET",
-                    `${groupSym} is the song's, not a note's, so it takes no macro — sweep it instead (${groupSym} (sin …))`,
-                    nodeSrc(rest[j]), trackName);
-                  continue;
-                }
-                const lacks = targetLacks(target, groupSym, trackState.target);
+                // A song word's macro moves the song's value while its note
+                // sounds; the track's next note without it puts the song's
+                // back (language.md §10).
+                const lacks = !valDef && targetLacks(target, groupSym, trackState.target);
                 if (lacks) {
                   targetDiag(diagnostics, "error", lacks, nodeSrc(rest[j]), trackName);
                   continue;
                 }
-                const chLacks = trackLacks(target, groupSym, trackState);
+                const chLacks = !valDef && trackLacks(target, groupSym, trackState);
                 if (chLacks) {
                   pushDiag(diagnostics, "error", "E_UNSUPPORTED_TARGET", chLacks, nodeSrc(rest[j]), trackName);
                   continue;

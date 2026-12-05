@@ -87,6 +87,7 @@ export const MACRO_ARG_KEYS = new Set([
   "vol",
   "master",
   "lfo_rate",
+  ...Array.from({ length: 16 }, (_, i) => `val${i}`), // a def-val's :name
   "fm_alg",
   "fm_fb",
   "fm_ams",
@@ -1402,7 +1403,8 @@ export function encodeMmb(ir, opts = {}) {
           // shorter than the note has to END the note's dur there, or the off
           // waits for the note's end; the rest of the length becomes the REST
           // the next event's syncClock writes.
-          const keysOff = a.mode === "loop" || a.mode === "gate" || Object.keys(a).some((k) => MACRO_ARG_KEYS.has(k));
+          // (its level's macros are what listen at a key-off: compile/notes.js pushPcmNote)
+          const keysOff = a.mode === "loop" || a.mode === "gate" || ["keyon", "velMacro", "vol"].some((k) => a[k]);
           const gated = keysOff && a.gate > 0 && a.gate < (a.length ?? 0);
           const dur = gated ? a.gate : a.length ?? 0;
           stream.raw(encodeDuration(dur));

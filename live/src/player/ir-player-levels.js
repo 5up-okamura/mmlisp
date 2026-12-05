@@ -8,7 +8,7 @@
 import { clampForTarget } from "../ir/ranges.js";
 import { pitchToMidi } from "../ir/pitch.js";
 import { VOL_UNITY } from "../ir/levels.js";
-import { KEYON, MACRO } from "./ir-player-shared.js";
+import { KEYON, MACRO, isSongWord, LFO_TARGETS } from "./ir-player-shared.js";
 
 // ---- a voice's kind ----
 // Every voice's site names its kind ("fm:0", "fm3op:1", "psg:2",
@@ -412,6 +412,7 @@ export const levelMethods = {
   // its record closes as any note's does.
   _playNote(ev, when, v) {
     const ti = ev._trackIndex ?? 0;
+    this._restoreSongWords(ev, when);
     if (!(v.audible ?? this._isTrackAudible(ti))) return void this._silence(v.silence ?? v.level, when);
     const gate = this._gateOf(ti) ?? this._noteGate(ev, when);
     const retrigs = this._retrigsOf(ti);
@@ -433,9 +434,59 @@ export const levelMethods = {
     const n = { ti, gate, retrigs, pitchMoved: () => this._pt(v.pitch).now !== onset };
     const r = v.key?.(n) ?? {};
     keyed = true;
+    this._songMacros(ev, n, when);
     if (r.close) this._noteCloses(ti, r.close);
     if (r.retrigger) this._noteRetriggers(ti, r.retrigger, r.tailOff);
     return n;
+  },
+
+  // ---- a note's macro on a song word (language.md §10) ----
+  // It moves the song's value while its note sounds (`_songMoved`: the word's
+  // target → { ti, song }, the song's value it moved off); the track's next
+  // note without it puts the song's back (_restoreSongWords), and any other
+  // write sets the song's (_dispatchEvent) — the driver's song_moved.
+  _songMacroKeys(args) {
+    return Object.keys(args ?? {}).filter((k) => isSongWord(k.toUpperCase()));
+  },
+  // A song word as a macro moves it: _songWord's, or the FM chip's LFO
+  // (written through channel 0 as any track's inline write is), whose
+  // `hold(v)` keeps the song's value without a write (_dispatchEvent).
+  _songMacroWord(ev, target) {
+    const w = this._songWord({ ...ev, cmd: "PARAM_SET", args: { target } }, target);
+    if (w || !LFO_TARGETS.has(target) || !this._chRegs?.[0]) return w;
+    const FIELD = { LFO_FREQ: "freq", LFO_PMD: "pmd", LFO_AMD: "amd", LFO_WAVE: "wave" };
+    return {
+      read: () => this._readParam(0, target),
+      write: (v, t) => this._applyParam(0, { cmd: "PARAM_SET", args: { target, value: v } }, t),
+      hold: (v) => { if (target === "LFO_RATE") this._lfoRate = v; else this._opmLfo[FIELD[target]] = v; },
+    };
+  },
+  _songMacros(ev, n, when) {
+    for (const key of this._songMacroKeys(ev.args)) {
+      const target = key.toUpperCase();
+      const w = this._songMacroWord(ev, target);
+      if (!w) continue;
+      let last = null; // (written where it moves: a period rewritten restarts a tone)
+      const step = (v, t) => {
+        const m = (this._songMoved ??= new Map()).get(target);
+        this._songMoved.set(target, { ti: n.ti, song: m ? m.song : w.read() });
+        if (v !== last) w.write(v, t);
+        last = v;
+      };
+      // A value slot is read by every track: its step lands in the frame's
+      // macro phase, after the frame's events have read it, as the driver
+      // steps its macros after its dispatch.
+      this._noteMacro(ev.args[key], n, when, /^VAL/.test(target)
+        ? (v, t) => this._putWork(this._eventFrame(t), MACRO, t, () => step(v, t)) : step);
+    }
+  },
+  _restoreSongWords(ev, when) {
+    const ti = ev._trackIndex ?? 0;
+    for (const [target, m] of this._songMoved ?? []) {
+      if (m.ti !== ti || ev.args?.[target.toLowerCase()]) continue;
+      this._songMoved.delete(target);
+      this._songMacroWord(ev, target)?.write(m.song, when);
+    }
   },
 
   // A note's macro on a word of its voice beyond its level and pitch (an

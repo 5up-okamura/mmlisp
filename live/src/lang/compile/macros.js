@@ -12,8 +12,11 @@ import { parseStepToken, isFrameToken, parseLengthToken } from "./length.js";
 import { lookupBound, evalValue, makeEnv } from "../mmlisp-eval.js";
 import { NOISE_MODE_MAP } from "../../machine/chips/sn76489.js";
 
+// A macro target: the language's, or a value slot (a def-val's `:name`).
+const isMacroTarget = (t) => !!t && (MACRO_TARGETS.has(t) || /^VAL\d+$/.test(t));
+
 export function applyMacroEntryToState(trackState, irTarget, spec, ctx) {
-  if (!spec || !MACRO_TARGETS.has(irTarget)) return;
+  if (!spec || !isMacroTarget(irTarget)) return;
   if (
     PCM_PITCH_TARGETS.has(irTarget) &&
     pcmRejectsPitch(
@@ -44,7 +47,7 @@ export function applyMacroEntryToState(trackState, irTarget, spec, ctx) {
 
 // `(macro :target none)` clears one active macro; `(macro none)` clears all.
 export function clearMacroTarget(trackState, irTarget) {
-  if (irTarget && MACRO_TARGETS.has(irTarget))
+  if (isMacroTarget(irTarget))
     delete trackState.activeMacros[irTarget];
 }
 

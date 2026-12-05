@@ -427,8 +427,8 @@ slowest; `white0` is what 16 sounds like. It is song-wide as `:lfo-rate` is —
 any track may write it, a value, a sweep (`:noise-rate (linear 1..1017 :len
 2)`), `+` and `*` from where it is (9 before any write) — and has no place
 in a `def-se`. A noise note's `(macro :noise-rate [5 20 300])` steps it
-through the note, a drum's fall; like a `:mode` macro it is the note's, and
-the song's rate is back at the next noise note without one. One register has
+through the note, a drum's fall, as any song word's macro does (§10): the
+song's rate is back at the track's next note without one. One register has
 both writers, and the
 later write is the one heard: a `sqr3` note after a `:noise-rate` moves the
 noise, and a sweep's next step takes it back. Of one instant, a track's words
@@ -1655,13 +1655,14 @@ the note dies away, as on a chip's own drivers.
 | `:semi`    | `NOTE_SEMI`  | ±48          | Semitone steps (×100 cents), no retrigger — chiptune arpeggio; `:semi+` additive (§7). Inline, the pitch offset in semitones (§5.1) |
 | `:keyon`   | `KEYON`      | 0–1          | Retrigger gate, thresholded at ≥ 0.5   |
 | `:vol`     | `VOL`        | 0–31         |                                        |
-| `:master`  | `MASTER`     | 0–31         | Song-wide (§5): inline only — a macro is a note's (`E_MACRO_TARGET`); sweep it instead |
+| `:master`  | `MASTER`     | 0–31         | Song-wide (§5): a macro moves it while its note sounds (*Song words* below) |
 | `:pan`     | `PAN`        | −1–1         | Symbols `left center right`. A chip with a left and a right bit (the OPN, the OPM) snaps it to −1 / 0 / +1; `pce` takes it whole (§19) |
 | `:mode`    | `NOISE_MODE` | 0–7          | Symbols `white0`–`white3` (4–7), `periodic0`–`periodic3` (0–3); on an SSG sqr track (`pc88`, `msx`, `fc`'s 5B) `SSG_MIX`, symbols `tone noise both env`; on `fc`'s and `gb`'s noise `white` (4) and `periodic` (0) (§19) |
 | `:env`     | `SSG_ENV`    | −1–15        | The SSG's hardware envelope a frame (`pc88`, `msx`, `fc`'s 5B): a shape, or `none` for the channel's own level; a step onto the shape the chip runs rides it, another starts it over (§19) |
 | `:duty`    | `DUTY`       | 0–16         | A pulse's duty in sixteenths, on `fc`'s and `gb`'s pulses: the chip takes the nearest it has (2, 4, 8, 12; the VRC6's 1–8) (§19) |
-| `:lfo-rate`| `LFO_RATE`   | 0–8          | Song-wide (§5): inline only, as `:master` |
-| `:noise-rate` | `NOISE_RATE` | 1–31 (`md`: 1–1023) | Song-wide, but a macro on an SSG track (`pc88`, `msx`, `fc`'s 5B) steps it from the note (the later write wins, §19), as one on `md`'s `noise` track does (§5) |
+| `:lfo-rate`| `LFO_RATE`   | 0–8          | Song-wide, as `:master`; so are the OPM's and the wave chips' LFO words (`:lfo-freq` …, §19) |
+| `:noise-rate` | `NOISE_RATE` | 1–31 (`md`: 1–1023) | Song-wide, as `:master` (§5, §19); so is `:env-rate` (§19) |
+| `:name` (a `def-val`) | `VAL0–15` | the value's range | Song-wide, as `:master` (§8) |
 | `:wave`    | `WAVE`       | def-wave names | A wave channel's wave (`msx`, `pce`, `gb`, `fc`'s FDS and N163), a step vector of def-wave names alone; a step naming the wave already playing writes nothing (§19) |
 | `:alg` `:fb` | `FM_ALG` `FM_FB` | 0–7    |                                        |
 | `:ams`     | `FM_AMS`     | 0–3          |                                        |
@@ -1675,6 +1676,23 @@ the note dies away, as on a chip's own drivers.
 | `:am` (1–4) | `FM_AMEN`   | 0–1          |                                        |
 | `:dt2-` (1–4) | `FM_DT2_` | 0–3        | The OPM's coarse detune (`x68k`, §19)  |
 | `:ws` `:eg` `:vib` `:ksl` (1–2), `:sus` | `FM_WS` `FM_EG` `FM_VIB` `FM_KSL` `FM_SUS` | 0–1 (`:ksl` 0–3) | The OPLL's (`msx` FM-PAC, `fc` VRC7, §19) |
+
+**Song words.** A song-wide word (§5) — `:master`, the LFO's words,
+`:noise-rate`, `:env-rate`, a `def-val`'s `:name` — takes a note's macro on
+any track as a channel's word does: the macro moves the song's value while
+its note sounds, and the track's next note without it puts the song's value
+back (the value the score last wrote, or a sweep's, where one runs). A macro
+moves a value; it does not write it — a `+` / `*` and a `$name` read the
+song's value, not the moved one. Between the notes, the later write wins:
+another track's write to the value is the one heard until the macro's next
+step. `(macro :master none)` ends the macro as for any word: the moved value
+holds until that next note, and an inline `:master 31` writes the song's
+value at once.
+
+```lisp
+(def swell (macro :master [20 24 28 31]))
+(fm1 :master 28 swell c c (macro none) c)    ; the third note at 28 again
+```
 
 A keyword that is not in this table is `E_MACRO_TARGET` (`(macro :foo …)`
 and `(macro :foo none)` alike) — a typo is never a macro that silently drops.
@@ -2984,7 +3002,7 @@ no SSG sound (`E_TARGET`), nor does a `:mode` macro on noise. A note's
 macro steps the mixer and the noise period as a drum moves them through its
 hit: `(macro :mode [both noise])` on a sqr track, and `(macro :noise-rate
 [2 4 6 8])` on a sqr or the noise track, which writes the song's one period
-while the note sounds (the later write wins, as for `:env-rate`). A macro is
+while the note sounds (the later write wins, §10's song words). A macro is
 its note's: the next note without one has the track's `:mode` and the
 song's `:noise-rate` back.
 

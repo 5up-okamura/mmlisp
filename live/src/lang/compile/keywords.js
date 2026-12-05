@@ -111,10 +111,10 @@ export const PCM_PITCH_KEYWORD = { NOTE_PITCH: ":pitch", NOTE_SEMI: ":semi" };
 // What a (macro …) can drive on a pcm track: a retrigger (`:keyon` plays the
 // blob again from its start — a roll), the voice's level, the pitch words
 // where its part pitches the voice, and the words its part writes while a
-// voice sounds (parts.js `macros`).
+// voice sounds (parts.js `macros`); a song word, the song's (language.md §10).
 export const PCM_MACRO_TARGETS = new Set(["KEYON", "VEL", "VOL"]);
 export const pcmTakesMacro = (trackState, irTarget) =>
-  PCM_MACRO_TARGETS.has(irTarget) || PCM_PITCH_TARGETS.has(irTarget) ||
+  PCM_MACRO_TARGETS.has(irTarget) || PCM_PITCH_TARGETS.has(irTarget) || isSongTarget(irTarget) ||
   !!(trackState?.part?.macros ?? trackState?.part?.words)?.(irTarget);
 // A part that pitches its voice (parts.js `pitch`) takes the pitch words
 // but :snap, and their macros.

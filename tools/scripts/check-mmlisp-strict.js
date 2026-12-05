@@ -700,9 +700,14 @@ async function main() {
     },
     {
       // (The SN76489's tone 3 period: song-wide, a value or a sweep; a macro on the noise track alone.)
-      label: "Mega Drive's :noise-rate is the song's",
+      label: "Mega Drive's :noise-rate is the song's, a note's macro moves it",
       src: '(fm1 c :noise-rate 400 c)\n(noise :mode white3 :noise-rate (linear 1..1017 :len 2) c (macro :noise-rate [1 2]) c)\n(sqr3 (macro :noise-rate [1 2]) c)',
-      expected: ["E_MACRO_TARGET"],
+      expected: [],
+    },
+    {
+      label: "every song word takes a note's macro: :master, the LFO, a value slot",
+      src: '(def-val depth 40)\n(fm1 (macro :master [20 31] :lfo-rate [3 5] :depth [50 60]) c)\n(def-pcm k :file "/k.wav")\n(pcm1 (macro :master [10 20]) k)\n(fm2 :tl1 $depth c)',
+      expected: [],
     },
     {
       label: "pc88 rhythm by the kit roles",

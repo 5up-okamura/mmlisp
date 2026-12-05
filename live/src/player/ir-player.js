@@ -199,7 +199,7 @@ export class IRPlayer {
     // lanes whose last note's macro did.
     this._ssgMixBase = new Array(PSG_LANES).fill(null);
     this._noiseRateBase = null;
-    this._ssgMacroed = new Array(PSG_LANES).fill(null); // { mix, rate }
+    this._ssgMacroed = new Array(PSG_LANES).fill(false); // a note's :mode macro stepped the mixer
 
     // FM vol sweep state (same approach as PSG: store state, sample at NOTE_ON time)
 
@@ -477,7 +477,8 @@ export class IRPlayer {
     this._psgHz.fill(0);
     this._ssgMixBase.fill(null);
     this._noiseRateBase = null;
-    this._ssgMacroed.fill(null);
+    this._ssgMacroed.fill(false);
+    this._songMoved = null; // (_songMacros)
     this._loopCount.clear();
     this._psgKeyedUntil.fill(0);
     this._slots = new Map(); // a sweep's slot (_slotKey) → the sweep whose frames may still write
@@ -2175,7 +2176,13 @@ export class IRPlayer {
     // track's does, as the driver takes it from any track (below).
     if (ev.cmd.startsWith("PARAM_")) {
       const target = String(ev.args?.target ?? "").toUpperCase();
-      const song = isSongWord(target) ? this._songWord(ev, target) : null;
+      let song = isSongWord(target) ? this._songWord(ev, target) : null;
+      // (the score's write is the song's: off a note's macro, read from the
+      // song's value — _songMacros)
+      const moved = this._songMoved?.get(target);
+      if (moved && song) song = { ...song, read: () => moved.song };
+      else if (moved) this._songMacroWord(ev, target)?.hold?.(moved.song); // (the FM core's write reads it)
+      this._songMoved?.delete(target);
       if (song || /^VAL\d+$/.test(target)) return void this._word(ev, when, song);
     }
     // :vol is every track's fader, one word whatever the track's kind
@@ -3229,30 +3236,24 @@ export class IRPlayer {
       this._psgTriggerNoise(when, psgCh);
       this._noteMacro(ev.args?.noise_mode, n, when, mode);
     }
-    // The SSG's mixer and its (song-wide) noise period stepped by the
-    // note's `:mode` / `:noise-rate` macros, frame by frame. A macro is
-    // its note's: after one, a note without it has the track's :mode and
-    // the song's :noise-rate back.
-    const mixMacro = ev.args?.ssg_mix, rateMacro = ev.args?.noise_rate;
-    const was = this._ssgMacroed[psgCh];
-    if (was?.mix && !mixMacro && this._ssgMixBase[psgCh] != null)
+    // The SSG's mixer stepped by the note's `:mode` macro, frame by frame. A
+    // macro is its note's: after one, a note without it has the track's :mode
+    // back. (Its `:noise-rate` macro is a song word's: _songMacros.)
+    const mixMacro = ev.args?.ssg_mix;
+    if (this._ssgMacroed[psgCh] && !mixMacro && this._ssgMixBase[psgCh] != null)
       this._psgWrites(this._lane(psgCh, (e, ch) => e.mix?.(ch, this._ssgMixBase[psgCh], when) ?? []), when);
-    // (The SN76489's, 9 before the song writes it, as the driver holds it.)
-    if (was?.rate && !rateMacro && (this._noiseRateBase != null || this._psgChip?.noiseRateIsTone))
-      this._psgWrites(this._psg((c) => c.noiseRate?.(this._noiseRateBase ?? 9) ?? [], "noiseRate"), when);
-    this._ssgMacroed[psgCh] = mixMacro || rateMacro ? { mix: !!mixMacro, rate: !!rateMacro } : null;
+    this._ssgMacroed[psgCh] = !!mixMacro;
     // The envelope a note is on: its macro's steps (`:env`), else the track's.
     const envMacro = ev.args?.ssg_env;
     this._psgEnv[psgCh] = this._psgEnvTrack[psgCh];
     // A note's (macro :pan …) where the channel has a pan of its own; its
     // def-waves a step at a time; a pulse's duty (chips/rp2a03.js); the SSG's
-    // mixer and noise period, written where they move.
+    // mixer, written where it moves.
     this._noteMacro(ev.args?.pan, n, when, (v, t) => this._setPan(`psg:${psgCh}`, v, t), { runsOn: true });
     if (ev.args?.wave) this._laneExpr[psgCh] = null;
     this._noteMacro(ev.args?.wave, n, when, (v, t) => this._writeLaneWaveIndex(psgCh, v, t, true));
     this._noteMacro(ev.args?.duty, n, when, (v, t) => this._psgSetDuty(psgCh, v, t));
     this._noteMacro(mixMacro, n, when, (v, t) => this._psgWrites(this._lane(psgCh, (e, ch) => e.mix?.(ch, v, t) ?? []), t), { moved: true });
-    this._noteMacro(rateMacro, n, when, (v, t) => this._psgWrites(this._psg((c) => c.noiseRate?.(v) ?? [], "noiseRate"), t), { moved: true });
     // Its envelope macro a step a frame: the lane on the envelope or off it,
     // the shape written only where it is not the one the chip runs (R13
     // starts the envelope over), so a step back onto the same shape rides

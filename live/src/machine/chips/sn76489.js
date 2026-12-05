@@ -32,9 +32,6 @@ export const snNoise = {
   level: PSG_LEVEL,
   words: words("NOISE_MODE"),
   songWords: SONG_WORDS,
-  // A noise note's macro steps the period through the note (a drum's
-  // fall), the song's rate back at the next note without one.
-  songMacros: SONG_WORDS,
   modes: Object.fromEntries(Object.entries(NOISE_MODE_MAP).map(([k, v]) => [k, ["NOISE_MODE", v]])),
   modeError: { code: "E_NOISE_MODE_INVALID", message: "noise :mode must be white0-3 or periodic0-3" },
   // Nothing in the score wrote it, so it has no src (a src would light the

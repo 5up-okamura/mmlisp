@@ -595,7 +595,7 @@ export const REFERENCE = [
   {
     name: '(macro …)', aliases: ['envelope'], cat: 'macros', section: '§10', tracks: null,
     syntax: '(macro :target spec …)  ·  (macro :target none)  ·  (macro none)',
-    summary: 'Per-note automation, sticky: every following note runs it until cleared. Targets: :vel :vol :pitch :semi :keyon :pan :mode and the FM registers (not the song-wide :master / :lfo-rate).',
+    summary: 'Per-note automation, sticky: every following note runs it until cleared. Targets: :vel :vol :pitch :semi :keyon :pan :mode, the FM registers, and the song-wide words (:master, :lfo-rate, a def-val), moved while the note sounds.',
     insert: '(macro :vel [15 12 9 6 3])',
     example: '(def pluck (macro :vel [15 12 9 6 3]))\n(sqr1 :oct 5 :len 8 pluck c e g e)',
   },
