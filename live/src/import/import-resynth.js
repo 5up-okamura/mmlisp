@@ -16,7 +16,7 @@
  *
  * - `csm`: CSM with formant tracks — a note-less `(fm3-csm voice)`, the four
  *   operators as formants, and an `fm3-csm-rate` track that is the voice: its
- *   rate the recording's pitch per phrase (or one given), its rest the breath.
+ *   rate the recording's pitch per phrase (or one given).
  *   The buzz through the formants is a vocoder's voice.
  * - `sine`: the four operators as sine waves on the formant tracks (alg 7,
  *   independent-operator mode) — sine-wave speech, a whistled voice with no
@@ -35,13 +35,15 @@
  * a sine (`def-wave sine`) at its formant, its level the chip's 4-bit linear
  * volume; the hiss is the PSG's noise. No CSM there either.
  *
- * At 150 BPM one frame is four ticks, so every table lands on the frame it
- * was measured in and the tracks come out the same length.
+ * A phrase is one note on every track, and no note has a length: the
+ * tables run a value a frame whatever the tempo, a note's :gate is its
+ * phrase's own length in frames, and how long a note is — where a phrase
+ * sits in the music — is the track's :len, the composer's. So the tracks
+ * line up under any :len and any tempo.
  */
 
 const FPS = 60;
 export const ANALYSIS_RATE = 8000; // formants live below 4 kHz; the analysis runs here
-const BPM = 150; // one 60 Hz frame = 4 ticks
 const NOMINAL = [550, 1500, 2500, 3400]; // where the four formants start out
 const F_LOW = 150, F_HIGH = 3900; // the band a formant may sit in
 const LPC_ORDER = 12;
@@ -291,15 +293,12 @@ const WIDTH_ENV = { held: [0, 0], ringing: [12, 1], wide: [15, 3] };
 const WIDTH_NOISE_DB = { held: 0, ringing: -8, wide: -10 };
 
 export function defaultResynthOptions(a, width = "held", target = "md") {
-  return { mode: formantVoice(target)?.voice === "fm3" ? "csm" : "sine", pitchHz: 0, width, noiseDb: WIDTH_NOISE_DB[width] ?? 0, comp: 0.6, start: 0, end: +a.duration.toFixed(2), tempo: true, target };
+  return { mode: formantVoice(target)?.voice === "fm3" ? "csm" : "sine", pitchHz: 0, width, noiseDb: WIDTH_NOISE_DB[width] ?? 0, comp: 0.6, start: 0, end: +a.duration.toFixed(2), target };
 }
 
 /**
  * @param {ReturnType<typeof analyzeSound>} a
- * @param {{ mode, pitchHz, width, noiseDb, comp, start, end, tempo, target }} opts  tempo: write
- *        `:tempo 150`, where a frame is four ticks (false when the voice joins a
- *        score that has its own tempo: the frames then round to its ticks, the
- *        same way on every track)
+ * @param {{ mode, pitchHz, width, noiseDb, comp, start, end, target }} opts
  * @returns {{ source: string, warnings: string[] }}
  */
 export function resynthToMmlisp(a, opts, fileName = "sound.wav") {
@@ -314,7 +313,6 @@ export function resynthToMmlisp(a, opts, fileName = "sound.wav") {
   const csm = o.mode === "csm" && v.voice === "fm3";
   const f0 = Math.floor(Math.max(0, o.start) * FPS);
   const f1 = Math.min(a.frames.length, Math.ceil(Math.max(o.start, o.end) * FPS));
-  const n = f1 - f0;
   const segs = a.segments.map(([s, e]) => [Math.max(s, f0) - f0, Math.min(e, f1) - f0]).filter(([s, e]) => e - s >= 3);
   if (!segs.length) warnings.push("nothing loud enough to be a voice in the range chosen");
   const idx = (i) => f0 + i; // a frame index of the range → the analysis's
@@ -344,11 +342,10 @@ export function resynthToMmlisp(a, opts, fileName = "sound.wav") {
     for (let i = 0; i < arr.length; i += 24) out.push(arr.slice(i, i + 24).join(" "));
     return out.join("\n      ");
   };
-  const rest = (k) => `_${k}f`;
 
   // Each phrase's tables are defs — `pK-fN` a formant's, `pK-n` the noise's —
-  // so a track reads as rhythm (`p1-f1 :gate 29f c+29f _19f p2-f1 …`), a
-  // phrase can be played again, and the note's length is free: the gate is
+  // so a track reads as its phrases (`p1-f1 :gate 29f c+ p2-f1 …`), a phrase
+  // can be played again, and the note's length is the track's: the gate is
   // the phrase's own length, so a longer note sounds the same and a shorter
   // one cuts it.
   const defs = [];
@@ -360,9 +357,7 @@ export function resynthToMmlisp(a, opts, fileName = "sound.wav") {
   };
   const formantLine = (s) => {
     const t = a.tracks[s], parts = [];
-    let at = 0;
     segs.forEach(([p, q], k) => {
-      if (p > at) parts.push(rest(p - at));
       const fs = []; for (let i = p; i < q; i++) fs.push(t[idx(i)].f);
       const m = Math.round(midiOf(median(fs)));
       const base = 440 * 2 ** ((m - 69) / 12);
@@ -374,11 +369,9 @@ export function resynthToMmlisp(a, opts, fileName = "sound.wav") {
       const c = csm ? vowelFrame(p, q) - p : -1;
       const mark = (arr) => (c < 0 ? arr : [...arr.slice(0, c), "#sus", arr[c], ...(c + 1 < arr.length ? ["#rel", ...arr.slice(c + 1)] : [])]);
       defs.push({ k, name: `p${k + 1}-f${s + 1}`, body: `(macro :pitch [${wrap(mark(cents))}]\n    :vol [${wrap(mark(vols))}])` });
-      parts.push(`p${k + 1}-f${s + 1} :gate ${c < 0 ? q - p : c + 1}f :oct ${Math.floor(m / 12) - 1} ${NAMES[m % 12]}${q - p}f`);
-      at = q;
+      parts.push(`p${k + 1}-f${s + 1} :gate ${c < 0 ? q - p : c + 1}f :oct ${Math.floor(m / 12) - 1} ${NAMES[m % 12]}`);
     });
-    if (n > at) parts.push(rest(n - at));
-    if (waves) return `(wave${s + 1}${s === 0 && o.tempo ? ` :tempo ${BPM}` : ""} sine\n    ${parts.join("\n    ")})`;
+    if (waves) return `(wave${s + 1} sine\n    ${parts.join("\n    ")})`;
     return `(fm3-${s + 1}\n    ${parts.join("\n    ")})`;
   };
   // x68k: the four formants on fm1's four operators (see the top). A frame's
@@ -407,9 +400,7 @@ export function resynthToMmlisp(a, opts, fileName = "sound.wav") {
       return out ?? any;
     };
     const parts = [];
-    let at = 0;
     segs.forEach(([p, q], k) => {
-      if (p > at) parts.push(rest(p - at));
       const frames = [];
       let prev = null;
       for (let i = p; i < q; i++) {
@@ -431,51 +422,31 @@ export function resynthToMmlisp(a, opts, fileName = "sound.wav") {
         tables.push(`:ml${s + 1} [${wrap(ml)}]`, `:dt2-${s + 1} [${wrap(dt2)}]`, `:tl${s + 1} [${wrap(tl)}]`);
       }
       defs.push({ k, name: `p${k + 1}-f`, body: `(macro ${tables.join("\n    ")})` });
-      parts.push(`p${k + 1}-f :gate ${q - p}f :oct ${Math.floor(m / 12) - 1} ${NAMES[m % 12]}${q - p}f`);
-      at = q;
+      parts.push(`p${k + 1}-f :gate ${q - p}f :oct ${Math.floor(m / 12) - 1} ${NAMES[m % 12]}`);
     });
-    if (n > at) parts.push(rest(n - at));
-    return `(fm1${o.tempo ? ` :tempo ${BPM}` : ""} formant\n    ${parts.join("\n    ")})`;
+    return `(fm1 formant\n    ${parts.join("\n    ")})`;
   };
   const noiseLine = () => {
     const parts = [];
-    let at = 0;
     segs.forEach(([p, q], k) => {
-      if (p > at) parts.push(rest(p - at));
       const vols = []; for (let i = p; i < q; i++) vols.push(a.unvoiced[idx(i)] ? (opm ? toNoiseVol : toVol)(loud(i) + o.noiseDb + (v.noiseDb ?? 0)) : 0);
       if (vols.some((v) => v > 0)) {
         defs.push({ k, name: `p${k + 1}-n`, body: `(macro :vol [${wrap(vols)}])` });
-        parts.push(`p${k + 1}-n :gate ${q - p}f ${v.noiseNote}${q - p}f`);
-      } else parts.push(rest(q - p));
-      at = q;
+        parts.push(`p${k + 1}-n :gate ${q - p}f ${v.noiseNote}`);
+      } else parts.push("_");
     });
-    if (n > at) parts.push(rest(n - at));
     return `(${v.noise}\n    ${parts.join("\n    ")})`;
   };
-  // the voice: one rate per voiced run (its median pitch, or the one given),
-  // a rest per unvoiced run — the buzz rests there and the noise speaks
+  // the voice: one rate a phrase — its voiced frames' median pitch, or the
+  // one given. The buzz runs on through a phrase's consonants, where the
+  // formants' :vol tables are 0 and it is not heard; the noise speaks there.
   const rateLine = () => {
-    const parts = [];
-    let at = 0;
-    for (const [p, q] of segs) {
-      if (p > at) parts.push(rest(p - at));
-      for (let i = p; i < q; ) {
-        const voiced = !a.unvoiced[idx(i)];
-        let j = i;
-        while (j < q && !a.unvoiced[idx(j)] === voiced) j++;
-        if (!voiced) parts.push(rest(j - i));
-        else {
-          const f0s = [];
-          for (let k = i; k < j; k++) { const f = a.frames[idx(k)].f0; if (f >= 60 && f <= 400) f0s.push(f); }
-          const hz = o.pitchHz > 0 ? o.pitchHz : f0s.length ? median(f0s) : a.pitchHz || 110;
-          parts.push(`:len ${j - i}f ${Math.round(hz)}`);
-        }
-        i = j;
-      }
-      at = q;
-    }
-    if (n > at) parts.push(rest(n - at));
-    return `(fm3-csm-rate${o.tempo ? ` :tempo ${BPM}` : ""}\n    ${parts.join("\n    ")})`;
+    const parts = segs.map(([p, q]) => {
+      const f0s = [];
+      for (let i = p; i < q; i++) { const f = a.frames[idx(i)].f0; if (!a.unvoiced[idx(i)] && f >= 60 && f <= 400) f0s.push(f); }
+      return String(Math.round(o.pitchHz > 0 ? o.pitchHz : f0s.length ? median(f0s) : a.pitchHz || 110));
+    });
+    return `(fm3-csm-rate\n    ${parts.join("\n    ")})`;
   };
 
   const [rr, ks] = WIDTH_ENV[o.width] ?? WIDTH_ENV.held;
@@ -489,7 +460,7 @@ export function resynthToMmlisp(a, opts, fileName = "sound.wav") {
   let section = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   if (!/^[a-z]/.test(section) || /^[a-g][+-]?\d*\.?$/.test(section) || /^[vo][+-]?\d+$/.test(section)) section = `say-${section}`;
   const head = csm
-    ? `; ${name}: CSM with formant tracks (language.md §15). Each fm3-N follows one\n; formant of the recording — its frequency as a :pitch table, its level as a\n; :vol table, one value a frame — the fm3-csm-rate track is the voice (its\n; rates the pitch, its rests the breaths), and the noise track the consonants.`
+    ? `; ${name}: CSM with formant tracks (language.md §15). Each fm3-N follows one\n; formant of the recording — its frequency as a :pitch table, its level as a\n; :vol table, one value a frame — the fm3-csm-rate track is the voice (its\n; rates the pitch), and the noise track the consonants.`
     : opm
       ? `; ${name}: sine-wave speech. fm1's four operators are sine waves on the\n; recording's four formants — the channel's pitch a :pitch table, each\n; operator's ratio of it :ml / :dt2- tables, its level a :tl table, one value\n; a frame — and fm8's noise the consonants.`
       : waves
@@ -506,7 +477,7 @@ export function resynthToMmlisp(a, opts, fileName = "sound.wav") {
     (waves ? `(def-wave sine :wave (sin -127..127))\n\n` : `(def-fm formant :alg 7 :fb 0 :ams 0 :fms 0\n  ${ops})\n\n`) +
     (opm ? `(def-fm hiss formant :tl1 127 :tl2 127 :tl3 127)\n\n` : "") +
     (defBlock ? defBlock + "\n\n" : "") +
-    (opm || waves ? "" : csm ? `(fm3-csm formant)\n` : `(fm3${o.tempo ? ` :tempo ${BPM}` : ""} formant)\n`) +
+    (opm || waves ? "" : csm ? `(fm3-csm formant)\n` : `(fm3 formant)\n`) +
     sectionDef;
   return { source, warnings };
 }

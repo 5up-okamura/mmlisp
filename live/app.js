@@ -1862,8 +1862,8 @@ import { channelForms } from './src/lang/score-text.js';
     // A recording resynthesized on FM3 (import-resynth.js, language.md §15): its four
     // spectral peaks as fm3-N tracks, inserted at the cursor like an
     // instrument — CSM with the operators as formants and the rate track as
-    // the voice, or sine waves on them. An empty document gets its tempo (150 BPM, a frame is
-    // four ticks); a score keeps its own, and the frames round to its ticks.
+    // the voice, or sine waves on them. A phrase is a note on every track with
+    // no length of its own: the score's :len places it.
     async function importResynth() {
       let file;
       try {
@@ -1882,7 +1882,6 @@ import { channelForms } from './src/lang/score-text.js';
         const res = await importResynthBytes(new Uint8Array(await file.arrayBuffer()), file.name, blank);
         if (!res) return; // cancelled in the dialog
         insertImportedInstruments(res.source, res.warnings, `Resynthesized ${file.name}`, { tag: 'Resynthesis' });
-        if (!blank) log('Resynthesis: the formant tables run a value a frame; at 150 BPM a frame is four ticks, at this score’s tempo the frames round', 'info');
       } catch (e) {
         log(`Resynthesis failed: ${e?.message || e}`, 'err');
       }
@@ -1894,14 +1893,14 @@ import { channelForms } from './src/lang/score-text.js';
       return blank ? 'md' : targetProfile(_lastGoodIR?.metadata?.target).name;
     }
 
-    async function importResynthBytes(bytes, fileName, withTempo = true) {
+    async function importResynthBytes(bytes, fileName, blank = true) {
       const { data, sampleRate } = await decodeAudioFile(bytes, fileName);
       const a = analyzeSound(data, sampleRate);
       // For the score it goes into, as the machine sings them
       // (import-resynth.js FORMANT_VOICES): FM3's modes are the YM2612's and
       // the YM2608's; elsewhere sine waves. A machine with none (the Game
       // Boy's one wave, fc's; the menu is disabled there) a drop says so.
-      const target = blankScoreTarget(withTempo);
+      const target = blankScoreTarget(blank);
       const prof = targetProfile(target);
       const voice = formantVoice(prof);
       if (!voice)
@@ -1932,7 +1931,7 @@ import { channelForms } from './src/lang/score-text.js';
       const f = got.fields;
       return resynthToMmlisp(a, {
         mode: f.mode ?? def.mode, pitchHz: Math.max(0, +f.pitchHz || 0), width: f.width ?? def.width, noiseDb: +f.noiseDb || 0,
-        comp: def.comp, start: Math.max(0, +f.start || 0), end: +f.end || def.end, tempo: withTempo, target,
+        comp: def.comp, start: Math.max(0, +f.start || 0), end: +f.end || def.end, target,
       }, fileName);
     }
 

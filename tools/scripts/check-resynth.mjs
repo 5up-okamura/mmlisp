@@ -54,7 +54,7 @@ for (const [mode, target] of [["csm", "md"], ["sine", "md"], ["csm", "pc88"], ["
     .map((t) => Math.max(...t.events.map((e) => e.tick + (e.args?.length ?? 0)))));
   if (ends.size !== 1) fails.push(`${mode} ${target}: the tracks end at ${[...ends].join(", ")} ticks`);
   if (mode === "csm" && !/\(fm3-csm formant\)/.test(source)) fails.push("csm: no note-less fm3-csm track");
-  if (mode === "csm" && !/\(fm3-csm-rate /.test(source)) fails.push("csm: no rate track");
+  if (mode === "csm" && !/\(fm3-csm-rate\b/.test(source)) fails.push("csm: no rate track");
   if (target === "x68k" && !(/\(fm1[^\n]* formant/.test(source) && /:ml4 \[/.test(source) && /\(fm8 hiss :mode noise/.test(source) && !/fm3-|\(fm2/.test(source)))
     fails.push("x68k: not the four formants on fm1's operators and fm8's noise");
   if (target === "msx" && !(/\(def-wave sine/.test(source) && /\(wave4 sine/.test(source) && /\(noise/.test(source) && !/\(fm/.test(source)))

@@ -1975,15 +1975,14 @@ than approximating:
 `File > Import > Audio as Formants…` reads any recording — WAV, or whatever the
 browser decodes (MP3, AAC / M4A, FLAC, Ogg, Opus) — as four formant tracks
 (language §15): every 60 Hz frame gets a loudness, a pitch and the four peaks
-of its spectral envelope, and each peak becomes one `fm3-N` track — a long
-note per phrase with a `:pitch` table for its frequency and a `:vol` table
-for its level, one value a frame — while the frames that hiss rather than
-buzz become bursts on the `noise` track. The dialog chooses the synthesis:
+of its spectral envelope, and each peak becomes one `fm3-N` track — a note
+per phrase with a `:pitch` table for its frequency and a `:vol` table for its
+level, one value a frame — while the frames that hiss rather than buzz become
+bursts on the `noise` track. The dialog chooses the synthesis:
 
 - **CSM** — a note-less `(fm3-csm formant)`, the operators as the formants
-  and an `fm3-csm-rate` track as the voice, its rates the recording's pitch
-  phrase by phrase (or the one given) and its rests the breaths: a vocoder's
-  voice. The formant width is each ring's decay (`:rr` / `:ks`).
+  and an `fm3-csm-rate` track as the voice, its rate the recording's pitch
+  phrase by phrase (or the one given): a vocoder's voice. The formant width is each ring's decay (`:rr` / `:ks`).
 - **Sine waves** — the four operators as sine waves on the formants:
   sine-wave speech, a whistled voice with no pitch of its own.
 
@@ -2011,18 +2010,21 @@ filter, a drum's body. A sound whose colour is its partials (a bell, a
 metallic hit) or that has no envelope shape (noise, a dense chord) comes out
 as its rough outline.
 
-The result goes in at the cursor, like an instrument. In an empty document it
-brings its tempo, 150 BPM, where a frame is four ticks and every table lands
-on its frame; in a score it takes the score's tempo and the frames round to
-its ticks, the same way on every track. The recording is read down to 8 kHz
-(formants live below 4 kHz); a few seconds of a clear, dry sound work best,
-and the noise track's level is a dial. The result is a sketch of the sound to
-edit — a table's values are the score's, so a formant can be redrawn, a phrase
-retimed, the rate track given a melody. Under CSM each phrase's tables hold
-their vowel (`#sus`) and carry their tail (`#rel`), and the note is gated at
-the vowel: a longer note and gate hold the vowel longer, the tail follows by
-itself (the rate track's `:len` and the noise track's rest are stretched by
-hand to match).
+The result goes in at the cursor, like an instrument: one def, a section
+(§9.5 of the language), whose name is the phrase said. A phrase is one note
+on every track, and no note has a length of its own: the tables run a value
+a frame whatever the tempo, each note's `:gate` is its phrase's length in
+frames, and where a phrase sits in the music is the tracks' `:len`, yours —
+the section's tracks line up under any `:len` and any tempo. A note longer
+than its phrase plays it through, a shorter one cuts it. The recording is
+read down to 8 kHz (formants live below 4 kHz); a few seconds of a clear,
+dry sound work best, and the noise track's level is a dial. The result is a
+sketch of the sound to edit — a table's values are the score's, so a formant
+can be redrawn, a phrase retimed, the rate track given a melody. Under CSM
+each phrase's tables hold their vowel (`#sus`) and carry their tail
+(`#rel`), and the note is gated at the vowel: a longer gate holds the vowel
+longer, and the tail follows by itself. The buzz runs on through a phrase's
+consonants, where the formants' tables are silent.
 
 ### An FM voice from a recording
 
