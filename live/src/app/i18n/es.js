@@ -100,7 +100,7 @@ export default {
     "#sus #rel": ["9d337140", "Marcas en un vector de pasos: los pasos tras #sus se repiten hasta el key-off, y luego suena la serie desde #rel. Una curva justo después de #rel sin su :from cae desde donde está la macro en el key-off. Sin #rel, un bucle de altura o de timbre sigue hasta la nota siguiente; un #rel vacío lo detiene."],
     ":step": ["1a2ff04d", "Cuánto dura cada valor de la macro: cuadros (2f) o una duración de nota (16, a tiempo). Por defecto un cuadro."],
     ":pitch": ["d4eee9b8", "Un desplazamiento de tono en cents, sin nuevo ataque: vibrato como macro, un bend en línea. :pitch+ suma al desplazamiento actual."],
-    ":semi": ["e66e6da0", "Pasos de semitono (±48) sin nuevo ataque: el arpegio chiptune."],
+    ":semi": ["638aa34b", "Pasos de semitono (±48) sin nuevo ataque: el arpegio chiptune. En línea, :pitch en semitonos: :semi 7 es :pitch 700."],
     ":keyon": ["fb5de828", "Vuelve a atacar la nota donde el valor es 1; con :semi, un arpegio que vuelve a pulsar."],
     "(wait …)": ["7566c7e5", "Una etapa en un vector de macro: mantiene el valor durante una duración, o hasta el key-off de la nota."],
     "(linear …)": ["dd4a8b5e", "Una rampa recta de A a B a lo largo de L. Donde va un valor: en línea recorre el registro, en una macro da forma a cada nota."],

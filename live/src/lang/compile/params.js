@@ -86,11 +86,29 @@ function resolveValRef(raw, vals, diagnostics, trackName, src) {
 export function valueCtx(target, vals, diagnostics, trackName, src, typedDefs = null) {
   return {
     ...makeEvalCtx(diagnostics, trackName, src, typedDefs),
-    i16: target === "NOTE_PITCH" || target === "SNAP",
+    i16: target === "NOTE_PITCH" || target === "NOTE_SEMI" || target === "SNAP",
     isSelf: (name) => target != null && (canonicalTarget(":" + name) === target ||
       (vals?.has(name) && `VAL${vals.get(name).slot}` === target)),
     resolveSlot: (raw) => resolveValRef(raw, vals, diagnostics, trackName, src),
   };
+}
+
+// An inline `:semi` write as the IR carries it: the pitch offset in
+// semitones, the one state `:pitch` writes in cents. What the compiler knows
+// is written as NOTE_PITCH, ×100; a write that reads a slot (`$x` as the
+// value, a `+`'s operand, a sweep's end) stays on NOTE_SEMI, and the driver
+// takes each slot it reads there ×100 onto the pitch (opcodes.md §7).
+export function semiAsPitch(cmd, args) {
+  const pitch = { ...args, target: "NOTE_PITCH" };
+  if (cmd === "PARAM_SET") return { ...pitch, value: args.value * 100 };
+  if (cmd === "PARAM_ADD" && typeof args.delta === "number") return { ...pitch, delta: args.delta * 100 };
+  if (cmd === "PARAM_SWEEP") {
+    const cents = (k) => (typeof args[k] === "number" ? { [k]: args[k] * 100 } : {});
+    const ends = { ...cents("from"), ...cents("to") };
+    return { ...(args.dyn?.from != null || args.dyn?.to != null ? args : pitch), ...ends };
+  }
+  if (cmd === "PARAM_MUL" || cmd === "PARAM_SWEEP_STOP") return pitch; // (a factor has no unit)
+  return args;
 }
 
 // Emit a runtime value's opcode chain on `target` (language.md §7.1.2): the

@@ -2183,7 +2183,19 @@ export class IRPlayer {
     // that has one (_panWord); :pitch and :snap every pitched track's
     // (_pitchWord, _snapWord).
     // (A MIDI channel's :pan and :pitch are its output's.)
-    const word = ev.cmd.startsWith("PARAM_") ? String(ev.args?.target ?? "").toUpperCase() : null;
+    let word = ev.cmd.startsWith("PARAM_") ? String(ev.args?.target ?? "").toUpperCase() : null;
+    // An inline :semi that reads a slot: semitones, ×100 onto the pitch (the
+    // driver's, opcodes.md §7).
+    if (word === "NOTE_SEMI") {
+      const a = ev.args, k = (src) => this._resolveSrc(src, when) * 100;
+      const args = { ...a, target: (word = "NOTE_PITCH") };
+      if (ev.cmd === "PARAM_FROM_VAL") ev = { ...ev, cmd: "PARAM_SET", args: { ...args, value: k(a.src) } };
+      else if (ev.cmd === "PARAM_ADD") ev = { ...ev, args: { ...args, delta: k(a.delta.src) } };
+      else if (ev.cmd === "PARAM_SWEEP") {
+        const { from, to, ...dyn } = a.dyn ?? {};
+        ev = { ...ev, args: { ...args, dyn, ...(from != null ? { from: k(from) } : {}), ...(to != null ? { to: k(to) } : {}) } };
+      }
+    }
     const SHARED = { VOL: "_volWord", PAN: "_panWord", NOTE_PITCH: "_pitchWord", SNAP: "_snapWord" };
     if (SHARED[word] && (word === "VOL" || this._target?.name !== "midi")) {
       this._word(ev, when, this[SHARED[word]](ev));

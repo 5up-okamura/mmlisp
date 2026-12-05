@@ -31,6 +31,7 @@ const WORDS = {
   vel: ["12", "6", ["15", "4"], Object.keys(TRACKS)],
   pan: ["-1", "1", ["-1", "1"], ["fm1", "pcm1"]],
   pitch: ["50", "-30", ["0", "200"], ["fm1", "fm3-1", "sqr1"]],
+  semi: ["5", "-3", ["0", "12"], ["fm1", "fm3-1", "sqr1"]], // the pitch in semitones: a slot ×100 in the driver
   tl1: ["20", "40", ["0", "60"], ["fm1"]],
   fb: ["2", "5", ["0", "7"], ["fm1"]],
   "lfo-rate": ["3", "6", ["0", "8"], ["fm1", "sqr1", "pcm1"]],
@@ -41,6 +42,7 @@ const FORMS = {
   mul: (w, a) => `:${w} ${a} c c :${w}* 0.5 c c :${w}* 1.5 c c`,
   slot: (w, a) => `:${w} ${a} c c :${w} $m c :m 7 c c c`,
   sweep: (w, a, b, [f, t]) => `:${w} ${a} c :${w} (linear ${f}..${t} :len 1/1) c c c c c`,
+  "sweep-slot": (w, a, b, [, t]) => `:${w} ${a} c :${w} (linear :from $m :to ${t} :len 1/1) c c c c c`,
   "sweep-to": (w, a, b, [, t]) => `:${w} ${a} c :${w} (linear :to ${t} :len 1/1) c c c c c`,
   "sweep+": (w, a, b, [f, t]) => `:${w} ${a} c :${w} (linear ${f}..${t} :len 1/1) c :${w}+ 2 c c c c`,
   "sweep-set": (w, a, b, [f, t]) => `:${w} ${a} c :${w} (linear ${f}..${t} :len 1/1) c :${w} ${b} c c c c`,

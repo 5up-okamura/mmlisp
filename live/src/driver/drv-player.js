@@ -1307,15 +1307,17 @@ export class DrvPlayer {
         }
         // ── Motion: sweeps, param-add, tempo sweep ────────────────────────
         case OPCODE.PARAM_SWEEP: {
-          const target = s[trk.pc + 1];
           const curve = s[trk.pc + 2];
           const flags = s[trk.pc + 3];
           // Dynamic endpoints (opcodes.md §6, note-on tier): flags bit1/bit2 mark from/to
           // as slot ids (in the field's low byte), read live at dispatch.
           // bit3: no :from — start where the parameter is now.
+          // (an inline :semi's slot is semitones: ×100, onto the pitch)
+          const semi = s[trk.pc + 1] === TARGET_ID.NOTE_SEMI ? 100 : 1;
+          const target = semi > 1 ? TARGET_ID.NOTE_PITCH : s[trk.pc + 1];
           const from = flags & 8 ? this._readParam(this._paramCh(trk, target), target)
-            : flags & 2 ? this._readSlot(s[trk.pc + 4]) : i16(u16(s, trk.pc + 4));
-          const to = flags & 4 ? this._readSlot(s[trk.pc + 6]) : i16(u16(s, trk.pc + 6));
+            : flags & 2 ? this._readSlot(s[trk.pc + 4]) * semi : i16(u16(s, trk.pc + 4));
+          const to = flags & 4 ? this._readSlot(s[trk.pc + 6]) * semi : i16(u16(s, trk.pc + 6));
           const len = u16(s, trk.pc + 8);
           trk.pc += 10;
           this._startSweep(this._paramCh(trk, target), target, curve, flags & 1, from, to, len);
@@ -1363,15 +1365,13 @@ export class DrvPlayer {
           break;
         }
         case OPCODE.PARAM_FROM_VAL: {
-          const target = s[trk.pc + 1];
-          const v = this._readSlot(s[trk.pc + 2]);
+          const [target, v] = this._slotOperand(s[trk.pc + 1], s[trk.pc + 2]);
           trk.pc += 3;
           this._paramSet(this._paramCh(trk, target), target, v);
           break;
         }
         case OPCODE.PARAM_ADD_VAL: {
-          const target = s[trk.pc + 1];
-          const v = this._readSlot(s[trk.pc + 2]);
+          const [target, v] = this._slotOperand(s[trk.pc + 1], s[trk.pc + 2]);
           trk.pc += 3;
           this._paramSet(this._paramCh(trk, target), target, this._readParam(this._paramCh(trk, target), target) + v);
           break;
@@ -1689,6 +1689,13 @@ export class DrvPlayer {
   _b4Of(ch) {
     const r = this._fm[ch];
     return ch === 5 && this._sePanLive() ? encodeB4({ ...r, pan: this._sePan }) : encodeB4(r);
+  }
+
+  // A slot as a write's value or a `+`'s operand, on its target: an inline
+  // :semi's is semitones, ×100 onto the pitch (opcodes.md §7).
+  _slotOperand(target, slot) {
+    const v = this._readSlot(slot);
+    return target === TARGET_ID.NOTE_SEMI ? [TARGET_ID.NOTE_PITCH, v * 100] : [target, v];
   }
 
   _paramSet(channelId, target, value, force = false) {

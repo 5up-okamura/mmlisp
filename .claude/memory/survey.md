@@ -60,11 +60,9 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 - Proposal: One word table in ir/ shaped like fm-words.js (kw, word, min/max, symbols, forms: curve / macro / macroOps / ops / slot, song, listValued, fractional); the sets become filters of it and the switch's default reads it. No output change: hold with check-snapshot --dump.
 - Check: Confirmed. Two more by-name facts the table would absorb: params.js:89 (i16 for NOTE_PITCH / SNAP) and track.js:188 (listValued by name). SSG_ENV in both INLINE_TARGETS and MACRO_TARGETS confirmed.
 
-### lang-words 4 — :semi inline [ruled 2026-12-04, to build]
+### found 2026-12-04 — a rest after a rest on an fm3-N track [unclear]
 
-- Ruling: inline `:semi n` is the pitch offset in semitones: NOTE_PITCH ×100, the one state `:pitch` writes (the later write wins); value, vector, `+`, `*` fold in the compiler; a curve is a continuous sweep (`:semi (linear 0..12)` = `:pitch (linear 0..1200)`; stepped runs are :snap's); `:semi $x` reads the slot ×100 in the driver (a small FROM_VAL change, md's C and drv-player and the preview).
-- :keyon stays macro-only, stated in §10: it holds no value; inline it would be a note, a rest or a tie.
-- Fix language.md §5.1's first sentence with it.
+- `(fm3-1 :len 4 c c _ _ _ _)`: MMLispDRV writes a key-off ($28 = 2) at every rest after the first, the preview none (A/B: `extra-in-b` at each). Not audible (the operator is already off); which side is the rule is not settled. Not in ab-gate's corpus as a case.
 
 ### lang-words 6 — every song word takes a macro [ruled 2026-12-04, to build]
 

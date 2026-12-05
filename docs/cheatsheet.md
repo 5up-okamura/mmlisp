@@ -88,6 +88,7 @@ eighth), `N.` dotted, `N/M` a fraction of a whole note, `Nt` `Nf` `Nms`.
 | `:lfo-rate` | 0 | the chip's one LFO, 0–8, song-wide; `:noise-rate` 1–31 the SSG's / OPM's noise period (§19), on `md` 1–1023 the SN76489's tone 3 period (§5); `:csm-rate` Hz on `fm3-csm` (§15) |
 | `:lfo-sync` | off | `on`: the track's key-ons (not a tie or slur) start the song's LFO over, as MXDRV's MH sync; on FM, pce and the FDS (§5) |
 | `:seed` | the track's | the seed of the random curves after it; their draws start over here — `(def-score :seed N)` rolls the score (§11.1) |
+| `:semi` | 0 | `:pitch` in semitones, the one offset: `:semi 7` = `:pitch 700`, `:semi+ 1`, `:semi $x`, a curve glides (§5.1) |
 | `:snap` | none | pitch classes every note snaps down onto: `[0 2 4 5 7 9 11]`, a `$slot`, `none` (§5.3) |
 | `:shuffle` | none | warps the sixteenth grid: `66` swings a pair 66:34, `[7 6 3 4]` a 4-step groove; `:shuffle-base 8` makes the step an eighth (§5.2) |
 | `:mode` | | `noise`: noise mode; `pcm`: `shot` / `loop` / `gate` |

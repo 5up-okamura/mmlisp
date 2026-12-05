@@ -1,0 +1,19 @@
+; An inline :semi is the pitch offset in semitones (language.md §5.1): what
+; the compiler knows is NOTE_PITCH ×100, and a slot read — as the value, a
+; +'s operand, a sweep's end — the driver's ×100 (opcodes.md §7).
+(def-val m 7 -24..24 :public)
+(def-val n 2 -24..24 :public)
+
+(fm1 :tempo 120 :len 4
+  :semi 5 c :semi+ -2 c :semi* 2 c
+  :semi $m c :semi+ $n c :semi (+ $m 1) c
+  :semi (linear :from $n :to 12 :len 2) c c
+  :semi (linear :to $m :len 2) c c
+  :m -5 :semi $m c :semi none :semi 0 c)
+
+(sqr1 :len 4
+  :semi [0 7 12] c c c
+  :semi $n c :semi (linear 0..-12 :len 2) c c
+  :pitch 30 :semi+ 1 c :semi $m c)
+
+(fm3-1 :len 4 :semi 3 c :semi $n c :semi+ $m c)

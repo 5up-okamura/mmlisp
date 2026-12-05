@@ -133,14 +133,13 @@ export function pcmRejectsPitch(trackState, what, diagnostics, src, trackName, i
   return true;
 }
 
-// PARAM-legal targets — what an inline `:target v` may write.
-// A strict subset of the macro-legal set: NOTE_SEMI, KEYON and VEL have no
-// meaningful absolute-write semantics (NOTE_SEMI duplicates NOTE_PITCH, KEYON is
-// a note event, VEL is key-on-sticky), so they are macro-only. Writing them as a
-// PARAM is rejected.
+// PARAM-legal targets — what an inline `:target v` may write: every macro
+// target but KEYON (it holds no value: inline, a key-on is a note) and VEL
+// (the note's own word, read at its key-on). An inline :semi is the pitch
+// offset in semitones (params.js semiAsPitch).
 export const PARAM_SET_TARGETS = new Set([
   ...[...SUPPORTED_TARGETS].filter(
-    (t) => t !== "NOTE_SEMI" && t !== "KEYON" && t !== "VEL",
+    (t) => t !== "KEYON" && t !== "VEL",
   ),
   ...INLINE_TARGETS,
   ...PCM_POINT_TARGETS,

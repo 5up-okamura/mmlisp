@@ -10,7 +10,7 @@ import { isPerNoteLengthAtom, isRestAtom, isNoteAtom, resolveLengthNode, parseGa
 import { extractMacroStep, macroTargetGroup, clearMacroTarget, parseMacroSpec, macroOpOk, applyMacroEntryToState } from "./macros.js";
 import { makeShuffle, emitCsmRateEvent, csmRateNow, isPcmModeSymbol, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote } from "./notes.js";
 import { readTapArgs, resolveTaps } from "./taps.js";
-import { warnEnvLevel, readValue, valueCtx, writeSnap, writeVelSens, writeLfoTable, writePcmPoint, writeParam } from "./params.js";
+import { warnEnvLevel, readValue, valueCtx, writeSnap, writeVelSens, writeLfoTable, writePcmPoint, writeParam, semiAsPitch } from "./params.js";
 import { emitWave, waveExpr, warnWaveLen, waveIndexOf, emitVoice } from "./voices.js";
 import { makeEnv, evalScalarValue, lookupBound, evalLet, evalFor, evalIf } from "../mmlisp-eval.js";
 import { movingValue, startMoving, writeNumber, endMoving, setOctave, loopOverWords, keyOnElements, startWriting, addWriting, holdsVector, endWriting, isOwnWord, holdLength, endLength, takeLength, REFUSED } from "./per-note.js";
@@ -704,13 +704,13 @@ export function compileChannelBody(
                 break;
               }
               if (!valDef && !PARAM_SET_TARGETS.has(target)) {
-                // A known macro keyword (:semi/:keyon) with no absolute-write
-                // meaning — valid in a (macro …) but not as an inline write.
+                // :keyon holds no value: written inline it would be a note, a
+                // rest or a tie. (:vel is the note's own word, above.)
                 pushDiag(
                   diagnostics,
                   "error",
                   "E_UNSUPPORTED_TARGET",
-                  `${val} is macro-only; not an inline parameter write`,
+                  `${val} is a macro's: inline, a key-on is a note`,
                   nodeSrc(node),
                   trackName,
                 );
@@ -720,7 +720,7 @@ export function compileChannelBody(
                 events.push({
                   tick: trackState.tick,
                   cmd,
-                  args,
+                  args: target === "NOTE_SEMI" ? semiAsPitch(cmd, args) : args,
                   src: nodeSrc(node),
                 });
               if (target === "SNAP") {
@@ -759,7 +759,7 @@ export function compileChannelBody(
               const writtenFrom = events.length;
               writeParam(target, op, val, readValue(items[i], evalEnv, valueCtx(target, vals, diagnostics, trackName, nodeSrc(node), typedDefs)), push,
                 evalEnv, vals, diagnostics, trackName, nodeSrc(node));
-              if (target === "NOTE_PITCH")
+              if (target === "NOTE_PITCH" || target === "NOTE_SEMI")
                 noteUserPitchWrites(trackState, events.slice(writtenFrom));
               if (target === "SSG_ENV")
                 trackState.ssgEnv = (events.at(-1)?.args?.value ?? -1) >= 0;

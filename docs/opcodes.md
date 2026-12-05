@@ -270,7 +270,9 @@ Notes:
 - **PARAM_FROM_VAL / PARAM_ADD_VAL / PARAM_MUL_VAL** read val slot
   `slot` (mmb.md §8) at dispatch time. FROM_VAL writes the slot; ADD_VAL adds it
   to the current value; MUL_VAL multiplies by it as an 8.8 factor (like
-  PARAM_MUL; a slot of 256 is ×1). Slot 0xFF = the built-in `$time` source (elapsed frames,
+  PARAM_MUL; a slot of 256 is ×1). On target NOTE_SEMI (an inline `:semi $x`)
+  FROM_VAL, ADD_VAL and a PARAM_SWEEP's slot ends are NOTE_PITCH's, each slot
+  read ×100: the slot holds semitones. Slot 0xFF = the built-in `$time` source (elapsed frames,
   low 16 bits); slots 0x00–0x0F are VAL_TABLE slots, seeded at START_TRACK and
   written by the host (`MMLisp_setVal`, driver.md §6.4).
 - **TEMPO_SWEEP** interpolates the tick increment over `len` frames.
@@ -345,7 +347,7 @@ same bounds.
 | 0x04 | VOL         | 1     | 0..31          | composed → carrier TL / PSG att    |
 | 0x05 | MASTER      | 1     | 0..31          | composed → carrier TL / PSG att    |
 | 0x06 | VEL         | 1     | 0..120 (⅛ step) | note-on state → composed level     |
-| 0x07 | NOTE_SEMI   | 1     | −48..48        | key-on pitch offset (macro target) |
+| 0x07 | NOTE_SEMI   | 1     | −48..48        | key-on pitch offset (macro target); in a stream op, NOTE_PITCH with its slot ×100 (§6) |
 | 0x08 | KEYON       | 1     | 0..1           | gate retrigger (macro target)      |
 | 0x09 | GATE        | 1     | 0..8           | note-off timing state (eighths of dur; §4) |
 | 0x0A | SNAP        | 2     | 0..0xFFF (mask) | the channel's pitch-class mask (`:snap`): every FM/PSG pitch write snaps its semitone down onto it before the cents (driver.md §8); 0 = off |

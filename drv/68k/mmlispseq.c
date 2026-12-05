@@ -2337,14 +2337,17 @@ static void dispatch(MMLSeq *s, MMLTrack *t) {
         t->pc += 2;
         break;
       case OP_PARAM_SWEEP: {
-        uint8_t target = st[t->pc + 1], curve = st[t->pc + 2], flags = st[t->pc + 3];
+        uint8_t curve = st[t->pc + 2], flags = st[t->pc + 3];
+        /* (an inline :semi's slot is semitones: x100, onto the pitch) */
+        int semi = st[t->pc + 1] == T_NOTE_SEMI ? 100 : 1;
+        uint8_t target = semi > 1 ? T_NOTE_PITCH : st[t->pc + 1];
         /* Dynamic endpoints: flags bit1/bit2 mark from/to as slot ids in the
          * field's low byte, read live at dispatch (the note-on tier). */
         /* bit3: no :from — start where the parameter is now. */
         int from = (flags & 8) ? read_param(s, param_ch(t, target), target)
-                 : (flags & 2) ? read_slot(s, st[t->pc + 4])
+                 : (flags & 2) ? read_slot(s, st[t->pc + 4]) * semi
                                : (int16_t)rd16(st, t->pc + 4);
-        int to = (flags & 4) ? read_slot(s, st[t->pc + 6])
+        int to = (flags & 4) ? read_slot(s, st[t->pc + 6]) * semi
                              : (int16_t)rd16(st, t->pc + 6);
         int len = rd16(st, t->pc + 8);
         t->pc += 10;
@@ -2378,6 +2381,9 @@ static void dispatch(MMLSeq *s, MMLTrack *t) {
       case OP_PARAM_FROM_VAL: {
         uint8_t target = st[t->pc + 1];
         int v = read_slot(s, st[t->pc + 2]);
+        /* An inline :semi's slot is semitones: x100, onto the pitch
+         * (opcodes.md §7); PARAM_ADD_VAL's the same. */
+        if (target == T_NOTE_SEMI) { target = T_NOTE_PITCH; v *= 100; }
         t->pc += 3;
         param_set(s, param_ch(t, target), target, v);
         break;
@@ -2385,6 +2391,7 @@ static void dispatch(MMLSeq *s, MMLTrack *t) {
       case OP_PARAM_ADD_VAL: {
         uint8_t target = st[t->pc + 1];
         int v = read_slot(s, st[t->pc + 2]);
+        if (target == T_NOTE_SEMI) { target = T_NOTE_PITCH; v *= 100; }
         t->pc += 3;
         param_set(s, param_ch(t, target), target,
                   read_param(s, param_ch(t, target), target) + v);

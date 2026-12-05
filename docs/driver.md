@@ -1422,7 +1422,8 @@ are pre-sampled at the `:step` clock in the exporter (a one-shot curve fills the
 attack region and holds its last value; a looping curve/stage fills the sustain
 region; `(wait key-off)` marks the release boundary).
 
-- **NOTE_SEMI** (macro-only target): a semitone offset written to the pitch
+- **NOTE_SEMI** (a macro's target; as a stream op's, NOTE_PITCH with its slot
+  ×100, opcodes.md §6): a semitone offset written to the pitch
   register at note+semi each `:step` (no retrigger, no change to the sticky
   `:pitch` state) — the classic chiptune arpeggio, on FM and PSG.
 - **NOTE_PITCH** (i16, pitch envelopes / vibrato shapes): the descriptor carries

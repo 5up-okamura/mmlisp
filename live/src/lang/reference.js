@@ -622,8 +622,8 @@ export const REFERENCE = [
   },
   {
     name: ':semi', aliases: [':semi+', 'arpeggio'], cat: 'macros', section: '§10', tracks: FM_PSG,
-    syntax: '(macro :semi [0 4 7])',
-    summary: 'Semitone steps (±48) with no new attack — the chiptune arpeggio.',
+    syntax: '(macro :semi [0 4 7])  ·  :semi n  ·  :semi+ n',
+    summary: 'Semitone steps (±48) with no new attack — the chiptune arpeggio. Inline, :pitch in semitones: :semi 7 is :pitch 700.',
     insert: '(macro :step 1/16 :semi [#sus 0 4 7])',
     example: '(sqr1 :oct 5 :len 2 (macro :step 2f :semi [#sus 0 4 7]) c f)',
   },

@@ -159,18 +159,20 @@ function paramLine(events, target, init, ctx, endTick) {
     run(e.tick);
     sweep = null;
     const a = e.args ?? {};
-    const operand = (o) => (typeof o === "object" && o ? ctx.slotAt(o.src, e.tick) : Number(o));
+    // (an inline :semi's slot is semitones: ×100, onto the pitch)
+    const slot = (src) => ctx.slotAt(src, e.tick) * (a.target === "NOTE_SEMI" ? 100 : 1);
+    const operand = (o) => (typeof o === "object" && o ? slot(o.src) : Number(o));
     const forced = e.tick === ctx.loopStart && !!e._body;
     if (e.cmd === "PARAM_SET") put(e.tick, Number(a.value), forced);
     else if (e.cmd === "PARAM_ADD") put(e.tick, cur + operand(a.delta), forced);
     else if (e.cmd === "PARAM_MUL") {
       const f = typeof a.factor === "object" ? operand(a.factor) : Math.round(Number(a.factor) * 256);
       put(e.tick, Math.floor((cur * f) / 256), forced);
-    } else if (e.cmd === "PARAM_FROM_VAL") put(e.tick, ctx.slotAt(a.src, e.tick), forced);
+    } else if (e.cmd === "PARAM_FROM_VAL") put(e.tick, slot(a.src), forced);
     else if (e.cmd === "PARAM_SWEEP") {
       const dyn = a.dyn ?? {};
-      const from = dyn.from != null ? ctx.slotAt(dyn.from, e.tick) : a.from ?? cur;
-      const to = dyn.to != null ? ctx.slotAt(dyn.to, e.tick) : a.to ?? 0;
+      const from = dyn.from != null ? slot(dyn.from) : a.from ?? cur;
+      const to = dyn.to != null ? slot(dyn.to) : a.to ?? 0;
       const params = dyn.rate != null ? { ...a.params, rate: ctx.slotAt(dyn.rate, e.tick) } : a.params;
       const sec0 = ctx.secAt(e.tick);
       const n = dyn.len != null
@@ -365,7 +367,8 @@ function trackEvents(events, ctx, chan, drums, notes) {
   const push = (tick, bytes, keep = false) =>
     out.push({ tick, order: ORDER.ctrl, bytes, ...(pre && tick === ctx.loopStart && !keep ? { once: true } : {}) });
   const ctrl = (tick, cc, v, keep = false) => push(tick, [st(0xb0), cc, v], keep);
-  const line = (target, init) => paramLine(events.filter((e) => PARAM_CMDS.has(e.cmd) && e.args?.target === target), target, init, ctx, ctx.endTick);
+  const line = (target, init) => paramLine(events.filter((e) => PARAM_CMDS.has(e.cmd) &&
+    (e.args?.target === target || (target === "NOTE_PITCH" && e.args?.target === "NOTE_SEMI"))), target, init, ctx, ctx.endTick);
   const vol = line("VOL", VOL_UNITY), pan = line("PAN", 0), pitch = line("NOTE_PITCH", 0), snap = line("SNAP", 0);
   const master = ctx.master;
 

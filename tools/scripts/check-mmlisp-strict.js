@@ -743,6 +743,17 @@ async function main() {
       expected: ["E_PCM_MACRO_TARGET"],
     },
     {
+      label: "an inline :semi is :pitch in semitones: what the compiler knows is the same write",
+      src: "(fm1 :len 8 :semi 7 c :semi+ -2 c :semi* 2 c :semi [0 12] c c :semi (linear 0..12 :len 4) c :semi none c)",
+      sameAs: "(fm1 :len 8 :pitch 700 c :pitch+ -200 c :pitch* 2 c :pitch [0 1200] c c :pitch (linear 0..1200 :len 4) c :pitch none c)",
+      expected: [],
+    },
+    {
+      label: "a :keyon is a macro's: inline it holds no value",
+      src: "(fm1 :keyon 1 c)",
+      expected: ["E_UNSUPPORTED_TARGET"],
+    },
+    {
       label: "another machine's sample track takes a macro on its part's words: the ADPCM-B's, a rhythm sound's and the DDA's pan",
       src: '(def-score :target pc88)\n(def-pcm k :file "/k.wav")\n(pcm1 k (macro :pan [-1 1]) c)\n(rhythm1 kick (macro :pan [-1 1]) c)',
       expected: [],

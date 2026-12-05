@@ -664,7 +664,7 @@ write.
 | Target            | Range          | Chip mapping                                               |
 | ----------------- | -------------- | ----------------------------------------------------------- |
 | `NOTE_PITCH`      | −32768–32767 cents | Re-applied through F-number (A4/A0, or FM3 op registers) or PSG tone period. |
-| `NOTE_SEMI`       | −48–48         | Semitone offset ×100 cents on the pitch path. **Macro-only** — rejected as an inline PARAM target (`E_UNSUPPORTED_TARGET`). |
+| `NOTE_SEMI`       | −48–48         | Semitone offset ×100 cents on the pitch path: a macro's target. An inline `:semi` is written as `NOTE_PITCH`, ×100 by the compiler; only a write that reads a slot carries `NOTE_SEMI` — `PARAM_FROM_VAL`, `PARAM_ADD` with `{src}`, a `PARAM_SWEEP` with a `dyn` end (its written ends already cents) — and every reader takes each slot there ×100 onto `NOTE_PITCH`. |
 | `SNAP`            | 0–4095         | The channel's pitch-class mask (bit 0 = C; 0 = off): every pitch write's whole semitone — the note plus its `NOTE_SEMI` — snaps down onto it before the cents are added (language.md §5.3). Sticky per FM/PSG channel (an fm3-N track's is CH3's). **Inline-only** — `PARAM_SET` / `PARAM_FROM_VAL`; not a macro target (`E_MACRO_TARGET`), no sweep. |
 | `KEYON`           | 0–1            | Retrigger gate (reg 0x28 key pulses). **Macro-only** — rejected as a PARAM target. |
 | `VEL`             | 0–15           | Velocity ladder (2 dB/step) folded into carrier TL / PSG att. **Macro / `:vel` note-scoped only** — rejected as a PARAM target. |

@@ -441,7 +441,9 @@ before its first note come ahead of the notes.
 ### 5.1 Inline parameter writes
 
 Any macro target keyword (§10 table) written inline in the body is a
-parameter write at the current tick:
+parameter write at the current tick — all but `:keyon`, which holds no value
+(inline, a key-on is a note: `E_UNSUPPORTED_TARGET`), and `:vel`, the note's
+own word (§5.4):
 
 | Form              | IR                       | Meaning                             |
 | ----------------- | ------------------------ | ----------------------------------- |
@@ -467,6 +469,13 @@ A curve has no operator form (`E_EVAL_TYPE`), and a bare word the parameter
 does not name (`:tl1 foo`) is `E_PARAM_VALUE`. `:vol` and `:master` are
 parameters like any other; values are clamped to the register's range where
 they are written, not in the IR.
+
+**`:semi` inline is `:pitch` in semitones**: the one pitch offset, the later
+write of the two winning. `:semi 7` is `:pitch 700`, `:semi+ 1` a semitone up
+from where the offset is, `:semi [0 7 12]` a note each, `:semi $x` the slot's
+semitones, and a curve a sweep through the cents between
+(`:semi (linear 0..12 :len 1)` glides an octave; `:snap` is what steps a
+moving pitch, §5.3).
 
 The read-modify-write forms (`+` / `*` / self-ref) work on **every** FM
 op-param (AR/DR/SR/RR/SL/KS/ML/DT/SSG/AMEN), not just level/TL — the base is
@@ -1643,7 +1652,7 @@ the note dies away, as on a chip's own drivers.
 | ---------- | ------------ | ------------ | -------------------------------------- |
 | `:vel`     | `VEL`        | 0–15         | Accepts `+` and `*` (§7)               |
 | `:pitch`   | `NOTE_PITCH` | ±32768 cents | Continuous pitch offset, no retrigger; `:pitch+` is additive over the live offset (§7) |
-| `:semi`    | `NOTE_SEMI`  | ±48          | Semitone steps (×100 cents), no retrigger — chiptune arpeggio; `:semi+` additive (§7) |
+| `:semi`    | `NOTE_SEMI`  | ±48          | Semitone steps (×100 cents), no retrigger — chiptune arpeggio; `:semi+` additive (§7). Inline, the pitch offset in semitones (§5.1) |
 | `:keyon`   | `KEYON`      | 0–1          | Retrigger gate, thresholded at ≥ 0.5   |
 | `:vol`     | `VOL`        | 0–31         |                                        |
 | `:master`  | `MASTER`     | 0–31         | Song-wide (§5): inline only — a macro is a note's (`E_MACRO_TARGET`); sweep it instead |
@@ -1761,7 +1770,8 @@ listed target — pure compile-time sugar, values clamp per target:
 ### `:semi` and `:keyon`
 
 `:semi` is the discrete counterpart of `:pitch` (semitones vs cents); neither
-retriggers the envelope.
+retriggers the envelope. `:keyon` is a macro's alone: it holds no value, and
+written inline a key-on is a note, a key-off a rest, a note not keyed a slur.
 
 `:keyon` is sampled once per `:step`; a sampled value ≥ 0.5 fires a key-on
 retrigger (key-off then key-on across the player's `KEY_OFF_LEAD` gap,
