@@ -359,10 +359,10 @@ keywords at the form's first tick.
 | `:master`  | 0–31 or curve             | Global fader → `PARAM_SET` / `PARAM_SWEEP`               |
 | `:tempo`   | number > 0 or curve       | Global: `TEMPO_SET` / `TEMPO_SWEEP` at this tick (0 or less: `E_TEMPO_INVALID`). `:tempo+` / `:tempo*` is on the tempo the song plays there: after every write before it — an earlier track's at the same tick too — and where a sweep has got to |
 | `:pan`     | `left`/`center`/`right`, −1/0/1, curve, `none` | Stereo: FM's bits, or the part's own where it pans (§19) |
-| `:snap`    | `[pitch classes]`, mask, `$slot`, `none` | The scale every pitch write snaps onto (§5.3) |
+| `:snap`    | `[pitch classes]` or the mask they make, `none` | The scale every pitch write snaps onto (§5.3) |
 | `:mode`    | symbol                    | `pcm1`–`pcm3`: `shot`/`loop`/`gate` (anything else `E_PCM_MODE_INVALID`); `noise`: `white0`–`white3`/`periodic0`–`periodic3`; on other targets, the part's own — the SSG's `tone`/`noise`/`both`/`env`, `x68k` fm8's `tone`/`noise` (§19) (all sticky) |
 | `:noise-rate` | 1–31 (`md`: 1–1023) or curve | The chip's one noise period, song-wide like `:lfo-rate`: the SSG's (`pc88`, `msx`, `fc`'s 5B), the OPM's (`x68k`) (§19); on `md` the SN76489's tone 3 period, which the noise takes in `white3` / `periodic3` (§5) |
-| `:lfo-sync` | `on` / `off`            | The track's key-ons start the song's LFO over (below; sticky, `off` at the start) |
+| `:lfo-sync` | `on` / `off` (1 / 0)    | The track's key-ons start the song's LFO over (below; sticky, `off` at the start) |
 | `:csm-rate`| Hz, curve or `none`       | Timer A rate (`fm3-csm` only, §15); `none` stops it until the next value; `:csm-rate+` / `:csm-rate*` is on the rate running, a sweep where it has got to |
 | `:shuffle` | 1–99, `[w1 … wN]` or `none` | Grid warp: a pair's first share, or a cycle's weights (§5.2) |
 | `:shuffle-base` | length token         | One step of the warped grid (default: sixteenth, §5.2); `:shuffle-base+` adds a length, `:shuffle-base*` scales it by a number |
@@ -401,8 +401,11 @@ sync does (MXDRV's `MH`). A key-on is a note's, a `:keyon` retrigger's or an
 reset is written just ahead of the key-on. Nothing else moves the LFO's
 phase: its other words (`:lfo-rate`, `:lfo-freq`, `:lfo-wave` …) go on from
 where it is — but the OPN's LFO turned off (`:lfo-rate 0`) holds its start
-until it is turned on again, as the chip does. `on` or `off` only
-(`E_PARAM_VALUE`); on a track whose part has no LFO — the PSG's, the
+until it is turned on again, as the chip does. `on` and `off` are 1 and 0,
+and the word is written as any other (§5.1, a note's macro too): it is on
+above 0. A macro's step is written after its frame's key-ons, so its first
+step is read by the key-ons that follow — a `:keyon` retrigger's, the next
+note's — not by its own note's. On a track whose part has no LFO — the PSG's, the
 OPLL's, the 2A03's, a MIDI channel — `E_TARGET` / `E_UNSUPPORTED_TARGET`.
 What the reset writes is the chip's: the OPN's `$22` off and on again at its
 rate (`md`, `pc88`; none while `:lfo-rate` is 0), the OPM's `$01` bit 1
@@ -551,10 +554,13 @@ mask itself (bit 0 = C), a `$slot` (§8), or `none` (= 0, off):
 ```
 
 The mask is sticky channel state (an fm3-N track's is CH3's, and every
-operator snaps on it); setting it moves a sounding note at once. A mask is
-state, not a level: `:snap` takes no curve and no `+`/`*`, is not a macro
-target (`E_MACRO_TARGET`), and a pitch class that is not a whole number is
-`E_PARAM_VALUE`. A pcm track has no pitch to snap (`E_PCM_NO_PITCH`). A
+operator snaps on it); setting it moves a sounding note at once. The classes
+are the mask's spelling — bit n is pitch class n, `[0 4 7]` is 145 — and the
+mask is a number written as any word's (§5.1): a `$slot`, `+` / `*`, a
+curve, a note's macro, whose steps are masks or class lists
+(`(macro :snap [[0 4 7] [0 3 7]])`). A pitch class that is not a whole
+number is `E_PARAM_VALUE`. A pcm track has no pitch to snap
+(`E_PCM_NO_PITCH`). A
 `$slot` is read where the `:snap` is written, as any slot-fed parameter is
 (§8); a host changes the mode under a held note by writing the slot and the
 channel's `SNAP` parameter (driver.md §8).
@@ -1663,6 +1669,10 @@ the note dies away, as on a chip's own drivers.
 | `:lfo-rate`| `LFO_RATE`   | 0–8          | Song-wide, as `:master`; so are the OPM's and the wave chips' LFO words (`:lfo-freq` …, §19) |
 | `:noise-rate` | `NOISE_RATE` | 1–31 (`md`: 1–1023) | Song-wide, as `:master` (§5, §19); so is `:env-rate` (§19) |
 | `:name` (a `def-val`) | `VAL0–15` | the value's range | Song-wide, as `:master` (§8) |
+| `:snap`    | `SNAP`       | 0–4095       | The pitch mask (§5.3); a step is a mask or its classes `[0 4 7]` |
+| `:lfo-sync`| `LFO_SYNC`   | 0–1          | Symbols `off on` (§5) |
+| `:env-semi` `:env-detune` | `ENV_SEMI` `ENV_DETUNE` | −48–48, −1000–1000 | The SSG envelope's period moved (§19) |
+| `:prog` `:bank` `:bend-range` | `PROG` `BANK` `BEND_RANGE` | 0–127, 0–16383, 1–24 | A MIDI channel's (§19) |
 | `:wave`    | `WAVE`       | def-wave names | A wave channel's wave (`msx`, `pce`, `gb`, `fc`'s FDS and N163), a step vector of def-wave names alone; a step naming the wave already playing writes nothing (§19) |
 | `:alg` `:fb` | `FM_ALG` `FM_FB` | 0–7    |                                        |
 | `:ams`     | `FM_AMS`     | 0–3          |                                        |
@@ -2897,7 +2907,8 @@ at a time, as on every machine: a chord is several channels.
   export writes every machine's; `:bank` CC0 / CC32; `:bend-range` RPN 0
   (CC101 / CC100, CC6 / CC38); a `:vel` macro CC11. The channel mode
   messages, `:cc120`–`:cc127`, are written as any controller is.
-- **The bend's reach** is `:bend-range 1–24` semitones (RPN 0), sticky;
+- **The bend's reach** is `:bend-range 1–24` semitones (RPN 0), sticky, and
+  with `:prog` and `:bank` takes a note's macro as a controller does;
   unwritten, the least of 2, 12 and 24 the track's `:pitch`, glides and
   `:semi` macros need.
 - **The drums** play the GM kit's roles (`kick`, `snare`, `hat`, `ride`,
@@ -3023,8 +3034,8 @@ the track that writes it, as the track has it then.
 **`:env-semi n`** moves the period a track gives — its notes', or a rate it
 writes — by n semitones (−48–48; `-12` an octave below the tone), and
 **`:env-detune n`** adds n register steps to it (−1000–1000; + is lower).
-Each is sticky on the track, a number, a `$value` read at the write, or
-`none` (0, no move); a
+Each is sticky on the track and written as any word (§5.1; `none` is 0, no
+move); a
 following period moves at once, a rate at the track's next `:env-rate`.
 With the tone on (`:mode tone`), the tone gates the envelope, and a period a
 step off the note's turns the two against each other: the timbre beats,

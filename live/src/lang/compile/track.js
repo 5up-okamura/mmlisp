@@ -728,14 +728,6 @@ export function compileChannelBody(
                   trackName, typedDefs);
                 break;
               }
-              if (target === "LFO_SYNC") {
-                // A switch, state: on or off, no number, curve, $value or `+`.
-                const word = items[i]?.kind === "atom" ? items[i].value : null;
-                if (!op && (word === "on" || word === "off")) push("PARAM_SET", { target, value: word === "on" ? 1 : 0 });
-                else pushDiag(diagnostics, "error", "E_PARAM_VALUE",
-                  `:lfo-sync takes on or off, not ${op ? `'${op}'` : `'${describeNodeToken(items[i])}'`}`, nodeSrc(node), trackName);
-                break;
-              }
               if (VEL_SENS_TARGETS.has(target)) {
                 writeVelSens(target, val, op, items[i], evalEnv, vals, push, diagnostics,
                   nodeSrc(node), trackName, typedDefs);

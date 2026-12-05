@@ -4,7 +4,7 @@
 
 import { parseCurveSpec, requireCurveFrom, makeEvalCtx } from "./curves.js";
 import { pushDiag, atomValue, parseNumberLike, nodeSrc } from "./diag.js";
-import { targetDiag, canonicalTarget, TARGET_SYMBOLS, SET_ONLY_TARGETS, FRACTIONAL_TARGETS, opSuffix, velSensSixteenths } from "./keywords.js";
+import { targetDiag, canonicalTarget, TARGET_SYMBOLS, FRACTIONAL_TARGETS, opSuffix, velSensSixteenths } from "./keywords.js";
 import { lengthTokenSeconds } from "./length.js";
 import { lookupBound, evalValue } from "../mmlisp-eval.js";
 
@@ -206,10 +206,6 @@ export function writeParam(target, op, sym, v, push, env, vals, diagnostics, tra
         `${sym} takes a number, a curve or a $value, not '${v.value}'`);
     return;
   }
-  if ((v.kind === "signal" || op) && SET_ONLY_TARGETS.has(target)) {
-    err("E_PARAM_VALUE", `${sym} takes a number or a $value, read at the write`);
-    return;
-  }
   if (v.kind === "signal") {
     if (op)
       err("E_EVAL_TYPE", `${sym} needs a number or a $value; a curve has no '${op}' form`);
@@ -252,26 +248,22 @@ export function warnEnvLevel(trackState, sym, diagnostics, src, trackName) {
 }
 
 // `:snap` (language.md §5.3): a pitch-class mask the channel's pitch writes
-// snap down to. Written as the classes `[0 4 7]` (each folded mod 12, so
-// `(+ root n)` transposes), the mask itself, or a `$slot`; `none` is 0 = off.
-// A mask is state, not a level: no curve, no `+`/`*`.
+// snap down to. Its classes `[0 4 7]` (each folded mod 12, so `(+ root n)`
+// transposes) are the mask's spelling: a list is the number it makes, and
+// the word is written as any other — `none` is 0, off.
 export function writeSnap(sym, op, valueNode, env, vals, push, diagnostics, src, trackName, typedDefs) {
-  const err = (msg) => pushDiag(diagnostics, "error", "E_PARAM_VALUE", msg, src, trackName);
-  if (op) return err(`${sym} is a mask; it has no '${op}' form`);
   // The pitch classes are a vector: written, named, or computed — `(+ 2 major)`.
-  const v = readValue(valueNode, env, { ...valueCtx("SNAP", vals, diagnostics, trackName, src, typedDefs), vectors: true });
-  if (!v) return;
-  if (v.kind === "vector") {
+  let v = readValue(valueNode, env, { ...valueCtx("SNAP", vals, diagnostics, trackName, src, typedDefs), vectors: true });
+  if (v?.kind === "vector") {
     let mask = 0;
     for (const pc of v.values) {
-      if (!Number.isInteger(pc)) return err(`:snap takes whole pitch classes, not ${pc}`);
+      if (!Number.isInteger(pc))
+        return pushDiag(diagnostics, "error", "E_PARAM_VALUE", `:snap takes whole pitch classes, not ${pc}`, src, trackName);
       mask |= 1 << (((pc % 12) + 12) % 12);
     }
-    push("PARAM_SET", { target: "SNAP", value: mask });
-  } else if (v.kind === "none") push("PARAM_SET", { target: "SNAP", value: 0 });
-  else if (v.kind === "scalar") push("PARAM_SET", { target: "SNAP", value: Math.round(v.value) });
-  else if (v.kind === "runtime") emitRuntime(v.steps, "SNAP", push, diagnostics, trackName, src);
-  else err(`:snap takes pitch classes [0 4 7], a mask, a $value or none, not a ${v.kind === "signal" ? "curve" : `'${v.value}'`}`);
+    v = { kind: "scalar", value: mask };
+  }
+  writeParam("SNAP", op, sym, v, push, env, vals, diagnostics, trackName, src);
 }
 
 // An inline `:vel2 0.5`: a ratio 0–1, fixed at compile time, on an FM track.

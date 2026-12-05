@@ -93,6 +93,10 @@ export const OP_MACRO_MAP = [
   ...[...FM_CHANNEL_WORDS, ...opWords(FM_OP_WORDS.filter((w) => !w.inline))].map((w) => [w.word.toLowerCase(), w.word]),
 ];
 
+// The NOTE_ON macro args that step a word by its track's own write
+// (_wordMacros): the pitch mask, the LFO sync, the SSG envelope's moves.
+export const WORD_MACROS = [["snap", "SNAP"], ["lfo_sync", "LFO_SYNC"], ["env_semi", "ENV_SEMI"], ["env_detune", "ENV_DETUNE"]];
+
 export function songOrEffectIr(ir, se) {
   const tracks = (ir?.tracks ?? []).filter((t) => (se == null ? !t.se : t.se?.index === se));
   if (tracks.length === (ir?.tracks ?? []).length) return ir;

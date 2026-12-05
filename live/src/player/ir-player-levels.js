@@ -8,7 +8,7 @@
 import { clampForTarget } from "../ir/ranges.js";
 import { pitchToMidi } from "../ir/pitch.js";
 import { VOL_UNITY } from "../ir/levels.js";
-import { KEYON, MACRO, isSongWord, LFO_TARGETS } from "./ir-player-shared.js";
+import { KEYON, MACRO, isSongWord, LFO_TARGETS, WORD_MACROS } from "./ir-player-shared.js";
 
 // ---- a voice's kind ----
 // Every voice's site names its kind ("fm:0", "fm3op:1", "psg:2",
@@ -435,6 +435,7 @@ export const levelMethods = {
     const r = v.key?.(n) ?? {};
     keyed = true;
     this._songMacros(ev, n, when);
+    this._wordMacros(ev, n, when);
     if (r.close) this._noteCloses(ti, r.close);
     if (r.retrigger) this._noteRetriggers(ti, r.retrigger, r.tailOff);
     return n;
@@ -478,6 +479,16 @@ export const levelMethods = {
       // steps its macros after its dispatch.
       this._noteMacro(ev.args[key], n, when, /^VAL/.test(target)
         ? (v, t) => this._putWork(this._eventFrame(t), MACRO, t, () => step(v, t)) : step);
+    }
+  },
+  // A note's macro on a word its track writes as any other (_dispatchEvent's
+  // _word): each step is that write, in its frame's macro phase — after the
+  // frame's events and sweeps, as the driver steps its macros.
+  _wordMacros(ev, n, when) {
+    for (const [key, target] of WORD_MACROS) {
+      const step = { ...ev, cmd: "PARAM_SET", _macroStep: true };
+      this._noteMacro(ev.args?.[key], n, when, (v, t) => this._putWork(this._eventFrame(t), MACRO, t,
+        () => this._dispatchEvent({ ...step, args: { target, value: v } }, t)), { runsOn: true });
     }
   },
   _restoreSongWords(ev, when) {

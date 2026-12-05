@@ -204,6 +204,7 @@ FM / PSG note. Also used (with extra fields) on FM3 operator tracks.
 | `master`, `lfo_rate`, `noise_rate`, `env_rate`, `val0` … `val15` | spec (§6) | per target | no | A song word's macro (language.md §10): the song's value moved while the note sounds, back at the track's next note without one. The OPM's and the wave chips' LFO words likewise (`lfo_freq` …). |
 | `duty`       | spec (§6)  | 0–16    | no  | `DUTY` macro: a pulse's duty in sixteenths (`fc`'s and `gb`'s pulses, the VRC6's, the MMC5's). |
 | `wave`       | spec (§6)  | index   | no  | `WAVE` macro: steps of `metadata.waves` indices (a wave channel's, `msx` / `pce` / `gb` / `fc`); a step naming the wave the channel plays writes nothing. |
+| `snap`, `lfo_sync`, `env_semi`, `env_detune`, `prog`, `bank`, `bend_range` | spec (§6) | per target | no | Macros on those words: each step the word's write. |
 | `fm_tl1` … `fm_amen4` | spec (§6) | per target | no | FM operator-param macros: any supported target lower-cased (`FM_TL1` → `fm_tl1`). |
 | `vol`, `fm_alg`, `fm_fb`, `fm_ams`, `fm_fms` | spec (§6) | per target | no | Macros on those targets. |
 | `legato`     | bool       | —       | no  | Present (true) on the right note of a slur (`e ~ g`, language.md §3): the pitch moves without a key-off/key-on (MMB `NOTE_ON_EX` bit3). FM/PSG only. |

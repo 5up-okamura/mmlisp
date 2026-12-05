@@ -77,7 +77,7 @@ const READ_TARGETS = new Set(["VOL", "MASTER", "PAN", "NOTE_PITCH", "SNAP", "PRO
 const isCC = (t) => /^CC\d+$/.test(t);
 const READ_NOTE_ARGS = new Set([
   "pitch", "length", "gate", "vel", "legato", "fm3Op", "opMask", "sample", "rate", "mode", "baseRate",
-  "pitchMacro", "velMacro", "note_semi", "keyon", "pan", "vol", "master",
+  "pitchMacro", "velMacro", "note_semi", "keyon", "pan", "vol", "master", "snap", "prog", "bank", "bend_range",
 ]);
 const STRUCTURE = new Set(["NOTE_ON", "PCM_NOTE_ON", "PCM_NOTE_OFF", "REST", "TIE", "MARKER", "JUMP", "TRIG", "TEMPO_SET", "TEMPO_SWEEP"]);
 const PARAM_CMDS = new Set(["PARAM_SET", "PARAM_ADD", "PARAM_MUL", "PARAM_FROM_VAL", "PARAM_SWEEP", "PARAM_SWEEP_STOP"]);
@@ -206,12 +206,14 @@ function pointsIn(pts, a, b) {
 // note's steps move the song's value while it sounds, its track's next note
 // without the macro puts the song's back; every write holds to the next, the
 // later winning. `spans`: every track's notes, { a, on, off, limit, next }.
-function withNoteMacros(pts, key, spans, ctx) {
+// `back` false: a channel's word the macro leaves where its last step put it
+// (:snap, as the players write it).
+function withNoteMacros(pts, key, spans, ctx, back = true) {
   const moves = [];
   for (const n of spans) {
     if (!n.a[key]) continue;
     for (const [t, v] of macroWrites(n.a[key], n, ctx) ?? []) moves.push([t, v, false]);
-    if (n.limit < ctx.endTick && !n.next?.[key]) moves.push([n.limit, lineAt(pts, n.limit), false]);
+    if (back && n.limit < ctx.endTick && !n.next?.[key]) moves.push([n.limit, lineAt(pts, n.limit), false]);
   }
   if (!moves.length) return pts;
   return [...pts, ...moves].sort((x, y) => x[0] - y[0]);
@@ -396,7 +398,10 @@ function trackEvents(events, ctx, chan, drums, notes) {
   const ctrl = (tick, cc, v, keep = false) => push(tick, [st(0xb0), cc, v], keep);
   const line = (target, init) => paramLine(events.filter((e) => PARAM_CMDS.has(e.cmd) &&
     (e.args?.target === target || (target === "NOTE_PITCH" && e.args?.target === "NOTE_SEMI"))), target, init, ctx, ctx.endTick);
-  const vol = line("VOL", VOL_UNITY), pan = line("PAN", 0), pitch = line("NOTE_PITCH", 0), snap = line("SNAP", 0);
+  // A word's line with its notes' macros on it (withNoteMacros).
+  const spans = noteSpans(events, ctx);
+  const macroLine = (target, init, back) => withNoteMacros(line(target, init), target.toLowerCase(), spans, ctx, back);
+  const vol = line("VOL", VOL_UNITY), pan = line("PAN", 0), pitch = line("NOTE_PITCH", 0), snap = macroLine("SNAP", 0, false);
   const master = ctx.master;
 
   // The notes: their spans, ties summed, a hold to the next note; the voice
@@ -457,7 +462,7 @@ function trackEvents(events, ctx, chan, drums, notes) {
   // `:target midi`'s own words (chips/midi.js), as the score writes them:
   // its program, bank, controllers, pressure and bend range.
   const own = ctx.midiTarget && !drums;
-  const reach = own ? line("BEND_RANGE", 0) : null;
+  const reach = own ? macroLine("BEND_RANGE", 0) : null;
   // (A write at tick 0 takes the line's first point: a written point is one
   // past the unwritten value, 0 here, −1 for a program, bank or controller.)
   const reached = reach ? reach.filter(([, v]) => v > 0) : [];
@@ -474,9 +479,9 @@ function trackEvents(events, ctx, chan, drums, notes) {
   if (own) {
     // The bank (CC0 / CC32) ahead of the program it picks from, each where
     // it is written; a write at the loop point again (forced).
-    for (const [t, v, f] of line("BANK", -1).filter(([, v]) => v >= 0)) { ctrl(t, 0, v >> 7, f); ctrl(t, 32, v & 127, f); }
+    for (const [t, v, f] of macroLine("BANK", -1).filter(([, v]) => v >= 0)) { ctrl(t, 0, v >> 7, f); ctrl(t, 32, v & 127, f); }
     let last = null;
-    for (const [t, v, f] of line("PROG", -1).filter(([, v]) => v >= 0)) if (v !== last || f) push(t, [st(0xc0), (last = v)], f);
+    for (const [t, v, f] of macroLine("PROG", -1).filter(([, v]) => v >= 0)) if (v !== last || f) push(t, [st(0xc0), (last = v)], f);
   }
   // Its controllers (`:cc74`) and pressure: a write, a sweep, a note's macro,
   // which holds until the next note as a pan macro does.

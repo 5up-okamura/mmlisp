@@ -25,6 +25,16 @@ export const SUPPORTED_TARGETS = new Set([
   "PAN",
   "NOISE_MODE",
   "DUTY",
+  // The SSG's envelope shape and the moves of its period (language.md §19).
+  "SSG_ENV",
+  "ENV_SEMI",
+  "ENV_DETUNE",
+  "SNAP",
+  "LFO_SYNC",
+  // A MIDI channel's instrument, its bank, its bend's reach.
+  "PROG",
+  "BANK",
+  "BEND_RANGE",
   // A MIDI channel's (chips/midi.js): its controllers and channel pressure;
   // a controller a word writes is that word's (namedCc).
   ...Array.from({ length: 128 }, (_, n) => `CC${n}`).filter((_, n) => !(n in NAMED_CC)),
@@ -37,20 +47,11 @@ export const SUPPORTED_TARGETS = new Set([
 // What a (macro …) may step: the supported targets, the SSG's mixer, which
 // a `:mode` macro on it becomes (its inline :mode is the part's), and a wave
 // channel's wave, stepped through def-wave names (its inline :wave a wave).
-export const MACRO_TARGETS = new Set([...SUPPORTED_TARGETS, "SSG_MIX", "SSG_ENV", "WAVE"]);
+export const MACRO_TARGETS = new Set([...SUPPORTED_TARGETS, "SSG_MIX", "WAVE"]);
 
-// Inline-only targets: sticky channel state with no per-note macro form.
-// SNAP (`:snap`, language.md §5.3) is a pitch-class mask the channel's every
-// pitch write passes through; a mask is set, never swept or stepped.
-// SSG_ENV (`:env`, language.md §19) is the SSG channel's envelope shape, or
-// none: a channel's setting, no level — set or stepped (a note's macro), never
-// swept; ENV_SEMI and ENV_DETUNE (`:env-semi`,
-// `:env-detune`) move the period the channel's notes or rates give it.
-// PROG, BANK and BEND_RANGE (`:prog`, `:bank`, `:bend-range`) are a
-// MIDI channel's settings: an instrument, its bank, its bend's reach.
-// LFO_SYNC (`:lfo-sync on|off`) has the channel's key-ons start the song's
-// LFO over.
-export const INLINE_TARGETS = new Set(["SNAP", "SSG_ENV", "ENV_SEMI", "ENV_DETUNE", "PROG", "BANK", "BEND_RANGE", "LFO_SYNC", ...opWords(FM_OP_WORDS.filter((w) => w.inline)).map((w) => w.word)]);
+// Inline-only targets, with no macro form: an operator's velocity
+// sensitivity (below).
+export const INLINE_TARGETS = new Set(opWords(FM_OP_WORDS.filter((w) => w.inline)).map((w) => w.word));
 
 // An operator's velocity sensitivity, `:vel1`–`:vel4` (language.md §6): a
 // ratio 0–1 of the note's velocity offset, carried as sixteenths. A voice
@@ -98,7 +99,7 @@ export const PCM_PITCH_TARGETS = new Set(["NOTE_PITCH", "NOTE_SEMI", "SNAP"]);
 // block edge rather than a chip register — so they are PARAM-legal (a literal
 // or a curve) but not macro-legal. An …_END and an …_LEN both set their span's
 // far bound, pinning the end vs the length; the last one written wins.
-// The song-wide write targets a macro does not take (a macro is a note's).
+// The song-wide write targets.
 export const SONG_TARGETS = new Set(["MASTER", "LFO_RATE", "LFO_FREQ", "LFO_PMD", "LFO_AMD", "LFO_WAVE", "NOISE_RATE", "ENV_RATE"]);
 // Song-wide write targets: their sweeps run in slots of their own on the
 // driver, not in the writing channel's two (driver.md §4).
@@ -192,6 +193,7 @@ export const TARGET_SYMBOLS = {
   LFO_WAVE: { saw: 0, square: 1, triangle: 2, noise: 3 },
   SSG_ENV: { none: -1 },
   LFO_SYNC: { off: 0, on: 1 },
+  SNAP: { none: 0 },
   ENV_RATE: { note: 0 },
   ENV_SEMI: { none: 0 },
   ENV_DETUNE: { none: 0 },
@@ -225,9 +227,6 @@ export function macroKeyword(sym) {
   return { target: canonicalTarget(stem), op };
 }
 
-// Targets written as a value alone: no curve, no `+` / `*` (the envelope's
-// moves are read where its period is written, language.md §19).
-export const SET_ONLY_TARGETS = new Set(["ENV_SEMI", "ENV_DETUNE"]);
 // Targets whose literal keeps its fraction: a rate in Hz (an SSG
 // envelope's period is a step of it at the bass).
 // Targets whose value keeps its fraction to the encoder: the envelope's Hz,

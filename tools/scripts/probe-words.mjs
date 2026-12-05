@@ -35,6 +35,8 @@ const WORDS = {
   tl1: ["20", "40", ["0", "60"], ["fm1"]],
   fb: ["2", "5", ["0", "7"], ["fm1"]],
   "lfo-rate": ["3", "6", ["0", "8"], ["fm1", "sqr1", "pcm1"]],
+  snap: ["2192", "2184", ["0", "4095"], ["fm1", "fm3-1", "sqr1"]], // masks without c: every note snaps
+  "lfo-sync": ["1", "0", ["0", "1"], ["fm1", "fm3-1"]],
   m: ["9", "20", ["0", "40"], ["fm1", "sqr1", "pcm1"]], // a value slot, read each 16th by fm2's :tl1 $m
 };
 const FORMS = {

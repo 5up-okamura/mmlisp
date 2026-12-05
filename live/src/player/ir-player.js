@@ -2163,7 +2163,7 @@ export class IRPlayer {
     if (this._masterHand && !this._masterHand.held && ev.cmd.startsWith("PARAM_")
       && String(ev.args?.target ?? "").toUpperCase() === "MASTER") this._masterHand = null;
     if (ev._trackIndex != null && writesVol(ev)) this._volTakeBack(ev._trackIndex, when);
-    this._freeSlot(ev);
+    if (!ev._macroStep) this._freeSlot(ev); // (a macro's step leaves the word's sweep running, as the driver's)
     // `:target midi`: its sound is the output's, which the plan writes; what
     // the panel shows of its levels is the score's, kept here (the output
     // reads the panel's hand beside it: read's `score`).
@@ -2385,6 +2385,7 @@ export class IRPlayer {
       case "LFO_PMD": return this._opmLfo.pmd ?? 0;
       case "LFO_AMD": return this._opmLfo.amd ?? 0;
       case "LFO_WAVE": return this._opmLfo.wave ?? 0;
+      case "LFO_SYNC": return regs.lfoSync ? 1 : 0;
       default: return 0;
     }
   }

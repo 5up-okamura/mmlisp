@@ -29,12 +29,8 @@ The table the code does not have (probed by compiling each form; Y = accepted, N
 | :vel | Y | Y | Y, read per key-on, needs :from | Y, with + and * | Y | Y | N | N |
 | :oct | Y | Y | Y | N | Y | N | N | N |
 | :gate / :gate-ratio / :gate-cut, :len | Y | Y | Y | N | N | N | N | N |
-| :semi, :keyon | N | N | N | Y (:semi+ only) | N | N | N | N |
-| :snap | mask | list of lists | N | N | N | N | Y | none |
-| :lfo-sync | N (numbers refused) | Y | N | N | N | N | N | on / off only |
+| :snap, :lfo-sync, :env-semi / :env-detune, :prog / :bank / :bend-range | Y | Y (:snap: list of lists) | Y | Y | Y | Y | Y | snap none (0) and its class list, lfo-sync on / off, env-semi / -detune none (0) |
 | :vel1-:vel4 | ratio | Y | N | N | N | N | N | N |
-| :env-semi / :env-detune | Y | Y | N | N | N | N | Y | none |
-| :prog / :bank / :bend-range | Y | Y | Y | N | Y | Y | Y | N |
 | PCM points (:pcm-* :loop-*) | length | Y | Y, needs :from | N | N | N | N | none |
 | :mode | N (number refused) | Y | N | Y (numbers and symbols) | accidental on md noise | accidental | N | the part's symbols only |
 | :lfo-wave | Y | N ([..] is always the FDS table) | Y | N | Y | Y | Y | saw square triangle noise |
@@ -64,41 +60,17 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 
 - `(fm3-1 :len 4 c c _ _ _ _)`: MMLispDRV writes a key-off ($28 = 2) at every rest after the first, the preview none (A/B: `extra-in-b` at each). Not audible (the operator is already off); which side is the rule is not settled. Not in ab-gate's corpus as a case.
 
-### lang-words 8 — INLINE_TARGETS is a mixed bag, and its comment contradicts the code on :env [copy]
+### found 2026-12-05 — what a channel word is after its macro ends is two rules [unclear]
 
-- Where: live/src/lang/compile/keywords.js:42-53
-- Rule: 'No macro' is one property of a word.
-- Exception: The set means 'inline-only', but SSG_ENV is in it and in MACRO_TARGETS (line 40). The comment says :env is 'set or stepped, never swept', yet `:env (linear 1..5 :len 4)` emits PARAM_SWEEP SSG_ENV. FM_VEL enters by an `inline` flag in fm-words.js and again by name as VEL_SENS_TARGETS (line 59).
-- Evidence: Compiled on pc88. language.md §19 does not mention a swept :env either way.
-- Proposal: A `macro: false` field per word in the table. For :env, follow the plain rule (a curve is a sweep) and correct the comment, or refuse it; the code already does the former.
-- Check: Reproduced, and wider than stated: `:env (linear …)` sweeps, and `:env+ 1`, `:env* 2`, `:env $x` all compile (PARAM_ADD / MUL / FROM_VAL on SSG_ENV). `:env none` is a value (-1), so a running :env sweep cannot be stopped with none.
+- A note's macro leaves an md channel word where its last step put it — `:tl1 20 (macro :tl1 [40 50]) c (macro none) c` plays the second note at TL 50, and :snap, :lfo-sync, :pan, the FM words all do so in MMLispDRV and the preview — while a noise `:mode` macro, the SSG's mixer (`ssg_mix`), a song word's (ruled: back at the next note) and the MIDI plan's :pan / :ccN / :pressure / :prog / :bank / :bend-range put the track's value back at the next note without the macro. language.md §19 says "as every macro it is its note's: the next note without one has the track's … back"; §10 does not say either way for a channel word. One rule is wanted; "back" on md costs the driver a saved value a macro-able channel word (or a restore pass at note-on, as restore_song_words).
 
-### lang-words 9 — :prog, :bank, :bend-range take no macro [unclear]
+### found 2026-12-05 — a sweep and a macro on one FM word part the preview from the driver [unclear]
 
-- Where: live/src/lang/compile/keywords.js:49-50,53
-- Rule: A macro may step a word its channel has (as :ccN and :pressure do on the same MIDI channel).
-- Exception: E_MACRO_TARGET for the three; inline they take value, vector, sweep, +, *, $slot.
-- Evidence: keywords.js:49: 'a MIDI channel's settings'. language.md §19 (2850-2862) states no reason. Would settle it: whether midi-plan.js paramLine can emit a program / RPN per macro step, and whether the owner wants it.
-- Proposal: If midi-plan can carry it, fold (drop from the no-macro list); otherwise keep with the reason written.
-- Check: Reproduced (`(macro :prog …)` E_MACRO_TARGET; `(macro :cc1 …)` / `:pressure` pass; inline :prog takes a vector and +, :bend-range a sweep). No reason in language.md:2847-2864 or targets.md. midi-plan.js reads PROG / BANK / BEND_RANGE as lines of written values (76, 430-449); whether a note's macro step could join that line is what settles it.
+- `(fm1 :len 4 :tl1 (linear 0..60 :len 1) (macro :step 4f :tl1 [10 20 30]) c c c c)`: 8 A/B mismatches (A 348 writes, B 281). Not in the words gate (no form has both). :snap and :lfo-sync, stepped in the frame's macro phase by _wordMacros, agree; the FM words' macros (OP_MACRO_MAP, _applyParam at once) are the ones that part.
 
-### lang-words 10 — :lfo-sync is on/off only, by a branch that duplicates its symbol table [convenience]
+### found 2026-12-05 — the MIDI plan reads :snap and :bend-range at a note's on [unbuilt]
 
-- Where: live/src/lang/compile/track.js:666-672;  live/src/lang/compile/keywords.js:193
-- Rule: A 0/1 switch is a word with range 0-1 and, where named, symbols (:am1, :sus, :ws take numbers, curves, +, $slot).
-- Exception: `:lfo-sync 1`, a curve, +, $slot are E_PARAM_VALUE. TARGET_SYMBOLS.LFO_SYNC {off,on} exists but this branch reads 'on'/'off' itself; `(param-set :lfo-sync 1)` passes.
-- Evidence: track.js:667 comment: 'A switch, state: on or off, no number, curve, $value or +'. No driver or chip reason given; LFO_SYNC has a range entry (ranges.js:38).
-- Proposal: Fold into writeParam: its symbols are TARGET_SYMBOLS', numbers and the rest follow the plain rule; the branch goes.
-- Check: Reproduced (`1`, `+`, a curve, `$x` all E_PARAM_VALUE; `(param-set :lfo-sync 1)` passes; a vector `[on off]` works through the key-on path). language.md:404-405 documents 'on or off only' with no reason.
-
-### lang-words 11 — :snap takes no curve, + or * [convenience]
-
-- Where: live/src/lang/compile/params.js:236-257;  live/src/lang/compile/track.js:661-665
-- Rule: A word takes a curve and arithmetic.
-- Exception: `:snap+`, `:snap*`, a curve are E_PARAM_VALUE; a mask number, a list, a $slot and none are taken.
-- Evidence: params.js:239: 'A mask is state, not a level'. The value is a set written as a list; track.js:188 already has the notion `listValued` (:shuffle, SNAP, WAVE, LFO_WAVE).
-- Proposal: Keep, as one stated rule for all list-valued words ('a word whose value is a list is set, not swept or added to') carried by the table's `listValued`, in place of four separate refusals (writeSnap, :shuffle, :wave, writeLfoTable).
-- Check: Reproduced. Note SNAP is not purely list-valued (a mask number and a $slot are also taken), so the proposed `listValued` rule covers its refusals of curve / + / * but the table still needs 'also a number'.
+- midi-plan.js takes a note's mask at its on (`lineAt(snap, n.on)`) and scales its bends by the range then: a `:snap` or `:bend-range` moved under a sounding note (an inline write, a sweep, a macro's later step) does not move that note's bend, where the chip players move the sounding note at once (language.md §5.3).
 
 ### lang-words 12 — :vel1-:vel4 are fixed at compile time [driver-load]
 
@@ -108,15 +80,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 - Evidence: keywords.js:57-58: 'the driver composes it at each level write'. language.md §6 (747-749) documents every refusal.
 - Proposal: Keep.
 - Check: Reproduced; language.md:747-752 documents each refusal.
-
-### lang-words 13 — :env-semi / :env-detune are set-only [unbuilt]
-
-- Where: live/src/lang/compile/keywords.js:229-231;  live/src/lang/compile/params.js:191-194
-- Rule: A word takes a curve and + / *.
-- Exception: Value, vector, $slot and none only.
-- Evidence: They are not registers but moves read where the envelope's period is next written (language.md:2985-2990 'a $value read at the write'), so a sweep has nothing to write per step: that half is the model. No reason is given for + / *; the player holds the state (_envSemi, _envDetune) and no driver has an SSG.
-- Proposal: Keep no-curve under the stated reason. + / *: either build (PARAM_ADD on the held move) or state 'a move read at another word's write has no arithmetic'. SET_ONLY_TARGETS becomes a table field.
-- Check: Reproduced (value, vector, $x, none pass; curve and + refused with one message; macro E_MACRO_TARGET). language.md:2985-2990 documents the forms; the reason given covers the curve only.
 
 ### lang-words 14 — Which of a note's own words has + / * is decided by case labels [unbuilt]
 

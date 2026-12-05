@@ -758,9 +758,14 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
         if (ev.cmd === "TEMPO_SWEEP") pushDiag(diagnostics, "error", "E_SE_PART",
           `def-se ${se.name}: a :tempo sweep moves the song's clock; an effect keeps a fixed tempo`,
           ev.src ?? se.src, null);
-        const t = SE_FORBIDDEN_TARGETS[ev.args?.target] ?? valNames.get(ev.args?.target);
-        if (t) pushDiag(diagnostics, "error", "E_SE_PART",
-          `def-se ${se.name}: ${t} is the song's, not an effect's`, ev.src ?? se.src, null);
+        // (written inline, or stepped by a note's macro: its arg's key)
+        const written = ev.cmd === "NOTE_ON" || ev.cmd === "PCM_NOTE_ON"
+          ? Object.keys(ev.args ?? {}).map((k) => k.toUpperCase()) : [ev.args?.target];
+        for (const target of written) {
+          const t = SE_FORBIDDEN_TARGETS[target] ?? valNames.get(target);
+          if (t) pushDiag(diagnostics, "error", "E_SE_PART",
+            `def-se ${se.name}: ${t} is the song's, not an effect's`, ev.src ?? se.src, null);
+        }
       }
       if (trackState.isCsmTrack && trackState.hasCsmOn)
         trackData.events.push({ tick: trackState.tick, cmd: "CSM_OFF", args: {}, src: se.src });

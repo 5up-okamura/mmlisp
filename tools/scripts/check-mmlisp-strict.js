@@ -486,9 +486,29 @@ async function main() {
       expected: [],
     },
     {
-      label: ":snap: a mask, not a level — no operator, curve, word, fraction, note name, macro; not on pcm",
-      src: "(fm1 :len 8 :snap+ 1 c :snap (sin 0..1 :len 4) c :snap foo c :snap [0 4.5] c :snap [c e g] c (macro :snap [0]) c :snap [0 4 7] :snap 2741 :snap none c)\n(pcm1 :snap [0] c)",
-      expected: ["E_PARAM_VALUE", "E_PARAM_VALUE", "E_PARAM_VALUE", "E_PARAM_VALUE", "E_EVAL_OPERAND", "E_MACRO_TARGET", "E_PCM_NO_PITCH", "E_PCM_SAMPLE_REQUIRED"],
+      label: ":snap: its classes are whole numbers; no word, fraction, note name; not on pcm",
+      src: "(fm1 :len 8 :snap foo c :snap [0 4.5] c :snap [c e g] c :snap [0 4 7] :snap 2741 :snap none c)\n(pcm1 :snap [0] c)",
+      expected: ["E_PARAM_VALUE", "E_PARAM_VALUE", "E_EVAL_OPERAND", "E_PCM_NO_PITCH", "E_PCM_SAMPLE_REQUIRED"],
+    },
+    {
+      label: ":snap and :lfo-sync are written as any word: + *, a curve, a $value, a macro",
+      src: "(def-val v 1 0..4095)\n(fm1 :len 8 :snap+ 1 c :snap* 2 c :snap (linear 0..4095 :len 4) c :snap $v c (macro :snap [[0 4 7] 137 none]) c\n  :lfo-sync 1 c :lfo-sync+ -1 c :lfo-sync (linear 1..0 :len 4) c :lfo-sync $v c (macro :lfo-sync [on off 1]) c)",
+      expected: [],
+    },
+    {
+      label: "the SSG envelope's moves and a MIDI channel's settings take every form",
+      src: "(def-score :target pc88)\n(sqr1 :len 8 :mode env :env 8 :env-rate note :env-semi+ 12 c :env-detune* 2 c :env-semi (linear 0..-12 :len 4) c (macro :env-semi [0 -12] :env-detune [0 3]) c :env (linear 8..14 :len 4) c)",
+      expected: [],
+    },
+    {
+      label: "an effect steps no song word by a macro either",
+      src: "(def-val d 1)\n(def-se zap (fm1 :len 8 (macro :master [1 2] :lfo-sync [on off] :d [1 2] :tl1 [1 2]) c))\n(fm1 c)",
+      expected: ["E_SE_PART", "E_SE_PART", "E_SE_PART"],
+    },
+    {
+      label: "a MIDI channel's :prog :bank :bend-range take a macro",
+      src: "(def-score :target midi)\n(ch1 :len 8 (macro :prog [5 40] :bank [0 1] :bend-range [2 12]) c c)",
+      expected: [],
     },
     {
       label: "~ with nothing to join: no note before it, a rest or the track's end after it; a (break)'s exit joins",

@@ -1027,7 +1027,7 @@ static void param_set_ex(MMLSeq *s, int ch, int target, int value, int force) {
     return;
   }
   if (target == T_LFO_SYNC) {
-    c->lfo_sync = (uint8_t)(value != 0);
+    c->lfo_sync = (uint8_t)(value > 0);
     return;
   }
   if (target == T_FM_AMS || target == T_FM_FMS || target == T_PAN) {
@@ -1132,6 +1132,7 @@ static int read_param(const MMLSeq *s, int ch, int target) {
     const MMLFmCh *c = &s->fm[fc];
     if (target == T_NOTE_PITCH) return c->pitch_cents;
     if (target == T_SNAP) return c->snap;
+    if (target == T_LFO_SYNC) return c->lfo_sync;
     if (target == T_FM_FB) return c->feedback;
     if (target == T_FM_ALG) return c->algorithm;
     if (target == T_PAN) return c->pan; /* a sweep without :from, a + or a * starts from it */

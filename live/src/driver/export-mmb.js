@@ -84,6 +84,8 @@ export const MACRO_ARG_KEYS = new Set([
   "pan",
   "noise_mode",
   "noise_rate",
+  "snap",
+  "lfo_sync",
   "vol",
   "master",
   "lfo_rate",

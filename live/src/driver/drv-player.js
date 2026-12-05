@@ -1925,7 +1925,7 @@ export class DrvPlayer {
         this._ym(port, 0xb0 + off, encodeB0(regs));
         return;
       case target === TARGET_ID.LFO_SYNC:
-        regs.lfoSync = value !== 0;
+        regs.lfoSync = value > 0;
         return;
       case target === TARGET_ID.FM_AMS:
         regs.ams = clampReg(value, 0x03);
@@ -3081,6 +3081,7 @@ export class DrvPlayer {
       const regs = this._fm[fc];
       if (target === TARGET_ID.NOTE_PITCH) return regs.pitchCents;
       if (target === TARGET_ID.SNAP) return regs.snap;
+      if (target === TARGET_ID.LFO_SYNC) return regs.lfoSync ? 1 : 0;
       if (target === TARGET_ID.FM_FB) return regs.feedback;
       if (target === TARGET_ID.FM_ALG) return regs.algorithm;
       if (target === TARGET_ID.PAN) return regs.pan ?? 0; // a sweep without :from, a + or a * starts from it

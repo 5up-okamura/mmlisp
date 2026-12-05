@@ -331,8 +331,7 @@ export function parseMacroSpec(
     if (modes?.[val]?.[0] === target) return modes[val][1];
     if (target === "NOISE_MODE" && val in NOISE_MODE_MAP) return NOISE_MODE_MAP[val];
     if (target === "PAN" && val in PAN_MAP) return PAN_MAP[val];
-    if (target === "SSG_MIX" && val in TARGET_SYMBOLS.SSG_MIX) return TARGET_SYMBOLS.SSG_MIX[val];
-    if (target === "SSG_ENV" && val in TARGET_SYMBOLS.SSG_ENV) return TARGET_SYMBOLS.SSG_ENV[val];
+    if (val in (TARGET_SYMBOLS[target] ?? {})) return TARGET_SYMBOLS[target][val];
     const n = parseNumberLike(val);
     return n === null ? null : roundVal(n);
   };
@@ -357,6 +356,11 @@ export function parseMacroSpec(
     // A step's number: written, a let name's or a ( … )'s (a :wave macro's
     // steps are names).
     const stepValue = (it) => {
+      // A :snap step's classes `[0 4 7]` are its mask's spelling (params.js writeSnap).
+      if (target === "SNAP" && it.kind === "list" && it.bracket === "[]") {
+        const pcs = it.items.map((n) => parseNumberLike(atomValue(n)));
+        return pcs.every(Number.isInteger) ? pcs.reduce((m, pc) => m | (1 << (((pc % 12) + 12) % 12)), 0) : null;
+      }
       const n = target === "WAVE" ? undefined : boundOf(it) ?? foldOf(it)?.value;
       return typeof n === "number" ? roundVal(n) : tokenValue(atomValue(it));
     };
