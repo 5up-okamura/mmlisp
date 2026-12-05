@@ -309,12 +309,25 @@ for ("use a workflow"), not ours to start.
   the panel (the editor stays in view, so the cursor picks where Insert
   writes), on a phone a modal with the same controls, as the Logical Editor
   is split. The test for panel or modal is the user's: does the editor have
-  to be seen. The session holds the panel until Insert or close. The FM
-  voice search's candidates go there too. A pre-effect chain on the source
-  is `:fx`'s own table (sample-fx.js runs on float).
+  to be seen. The session holds the panel until Insert or close, and Insert
+  closes it. A pre-effect chain on the source is `:fx`'s own table and tabs
+  (sample-fx.js runs on float).
+- **Two entries, one frame**: Formants and FM Voice stay two menu items,
+  each a session with its own settings — a tone for one note and a
+  formant phrase are different aims, and a user who knows which is not made
+  to switch. What they share is the frame: the file kept, the pre-effects,
+  the two plays, Insert.
+- **What is heard**: the result alone (a timbre is being judged, not a
+  mix), and the source after the pre-effects, one button each. Formants
+  rebuild on every change; the FM voice search runs on a button.
+- **The range** is dragged on a low strip of the wave (lower than a
+  def-pcm's), its seconds shown under it; the From / To inputs go.
+- A dropped audio file stays what it is: a WAV a sample, never this.
 - **Its controls show by mode**: a CSM-only parameter is shown while no CSM
   is chosen today; a control is there only when the chosen mode uses it.
-- **`:fx` in the panel, under a def-pcm's wave**: the chain as tabs. No
+- **`:fx` in the panel, under a def-pcm's wave** (which already draws the
+  wave after its chain, app.js `applySampleEffects`, so a tab's edit is
+  seen there): the chain as tabs. No
   effect: an add button. Each effect a tab; the chosen tab's controls alone
   are shown, generated from `SAMPLE_EFFECTS`; choosing the shown tab again
   closes it. Add and remove are in the UI (a phone should not need the
