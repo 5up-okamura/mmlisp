@@ -630,6 +630,17 @@ async function main() {
       src: "(fm1 c)\n(def-se hit (fm3 c) (fm3-1 c) (fm3-csm c) (fm2 c))",
       expected: ["E_SE_PART", "E_SE_PART", "E_SE_PART"],
     },
+    // A body reads its words; a def-val may not take one, nor `time` or `step`.
+    {
+      label: "a name that is no body word is said where it is written",
+      src: "(fm1 :step [1 2] :time [1 2] c)",
+      expected: ["E_UNKNOWN_KEYWORD", "E_UNKNOWN_KEYWORD"],
+    },
+    {
+      label: "a def-val may not take a word a channel reads",
+      src: "(def-val wave 0)(def-val prio 0)(def-val time 0)(def-val step 0)(def-val vel 0)(def-val pcm-voices 0)(fm1 c)",
+      expected: ["E_DEFVAL_NAME", "E_DEFVAL_NAME", "E_DEFVAL_NAME", "E_DEFVAL_NAME", "E_DEFVAL_NAME"],
+    },
     // Velocity sensitivity (:vel1–:vel4): 0–15, an operator word as any.
     {
       label: "velocity sensitivity accepted",

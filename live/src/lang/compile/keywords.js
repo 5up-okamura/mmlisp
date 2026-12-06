@@ -221,14 +221,21 @@ export function macroKeyword(sym) {
 // and a pan, which each chip reads at its own resolution (chips/parts.js).
 export const FRACTIONAL_TARGETS = new Set(["ENV_RATE", "PAN"]);
 
-// A `:keyword` the language already means something by — a target, a PCM
-// point, or one of the body keywords handled by name — or the `$time` source.
-const BODY_KEYWORDS = new Set(["oct", "len", "gate", "gate-ratio", "gate-cut", "tempo", "shuffle", "shuffle-base",
-  "csm-rate", "mode", "vel", "time", "prio", "pcm-voices", "step", "seed", "voice"]);
-export function isLanguageKeyword(name) {
+// A word a channel body reads (track.js): a target, a PCM point, or one of
+// the words its reader takes by name. (`:wave` reads its own vector.)
+const BODY_WORDS = new Set(["oct", "len", "gate", "gate-ratio", "gate-cut", "tempo", "shuffle", "shuffle-base",
+  "csm-rate", "mode", "vel", "seed", "voice"]);
+export function isBodyWord(name) {
   const t = canonicalTarget(":" + name);
-  return BODY_KEYWORDS.has(name) || SUPPORTED_TARGETS.has(t) || PCM_POINT_TARGETS.has(t);
+  return BODY_WORDS.has(name) || SUPPORTED_TARGETS.has(t) || PCM_POINT_TARGETS.has(t);
 }
+
+// A name a def-val may not take: `:name` writes its slot, so a name a body
+// or a channel form's head already reads as a `:keyword` — a body word,
+// `:wave`, `:prio` — would be two things at once, as `time` is the built-in
+// `$time` and `step` a macro's own key.
+const NOT_VALUE_NAMES = new Set(["wave", "prio", "time", "step"]);
+export const isReservedName = (name) => isBodyWord(name) || NOT_VALUE_NAMES.has(name);
 
 // Keyword → IR target name (canonicalTarget).
 const TARGET_KEYWORDS = new Map(Object.entries({

@@ -5,7 +5,7 @@ import { VEL_FINE } from "../../ir/levels.js";
 import { waveSteps } from "../../ir/ranges.js";
 import { compileTimeScalar, makeEvalCtx, readConstNumber, CURVE_NAMES, parseCurveSpec, buildTempoSweepFromCurve, sweepWait, isConstNumberNode, enterTrackSeeds, writeTrackSeed } from "./curves.js";
 import { pushDiag, nodeSrc, atomValue, parseNumberLike, describeNodeToken, pushUnknownDiag, parseIntLike } from "./diag.js";
-import { opSuffix, targetDiag, canonicalTarget, SUPPORTED_TARGETS, PCM_POINT_TARGETS, namedCc, PCM_PITCH_TARGETS, pcmRejectsPitch, targetLacks, trackLacks, PARAM_SET_TARGETS, TARGET_SYMBOLS, macroKeyword, MACRO_TARGETS, SONG_TARGETS, isLanguageKeyword } from "./keywords.js";
+import { opSuffix, targetDiag, canonicalTarget, SUPPORTED_TARGETS, PCM_POINT_TARGETS, namedCc, PCM_PITCH_TARGETS, pcmRejectsPitch, targetLacks, trackLacks, PARAM_SET_TARGETS, TARGET_SYMBOLS, macroKeyword, MACRO_TARGETS, SONG_TARGETS, isBodyWord } from "./keywords.js";
 import { isPerNoteLengthAtom, isRestAtom, isNoteAtom, resolveLengthNode, parseGateFamily, gateInvalid, framesToTicks, isOctShiftAtom, isVelShiftAtom, parseRestLength, parsePerNoteLength, parseLengthToken } from "./length.js";
 import { extractMacroStep, macroTargetGroup, clearMacroTarget, parseMacroSpec, macroOpOk, applyMacroEntryToState } from "./macros.js";
 import { makeShuffle, emitCsmRateEvent, csmRateNow, isPcmModeSymbol, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote } from "./notes.js";
@@ -183,7 +183,7 @@ export function compileChannelBody(
             // A word the language has not is said now, by its own reader:
             // a vector is not held for a key-on that may never come.
             // (`:voice` has no `+` / `*`: its reader says so.)
-            const known = (isLanguageKeyword(stem.slice(1)) || vals?.has(stem.slice(1))) && !(op && stem === ":voice");
+            const known = (isBodyWord(stem.slice(1)) || vals?.has(stem.slice(1))) && !(op && stem === ":voice");
             const elems = known && keyOnElements(stem === ":shuffle" || target === "SNAP" || target === "WAVE" || target === "LFO_WAVE",
               items[i], evalEnv, trackState, makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs));
             const held = holdsVector(trackState, stem);

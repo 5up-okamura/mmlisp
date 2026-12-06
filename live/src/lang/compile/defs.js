@@ -4,7 +4,7 @@
 import { SAMPLE_EFFECTS } from "../../audio/sample-fx.js";
 import { CURVE_NAMES, LOOP_CURVE_NAMES, readConstNumber } from "./curves.js";
 import { pushDiag, nodeSrc, describeNodeToken, atomValue, parseIntLike } from "./diag.js";
-import { isLanguageKeyword } from "./keywords.js";
+import { isReservedName } from "./keywords.js";
 import { lengthTokenSeconds, parseRangeToken, rejectNoteName } from "./length.js";
 import { isReservedHead } from "../mmlisp-eval.js";
 import { TARGETS } from "../../machine/targets.js";
@@ -267,9 +267,10 @@ export function collectDefs(roots, diagnostics) {
       }
       // `:name` writes the slot (§8), so a name the language already spells
       // as a keyword — or the built-in `$time` — would be two things at once.
-      if (isLanguageKeyword(name)) {
+      if (isReservedName(name)) {
         pushDiag(diagnostics, "error", "E_DEFVAL_NAME",
-          `def-val ${name}: :${name} is already a keyword, so the value could not be written`,
+          name === "time" ? "def-val time: $time is the built-in clock (frames since the start)"
+            : `def-val ${name}: :${name} is already a keyword, so the value could not be written`,
           nodeSrc(root), null);
         continue;
       }

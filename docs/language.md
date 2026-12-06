@@ -1192,9 +1192,10 @@ move when the score adds a value of its own — and all are emitted in
 `metadata.vals` as `{name, slot, init, min, max, step, reversed, unit,
 public}`. The live app renders a Dynamic Parameters slider for every slot,
 the `:public` ones marked — `:public` says what the game may write, not what
-the panel may. Names must not start with `$`, nor be a keyword the language already
-has — `:name` writes the value, so `(def-val vel …)` or `(def-val time …)`
-would mean two things (`E_DEFVAL_NAME`); a non-integer `init` is
+the panel may. Names must not start with `$`, nor be a word a channel already
+reads — `:name` writes the value, so `(def-val vel …)`, `(def-val wave …)` or
+`(def-val prio …)` would mean two things — nor `time` (`$time`, §8) or
+`step` (a macro's own key) (`E_DEFVAL_NAME`); a non-integer `init` is
 `E_DEFVAL_INIT`, and an unknown or malformed option (`:step 0`, `:unit beat`)
 is `E_DEFVAL_OPTION`.
 

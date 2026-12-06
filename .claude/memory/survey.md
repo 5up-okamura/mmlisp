@@ -54,6 +54,7 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 - Evidence: keywords.js derives PARAM_SET_TARGETS by filtering three names out of SUPPORTED_TARGETS (139-145); SSG_ENV is in both INLINE_TARGETS ('no macro form') and MACRO_TARGETS; live-app.md handoff: 'the words are not a table'.
 - Proposal: One word table in ir/ shaped like fm-words.js (kw, word, min/max, symbols, forms: curve / macro / macroOps / ops / slot, song, listValued, fractional); the sets become filters of it and the switch's default reads it. No output change: hold with check-snapshot --dump.
 - Check: Confirmed. Two more by-name facts the table would absorb: params.js:89 (i16 for NOTE_PITCH / SNAP) and track.js:188 (listValued by name). SSG_ENV in both INLINE_TARGETS and MACRO_TARGETS confirmed.
+- Done with it (2026-12-06, ruled): two holders for 'a word holds a vector' become one — a note's own words' `perNote` (a term an expression, read at each reading, folded to state) and every other word's `keyOnWrites` (elements, re-emitted as writes) share registering, terms, the round count and W_LOOP_BAKES' census; how a read lands is the entry's. And a vector's element is checked where it is written, from the entry (on this track, its symbols, its + / *): today a word other than a note's own says a bad element only when a note reads it, so `(fm1 :pan [left bogus])` and `(fm1 :pcm-start [0 1])` with no note after compile clean (a note's own word already says it at the write).
 
 ### found 2026-12-04 — a rest after a rest on an fm3-N track [unclear]
 
@@ -66,21 +67,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 ### found 2026-12-05 — the MIDI plan reads :snap and :bend-range at a note's on [unbuilt]
 
 - midi-plan.js takes a note's mask at its on (`lineAt(snap, n.on)`) and scales its bends by the range then: a `:snap` or `:bend-range` moved under a sounding note (an inline write, a sweep, a macro's later step) does not move that note's bend, where the chip players move the sounding note at once (language.md §5.3).
-
-### lang-words 15 — Two holders for 'a word holds a vector' [copy]
-
-- Where: live/src/lang/compile/per-note.js (WORDS / foldWord, writeKeyOn)
-- Rule: One model: the vector is the word's value and a reader takes its next element.
-- Exception: A note's own words (:len among them since 2026-12-06) fold terms to a value; every other word re-emits writes through trackState.writeWord (keyOnWrites). loopOverWords gathers both.
-- Proposal: One holder of terms per word; the word's table entry says how a read lands (set state / take a length / emit a write). No output change expected: check-snapshot.
-
-### lang-words 17 — A wrong + / * on a word holding a vector is said at the next note, or never [unbuilt]
-
-- Where: live/src/lang/compile/track.js:207-211;  live/src/lang/compile/per-note.js:625-627, 642-668
-- Rule: A refused form is said where it is written.
-- Exception: A wrong form on a word holding a vector, or a name that is no word, is said only when a note reads it: `:shuffle [[1 2]] :shuffle+ 1`, `:step [1 2]` and `:time [1 2]` are E_UNKNOWN_KEYWORD with a note after and clean without; `:csm-rate [100 200] :csm-rate* 2` and `:pcm-start [0 1] :pcm-start+ 1` E_UNSUPPORTED_TARGET likewise.
-- Evidence: Compiled each with and without a note after (2026-12-06). `:step` and `:time` pass because BODY_KEYWORDS (keywords.js) counts them as known.
-- Proposal: Falls out of the table: addWriting checks the word's op forms at the write.
 
 ### lang-words 18 — :lfo-wave [...] is the FDS's table on every machine [history ✗]
 
@@ -272,14 +258,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 - Exception: `pcmTakesPitch` leaves SNAP out: on pc88 `pcm1 :pitch 5` writes and `:snap [0 4 7]` is E_PCM_NO_PITCH saying 'a PCM voice plays its baked blob and cannot bend', which is false of the ADPCM-B.
 - Evidence: Compiled on pc88. language.md:3034 and 3130 say 'though not :snap' with no reason; nothing in pcm.md or targets.md. Would settle it: whether the IR player's _snapWord has a path for a pitched sample voice.
 - Proposal: If the player can snap a pitched sample's note, fold (:snap is every pitched channel's); otherwise keep with its own reason and message.
-
-### lang-words M6 — BODY_KEYWORDS lists four names that are not body words [copy]
-
-- Where: live/src/lang/compile/keywords.js:238-244;  live/src/lang/compile/track.js:187
-- Rule: The list of body words is the words a body takes.
-- Exception: `step` (a macro's key), `time` (`$time`), `pcm-voices` (def-score) and `prio` (the head) are in it so a def-val cannot take those names; track.js:187 then reads the same list as 'a known word', so `:step [1 2]` is held for a key-on and, with no note after, never said.
-- Evidence: Compiled: `(fm1 :step [1 2])` and `(fm1 :time [1 2])` are clean; `(fm1 :foo [1 2])` is E_UNKNOWN_KEYWORD.
-- Proposal: Two lists by use: the names a def-val may not take, and the words a body reads (the table's keys).
 
 ### lang-words M8 — A sample part's limits on its points are warnings that drop or change the write [chip]
 
