@@ -335,8 +335,8 @@ Notes:
 Ids are `TARGET_ID` in `live/src/driver/mmb.js` (and `TARGET_NAME`, its inverse); the
 68000 sequencer mirrors them as the `T_*` enum in `drv/68k/mmlispseq.c`. Width
 1 = i8/u8 payload, 2 = i16; the wide set is `WIDE_TARGET_IDS` in `mmb.js`,
-mirrored by `target_wide()` in the C. Clamp ranges are `MACRO_TARGET_RANGE` in
-`live/src/ir/ranges.js`, and the driver clamps at the register write with the
+mirrored by `target_wide()` in the C. Clamp ranges are the word table's
+(`live/src/ir/words.js`), and the driver clamps at the register write with the
 same bounds.
 
 | Id   | IR name     | Width | Clamp range    | Register family                    |
@@ -422,7 +422,7 @@ range's end still moves it.
 
 `:dt` in a score is signed, −3..+3 (language.md), and that is what the stream
 carries: an i8 in target units like every other operator param, clamped to
-`MACRO_TARGET_RANGE.FM_DT`. The chip's 3-bit field is sign-magnitude, and the
+`FM_DT`'s range in the word table (`ir/words.js`). The chip's 3-bit field is sign-magnitude, and the
 conversion happens at the register write, not in the encoder —
 `detuneToReg()` in `live/src/machine/chips/opn-regs.js` and `dt_to_reg()` in
 `drv/68k/mmlispseq.c` both map `d < 0 ? 4 | (−d & 3) : d & 3` into bits 6–4 of

@@ -8,7 +8,8 @@ import { toSlotValue, WAVE } from "../ir/ranges.js";
 import { VOL_UNITY } from "../ir/levels.js";
 import { sampleSweepPhase, sampleCurveUnit } from "../ir/curves.js";
 import { curveId, sweepFrameValue, sweepAsWritten } from "../driver/mmb.js";
-import { isSongWord, SLOT_FREEING, SWEEP, SONG } from "./ir-player-shared.js";
+import { isSongWord } from "../ir/words.js";
+import { SLOT_FREEING, SWEEP, SONG } from "./ir-player-shared.js";
 
 export const wordMethods = {
   // ---- a sweep ----

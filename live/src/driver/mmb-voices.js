@@ -13,7 +13,7 @@
 // ---------------------------------------------------------------------------
 
 import { encode30, encode60, encode80 } from "../machine/chips/opn-regs.js";
-import { clampForTarget } from "../ir/ranges.js";
+import { clampForTarget } from "../ir/words.js";
 
 // The mandatory targets that mark a same-tick PARAM_SET run as a full voice:
 // AR/DR/SR/RR/SL/TL/KS/ML/DT × 4 ops + ALG + FB (38). SSG/AMEN are optional

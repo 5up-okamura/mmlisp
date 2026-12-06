@@ -4,7 +4,7 @@
 //
 // A part of IRPlayer (ir-player.js), its methods mixed into the class there:
 // `this` is the player.
-import { clampForTarget } from "../ir/ranges.js";
+import { clampForTarget } from "../ir/words.js";
 import { sampleCurveUnit } from "../ir/curves.js";
 import { KEY_OFF_LEAD_SECS } from "../ir/timing.js";
 // How far the panel lays out a note's macro whose gate is not yet known.

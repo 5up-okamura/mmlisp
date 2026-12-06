@@ -49,7 +49,8 @@ import {
   HEADER_FLAG,
 } from "./mmb.js";
 import { pitchToMidi, YM2612_MASTER_CLOCK } from "../ir/pitch.js";
-import { clampForTarget, LOOP_COUNT_MAX } from "../ir/ranges.js";
+import { LOOP_COUNT_MAX } from "../ir/ranges.js";
+import { clampForTarget } from "../ir/words.js";
 import { sampleCurveUnit } from "../ir/curves.js";
 import { FRAME_HZ_NTSC, FRAME_HZ_PAL, songTempo, tempoMap } from "../ir/timing.js";
 import { VEL_FINE, VEL_FINE_MAX } from "../ir/levels.js";

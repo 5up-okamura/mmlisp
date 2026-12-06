@@ -5,10 +5,10 @@
 //
 // A part of IRPlayer (ir-player.js), its methods mixed into the class there:
 // `this` is the player.
-import { clampForTarget } from "../ir/ranges.js";
+import { clampForTarget, isSongWord } from "../ir/words.js";
 import { pitchToMidi } from "../ir/pitch.js";
 import { VOL_UNITY } from "../ir/levels.js";
-import { KEYON, MACRO, isSongWord, LFO_TARGETS, WORD_MACROS } from "./ir-player-shared.js";
+import { KEYON, MACRO, LFO_TARGETS, WORD_MACROS } from "./ir-player-shared.js";
 
 // ---- a voice's kind ----
 // Every voice's site names its kind ("fm:0", "fm3op:1", "psg:2",

@@ -7,6 +7,7 @@
 // curves (§11) and the def-pcm :fx effects (§16).
 import { ALL_CHANNEL_NAMES, partsWithWord } from "../machine/targets.js";
 import { FM_CHANNEL_WORDS, opWords } from "../ir/fm-words.js";
+import { WORDS } from "../ir/words.js";
 
 export const AC_FORMS = [
   'def', 'def-val', 'def-fm', 'def-pcm', 'def-wave', 'def-se', 'def-score', 'def-mod', 'import',
@@ -27,40 +28,30 @@ export const AC_TRACKS = [
   ...ALL_CHANNEL_NAMES, // every target's (targets/)
 ];
 
-// The FM family's words (chips/fm-words.js): the channel's, and each
-// operator's (1–4) some part has — the OPLL's own words on its two.
-const AC_FM_PARAMS = [...FM_CHANNEL_WORDS, ...opWords()].filter((w) => partsWithWord(w.word).length).map((w) => w.kw);
+// The words (ir/words.js): every keyword the table spells — a controller
+// as `:ccN` is its reference's — and the FM family's, the channel's and
+// each operator's (1–4) some part has (the OPLL's own words on its two).
+const WORD_KEYWORDS = [
+  ...[...WORDS.values()].filter((w) => w.kw && !w.fm && w.word !== "CC").map((w) => w.kw),
+  ...[...FM_CHANNEL_WORDS, ...opWords()].filter((w) => partsWithWord(w.word).length).map((w) => w.kw),
+];
 
-// After ':' — the keywords the compiler accepts (mmlisp2ir.js: canonicalTarget,
-// the track and note options, the def keys, the curve and effect params).
+// After ':' — the words, their + / * where a score writes them most, and
+// the keys of the forms (def-score, the track head, echo / delay, macro,
+// def-val, def-mod, import, def-fm, def-pcm, :fx, the curves).
 export const AC_PARAMS = [
-  // song-wide (written on a track; §1) and the def-score keys
-  ':tempo', ':lfo-rate', ':master', ':title', ':composer', ':author', ':pcm-voices', ':target',
-  ':noise-rate', ':env-rate', ':lfo-freq', ':lfo-pmd', ':lfo-amd', ':lfo-wave', ':lfo-sync',
-  // track / channel
-  ':prio', ':oct', ':oct+', ':len', ':gate', ':gate-ratio', ':gate-cut',
-  ':vel', ':vel+', ':vel*', ':vol', ':pan', ':snap', ':mode', ':env', ':env-semi', ':env-detune', ':shuffle', ':shuffle-base',
-  // note dynamics / sequencer
-  ':pitch', ':pitch+', ':semi', ':semi+', ':keyon', ':csm-rate',
-  // echo / delay, macro, def-val, def-mod
-  ':back', ':time', ':step', ':unit', ':public', ':ch', ':voice',
-  // import
+  ...WORD_KEYWORDS,
+  ':oct+', ':vel+', ':vel*', ':pitch+', ':semi+',
+  ':title', ':composer', ':author', ':pcm-voices', ':target',
+  ':prio',
+  ':back', ':time', ':step', ':unit', ':public', ':ch',
   ':over',
-  // def-fm
-  ':key',
-  // def-pcm and the track's PCM points
   ':file', ':rate', ':offset', ':frames',
-  ':wave', // def-wave
-  ':pcm-start', ':pcm-end', ':pcm-len', ':loop-start', ':loop-end', ':loop-len',
-  // :fx effect params
   ':fx', ':db', ':peak', ':threshold', ':ratio', ':attack', ':release',
   ':knee', ':makeup', ':ceiling', ':bits', ':at', ':curve',
   ':size', ':damp', ':mix', ':predelay', ':tail',
-  // curve params
-  ':from', ':to', ':phase', ':wait', ':duty', ':skew', ':hold', ':jitter',
-  ':beta', ':octaves', ':lacunarity', ':persistence', ':leak', ':seed',
-  // FM
-  ...AC_FM_PARAMS,
+  ':from', ':to', ':phase', ':wait', ':skew', ':hold', ':jitter',
+  ':beta', ':octaves', ':lacunarity', ':persistence', ':leak',
 ];
 
 export const AC_MODE_VALUES = ['shot', 'loop', 'gate'];

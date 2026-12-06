@@ -4,7 +4,7 @@
 
 import { expandLoops, songTempo, tempoMap } from "../../ir/timing.js";
 import { pushDiag } from "./diag.js";
-import { isSongTarget } from "./keywords.js";
+import { isSongWord } from "../../ir/words.js";
 import { WHOLE_TICKS, PPQN, shiftPitch } from "./length.js";
 import { pitchToMidi } from "../../ir/pitch.js";
 import { velMacroPeak, scaleMacroValues } from "./macros.js";
@@ -88,7 +88,7 @@ export function warnSongWrites(tracks, diagnostics, frameHz) {
     const live = new Map(); // target → end tick
     for (const ev of t.events) {
       const target = ev.args?.target;
-      if (!target || isSongTarget(target)) continue;
+      if (!target || isSongWord(target)) continue;
       if (ev.cmd === "PARAM_SET" || ev.cmd === "PARAM_SWEEP_STOP") live.delete(target);
       if (ev.cmd !== "PARAM_SWEEP") continue;
       for (const [k, end] of live) if (end <= ev.tick) live.delete(k);
@@ -107,7 +107,7 @@ export function warnSongWrites(tracks, diagnostics, frameHz) {
   const writers = new Map(); // "target@tick" → { channel, what }
   for (const t of tracks)
     for (const ev of t.events) {
-      if (!ev.cmd.startsWith("PARAM_") || !isSongTarget(ev.args?.target)) continue;
+      if (!ev.cmd.startsWith("PARAM_") || !isSongWord(ev.args?.target)) continue;
       const key = `${ev.args.target}@${ev.tick}`;
       const what = `${ev.cmd} ${JSON.stringify(ev.args)}`;
       const other = writers.get(key);

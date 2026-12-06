@@ -48,7 +48,8 @@
 import { GM_DRUM_NOTE, programOf } from "../machine/chips/gm-names.js";
 import { targetProfile } from "../machine/targets.js";
 import { pitchToMidi } from "../ir/pitch.js";
-import { snapNote, clampForTarget } from "../ir/ranges.js";
+import { snapNote } from "../ir/ranges.js";
+import { clampForTarget } from "../ir/words.js";
 import { trackFlow, tempoMap, PPQN, FRAME_HZ_NTSC } from "../ir/timing.js";
 import { sampleCurveUnit } from "../ir/curves.js";
 import { VEL_DB_PER_STEP, VOL_STEP_DB, VOL_UNITY } from "../ir/levels.js";

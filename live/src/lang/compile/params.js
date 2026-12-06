@@ -4,7 +4,8 @@
 
 import { parseCurveSpec, requireCurveFrom, makeEvalCtx } from "./curves.js";
 import { pushDiag, atomValue, parseNumberLike, nodeSrc } from "./diag.js";
-import { targetDiag, canonicalTarget, TARGET_SYMBOLS, FRACTIONAL_TARGETS, opSuffix } from "./keywords.js";
+import { targetDiag, canonicalTarget, symbolsOf, isFractional, opSuffix } from "./keywords.js";
+import { wordOf } from "../../ir/words.js";
 import { lengthTokenSeconds } from "./length.js";
 import { lookupBound, evalValue } from "../mmlisp-eval.js";
 
@@ -86,7 +87,7 @@ function resolveValRef(raw, vals, diagnostics, trackName, src) {
 export function valueCtx(target, vals, diagnostics, trackName, src, typedDefs = null) {
   return {
     ...makeEvalCtx(diagnostics, trackName, src, typedDefs),
-    i16: target === "NOTE_PITCH" || target === "NOTE_SEMI" || target === "SNAP",
+    i16: !!wordOf(target)?.i16,
     isSelf: (name) => target != null && (canonicalTarget(":" + name) === target ||
       (vals?.has(name) && `VAL${vals.get(name).slot}` === target)),
     resolveSlot: (raw) => resolveValRef(raw, vals, diagnostics, trackName, src),
@@ -188,8 +189,8 @@ export function writeLfoTable(sym, op, node, machine, push, diagnostics, src, tr
 export function writeParam(target, op, sym, v, push, env, vals, diagnostics, trackName, src) {
   if (!v) return;
   const err = (code, msg) => pushDiag(diagnostics, "error", code, msg, src, trackName);
-  if (v.kind === "none" && !op && TARGET_SYMBOLS[target]?.none !== undefined) {
-    push("PARAM_SET", { target, value: TARGET_SYMBOLS[target].none });
+  if (v.kind === "none" && !op && symbolsOf(target).none !== undefined) {
+    push("PARAM_SET", { target, value: symbolsOf(target).none });
     return;
   }
   if (v.kind === "none") {
@@ -199,8 +200,8 @@ export function writeParam(target, op, sym, v, push, env, vals, diagnostics, tra
     return;
   }
   if (v.kind === "symbol") {
-    if (!op && v.value in (TARGET_SYMBOLS[target] ?? {}))
-      push("PARAM_SET", { target, value: TARGET_SYMBOLS[target][v.value] });
+    if (!op && Object.hasOwn(symbolsOf(target), v.value))
+      push("PARAM_SET", { target, value: symbolsOf(target)[v.value] });
     else
       err("E_PARAM_VALUE",
         `${sym} takes a number, a curve or a $value, not '${v.value}'`);
@@ -218,7 +219,7 @@ export function writeParam(target, op, sym, v, push, env, vals, diagnostics, tra
     return;
   }
   if (!op && v.kind === "scalar") {
-    push("PARAM_SET", { target, value: FRACTIONAL_TARGETS.has(target) ? v.value : Math.round(v.value) });
+    push("PARAM_SET", { target, value: isFractional(target) ? v.value : Math.round(v.value) });
     return;
   }
   let steps = v.steps;

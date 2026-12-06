@@ -262,8 +262,8 @@ const VOICE_KEYS = [
 const VOICE_KEY_SET = new Set(VOICE_KEYS);
 
 // `:key N` is not a register: the compiler moves the voice's notes by N − 60
-// (emitNoteForTrack), so the IR and the driver never see it.
-const VOICE_KEY = "KEY";
+// (emitNoteForTrack), so the IR and the driver never see it (ir/words.js).
+const VOICE_KEY = canonicalTarget(":key");
 
 // `(voice base :param value …)`: flatten each voice into one register map, the
 // base's first and the voice's own writes over it. A value is anything that
@@ -300,8 +300,7 @@ export function resolveVoices(typedDefs, defs, paramDefs, diagnostics, velSens =
     const ctx = makeEvalCtx(diagnostics, null, td.src, typedDefs);
     for (let k = 0; k < td.items.length; k += 2) {
       const kw = atomValue(td.items[k]);
-      const target = kw === ":key" ? VOICE_KEY
-        : kw?.startsWith(":") ? canonicalTarget(kw) : null;
+      const target = kw?.startsWith(":") ? canonicalTarget(kw) : null;
       if (target !== VOICE_KEY && !VOICE_KEY_SET.has(target)) {
         err("E_VOICE_PARAM",
           `${kw ?? "(…)"} is not an FM voice parameter (:alg :fb :ams :fms, :ar1 … :am4, :ws1 :eg1 :ksl1 :vib1 …, :vel1 … :vel4, :key)`,

@@ -4,24 +4,21 @@
 
 import { sampleCurveUnit } from "../../ir/curves.js";
 import { VEL_FINE } from "../../ir/levels.js";
-import { clampForTarget } from "../../ir/ranges.js";
+import { clampForTarget } from "../../ir/words.js";
 import { readConstNumber, curveParamToken, requireCurveFrom, makeEvalCtx, macroStepFramesForEval } from "./curves.js";
 import { pushDiag, atomValue, nodeSrc, describeNodeToken, parseNumberLike } from "./diag.js";
-import { MACRO_TARGETS, PCM_PITCH_TARGETS, pcmRejectsPitch, PCM_PITCH_KEYWORD, pcmTakesMacro, OP_BASE_TARGETS, OP_ADD_TARGETS, FRACTIONAL_TARGETS, PAN_MAP, TARGET_SYMBOLS } from "./keywords.js";
+import { takesMacro, isPitchWord, pcmRejectsPitch, keywordOf, pcmTakesMacro, macroOps, isFractional, symbolsOf } from "./keywords.js";
 import { parseStepToken, isFrameToken, parseLengthToken } from "./length.js";
 import { lookupBound, evalValue, makeEnv } from "../mmlisp-eval.js";
 import { NOISE_MODE_MAP } from "../../machine/chips/sn76489.js";
 
-// A macro target: the language's, or a value slot (a def-val's `:name`).
-const isMacroTarget = (t) => !!t && (MACRO_TARGETS.has(t) || /^VAL\d+$/.test(t));
-
 export function applyMacroEntryToState(trackState, irTarget, spec, ctx) {
-  if (!spec || !isMacroTarget(irTarget)) return;
+  if (!spec || !takesMacro(irTarget)) return;
   if (
-    PCM_PITCH_TARGETS.has(irTarget) &&
+    isPitchWord(irTarget) &&
     pcmRejectsPitch(
       trackState,
-      `(macro ${PCM_PITCH_KEYWORD[irTarget]} …)`,
+      `(macro ${keywordOf(irTarget)} …)`,
       ctx?.diagnostics,
       ctx?.src,
       ctx?.trackName,
@@ -47,7 +44,7 @@ export function applyMacroEntryToState(trackState, irTarget, spec, ctx) {
 
 // `(macro :target none)` clears one active macro; `(macro none)` clears all.
 export function clearMacroTarget(trackState, irTarget) {
-  if (isMacroTarget(irTarget))
+  if (takesMacro(irTarget))
     delete trackState.activeMacros[irTarget];
 }
 
@@ -128,9 +125,9 @@ export function macroTargetGroup(node) {
 // Validate a `+`/`*` operator against its target; pushes a diagnostic and
 // returns false when the target has no base value to add to / scale.
 export function macroOpOk(target, op, sym, diagnostics, trackName) {
-  if (OP_BASE_TARGETS.has(target)) return true; // VEL: + and * both bake a base
-  if (op === "+" && OP_ADD_TARGETS.has(target)) return true; // additive offset
-  const msg = OP_ADD_TARGETS.has(target)
+  const ops = macroOps(target);
+  if (ops.includes(op)) return true;
+  const msg = ops === "+"
     ? `'${sym}' — offset targets (pitch/semi) accept + only, not *`
     : `'${sym}': in a macro, + and * apply only to :vel (+ also to :pitch and :semi); the driver does not read a register back each frame`;
   pushDiag(diagnostics, "error", "E_MACRO_OP_NO_BASE", msg, null, trackName);
@@ -321,7 +318,7 @@ export function parseMacroSpec(
   // here and clamp only after combining with the base (add/scaleMacroValues).
   const clampVal = (v) => (clamp ? clampForTarget(target, v) : v);
   // A velocity keeps eighths of a step, as the driver holds it (§6).
-  const roundVal = (n) => (ratio || FRACTIONAL_TARGETS.has(target) ? n
+  const roundVal = (n) => (ratio || isFractional(target) ? n
     : target === "VEL" ? Math.round(n * VEL_FINE) / VEL_FINE : Math.round(n));
   // One macro value: a number (rounded where it binds, like every value) or
   // the target's own symbol (`white2`, `left`), in a vector and as a scalar.
@@ -330,8 +327,7 @@ export function parseMacroSpec(
     if (target === "WAVE") return waves?.index.get(val) ?? null;
     if (modes?.[val]?.[0] === target) return modes[val][1];
     if (target === "NOISE_MODE" && val in NOISE_MODE_MAP) return NOISE_MODE_MAP[val];
-    if (target === "PAN" && val in PAN_MAP) return PAN_MAP[val];
-    if (val in (TARGET_SYMBOLS[target] ?? {})) return TARGET_SYMBOLS[target][val];
+    if (Object.hasOwn(symbolsOf(target), val)) return symbolsOf(target)[val];
     const n = parseNumberLike(val);
     return n === null ? null : roundVal(n);
   };

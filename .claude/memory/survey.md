@@ -46,16 +46,12 @@ A macro's + is :vel's, :pitch's and :semi's; its * is :vel's alone. :keyon is ma
 
 Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros), curves.js beyond compileTimeScalar / requireCurveFrom, notes.js, layers.js (W_SWEEP_SLOTS, W_SONG_WRITE_RACE), voices.js (def-fm keys, :wave expression internals), defs.js, mmlisp-eval.js; the individual chip files' `words` lists (only ssg / sn76489 / huc6280 / midi by grep), targets/ readsAs tables; the player's _word and the driver's _paramSet beyond _songWord; targets.md and driver-decisions.md by grep only; cheatsheet.md, ir.md, mmb.md, driver.md by grep only. Not probed: :wave's forms in detail, gb / msx words, def-se bodies, words inside (delay ...) beyond reading taps.js, def-fm keys versus inline words. Driver-side cost claims (macro additive bit, PARAM_SWEEP record, CSM_RATE slot read) rest on the docs' tables, not on reading mmlispseq.c.
 
-### lang-words 1 — A word's facts are 13 sets plus a switch, not a table [copy]
+### lang-words 1 — A word holding a vector has two holders, and says a bad element only at a note [copy]
 
-- Where: live/src/lang/compile/keywords.js:11-236;  live/src/lang/compile/track.js:216-705;  live/src/ir/ranges.js:24-98
-- Rule: A word is one entry: keyword, IR target, range, symbols, what forms it takes, its owner part.
-- Exception: Only the FM words are that (ir/fm-words.js). Every other word is a member or not of SUPPORTED / MACRO / INLINE / PARAM_SET / SONG / SET_ONLY / FRACTIONAL / OP_BASE / OP_ADD / VEL_SENS / PCM_* sets, has its range in ranges.js, and its reader in a case of track.js with by-name side effects after the write (track.js:697-701: NOTE_PITCH, SSG_ENV, VOL).
-- Evidence: keywords.js derives PARAM_SET_TARGETS by filtering three names out of SUPPORTED_TARGETS (139-145); SSG_ENV is in both INLINE_TARGETS ('no macro form') and MACRO_TARGETS; live-app.md handoff: 'the words are not a table'.
-- Proposal: One word table in ir/ shaped like fm-words.js (kw, word, min/max, symbols, forms: curve / macro / macroOps / ops / slot, song, listValued, fractional); the sets become filters of it and the switch's default reads it. No output change: hold with check-snapshot --dump.
-- Check: Confirmed. Two more by-name facts the table would absorb: params.js:89 (i16 for NOTE_PITCH / SNAP) and track.js:188 (listValued by name). SSG_ENV in both INLINE_TARGETS and MACRO_TARGETS confirmed.
-- Done with it (2026-12-06, ruled): two holders for 'a word holds a vector' become one — a note's own words' `perNote` (a term an expression, read at each reading, folded to state) and every other word's `keyOnWrites` (elements, re-emitted as writes) share registering, terms, the round count and W_LOOP_BAKES' census; how a read lands is the entry's. And a vector's element is checked where it is written, from the entry (on this track, its symbols, its + / *): today a word other than a note's own says a bad element only when a note reads it, so `(fm1 :pan [left bogus])` and `(fm1 :pcm-start [0 1])` with no note after compile clean (a note's own word already says it at the write).
-
+- Where: live/src/lang/compile/per-note.js (WORDS / foldWord, keyOnWrites, writeKeyOn);  live/src/lang/compile/track.js:177-213
+- Rule: A word is one entry (ir/words.js); a vector is the word's value and a reader takes its next element; a refused form is said where it is written.
+- Exception: A note's own words fold terms to state (`perNote`); every other word re-emits writes through trackState.writeWord (`keyOnWrites`) — two registrations, two term lists, two round counts, both gathered again by W_LOOP_BAKES' census. And a word other than a note's own says a bad element only when a note reads it: `(fm1 :pan [left bogus])`, `(fm1 :pcm-start [0 1])`, `:csm-rate [100 200] :csm-rate* 2`, `:pcm-start [0 1] :pcm-start+ 1` compile clean with no note after.
+- Ruled (2026-12-06): one holder, how a read lands is the entry's; a vector's element is checked where it is written, from the entry (on this track, its symbols, its + / *).
 ### found 2026-12-04 — a rest after a rest on an fm3-N track [unclear]
 
 - `(fm3-1 :len 4 c c _ _ _ _)`: MMLispDRV writes a key-off ($28 = 2) at every rest after the first, the preview none (A/B: `extra-in-b` at each). Not audible (the operator is already off); which side is the rule is not settled. Not in ab-gate's corpus as a case.
@@ -88,9 +84,9 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 
 ### lang-words 20 — A word's symbols live in five places [copy]
 
-- Where: live/src/lang/compile/keywords.js:182-199 (PAN_MAP, TARGET_SYMBOLS);  live/src/machine/chips/sn76489.js (NOISE_MODE_MAP, imported at macros.js:13);  parts' `modes`;  live/src/lang/compile/track.js:668 ('on' / 'off');  live/src/lang/compile/macros.js:326-332
+- Where: live/src/ir/words.js (an entry's `symbols`);  live/src/machine/chips/sn76489.js (NOISE_MODE_MAP, imported at macros.js:13);  parts' `modes`;  live/src/lang/compile/track.js:668 ('on' / 'off');  live/src/lang/compile/macros.js:326-332
 - Rule: A word's symbols are one list, read by the inline reader and the macro reader alike.
-- Exception: macros.js tokenValue is an if-chain per target (WAVE, part modes, NOISE_MODE, PAN, SSG_MIX, SSG_ENV); writeParam reads TARGET_SYMBOLS; :lfo-sync reads literals; taps.js:83 reads PAN_MAP again.
+- Exception: A word's own symbols are its entry's, read by writeParam, macros.js tokenValue and taps.js alike; but tokenValue still tests WAVE (def-wave names), the part's modes and NOISE_MODE (the SN76489's map) one by one.
 - Evidence: The code as cited.
 - Proposal: `symbols` on the word's table entry (a part's modes supplying its own); both readers call one lookup.
 - Check: Holds. A sixth: track.js:1350-1353 rewrites a `:mode` macro's target to SSG_MIX by peeking `part.modes.tone[0]`, and a channel's own modes (x68k fm8) come from the target's channel entry (track.js:563-565).
@@ -156,21 +152,12 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 - Proposal: Keep (ruled in pcm.md).
 - Check: `:pcm-start+ 8` (E_UNSUPPORTED_TARGET) and `(macro :pcm-start …)` (E_MACRO_TARGET) reproduced; `$x` read from the code (params.js:53-58). pcm.md:17 is the ruling.
 
-### lang-words 28 — The song-word list is written three times, the PCM points twice [copy]
-
-- Where: live/src/lang/compile/keywords.js:102-109;  live/src/player/ir-player-shared.js:50-53, 81-82;  live/src/port/score-port.js:54;  parts' songWords at live/src/machine/chips/ssg.js:11, sn76489.js:22, huc6280.js:58
-- Rule: One place per list.
-- Exception: SONG_TARGETS / isSongTarget (lang) and SONG_WORDS / isSongWord (player) are the same eight names and the same VAL test; score-port.js has seven (no MASTER); the parts state theirs again per chip. PCM_POINT_TARGETS is identical in lang and player.
-- Evidence: The code as cited; live-app.md first pass noted it.
-- Proposal: One owner in ir/ (below lang, player and port), with the word table: `song: true` on the entries, isSongWord there; score-port derives its seven as the song words a part brings (partsWithWord).
-- Check: Confirmed (ir-player-shared.js:50-53 and 81-82, score-port.js:54). The parts' `songWords` are not a fourth copy but the source: their union over the chips (opn LFO_RATE; ym2151 the LFO five and NOISE_RATE; ssg / sn / huc theirs; fds three) appears to be exactly score-port's seven, and SONG_TARGETS is that plus MASTER — so the one owner can derive the list rather than hold it.
-
 ### lang-words 29 — Compile rounds a literal except for two targets, against ranges.js's stated policy [history]
 
-- Where: live/src/lang/compile/keywords.js:232-236 (FRACTIONAL_TARGETS);  live/src/lang/compile/params.js:207;  live/src/lang/compile/macros.js:321;  live/src/ir/ranges.js:12-19
+- Where: live/src/ir/words.js (`fractional`: ENV_RATE, PAN);  live/src/lang/compile/params.js:207;  live/src/lang/compile/macros.js:321;  live/src/ir/ranges.js:12-19
 - Rule: ranges.js: 'values stay float through the whole pipeline; each parameter is quantized ONCE, at the write'.
 - Exception: An inline literal is Math.round'ed at compile for every target but ENV_RATE and PAN (`:pitch 3.6` writes 4, `:pan 0.5` writes 0.5); a macro step likewise, except VEL (eighths).
-- Evidence: The two comments at keywords.js:232-235 are stacked revisions of one sentence. Would confirm no driver reason: export-mmb rounding every PARAM_SET value itself.
+- Evidence: Would confirm no driver reason: export-mmb rounding every PARAM_SET value itself.
 - Proposal: If the exporter and encoders round at the write as ranges.js says, drop the set and the compile-time round (snapshot will show whether any output moves); otherwise a `fractional` field on the table.
 - Check: Reproduced (`:pitch 3.6` → 4, `:vol 3.6` → 4, `:tl1 3.4` → 3, `:pan 0.5` kept; `:env-rate 3.5` kept). The exporter does round at the write (export-mmb.js:440, 501, 1245), so the driver needs no compile-time round. What is not confirmed is the IR player: a fractional NOTE_PITCH reaching it would part the preview from the driver unless every write path rounds as the exporter does — the A/B gate, not only the snapshot, has to hold the change.
 
@@ -224,7 +211,7 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 - Where: live/src/lang/compile/params.js:173-181;  live/src/lang/compile/track.js:679-683;  live/src/lang/compile/keywords.js:189-196;  live/src/lang/compile/params.js:253
 - Rule: `:word none` is one thing on every word.
 - Exception: On most words it stops a running sweep (PARAM_SWEEP_STOP: :vol, :pan, :tl1, :master, :lfo-wave, a PCM point). On :env it is the value -1, on :env-semi / :env-detune 0, on :snap 0, on :shuffle straight. On :vel, :oct, :tempo, :mode, :lfo-sync it is an error, and on :csm-rate it is dropped silently. So a swept :env cannot be stopped. The stop itself is written twice (track.js:679 ahead of the LFO table and PCM point readers, params.js:177-181).
-- Evidence: Compiled each. TARGET_SYMBOLS' comment (keywords.js:184-187) lists the value readings; language.md §5.1 table gives only the stop.
+- Evidence: Compiled each. the entries' `symbols` (ir/words.js) list the value readings; language.md §5.1 table gives only the stop.
 - Proposal: Owner's choice of one rule: `none` is 'stop the sweep' everywhere and the off values get their own symbol (`off`), or `none` is the word's off value where it has one and said so in one table column. One reader either way (writeParam).
 
 ### lang-words M2 — An out-of-range value is clamped silently, clamped at compile, or an error, by word [unclear]
@@ -598,11 +585,11 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 ### lang-forms 39 — def-se's channel list and forbidden-word list are copies [copy]
 
 - Where: live/src/lang/compile/defs.js:516-528, live/src/lang/mmlisp2ir.js:751-764
-- Rule: Channels are the target's table, and song words are SONG_TARGETS (keywords.js:102).
-- Exception: SE_CHANNELS is md's channel names hard-coded (without CH3). SE_FORBIDDEN_TARGETS writes SONG_TARGETS's 8 + LFO_SYNC once more, with keyword names.
+- Rule: Channels are the target's table, and song words are the table's (ir/words.js `song`).
+- Exception: SE_CHANNELS is md's channel names hard-coded (without CH3). SE_FORBIDDEN_TARGETS writes the song words + LFO_SYNC once more, with keyword names.
 - Evidence: Code (the contents of the 2 sets were compared). The restriction itself (no CH3, no writing song values) is ruled and is driver load: language-open.md "No def-se on CH3", language.md 1458-1469, driver.md §2.5.
-- Proposal: Keep the restriction. Derive the lists from the target's channel table (minus fm3's voices) and SONG_TARGETS + keywordOf.
-- Check: Confirmed at defs.js:517-527. SE_FORBIDDEN_TARGETS is SONG_TARGETS's 8 + LFO_SYNC.
+- Proposal: Keep the restriction. Derive the lists from the target's channel table (minus fm3's voices) and isSongWord + keywordOf.
+- Check: Confirmed at defs.js:517-527. SE_FORBIDDEN_TARGETS is the 8 song words + LFO_SYNC.
 
 ### lang-forms 40 — A CH3 def-se example remains under "Not on CH3" in language.md §9.3 [history]
 
@@ -793,12 +780,12 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 
 ### lang-values 8 — language.md names TEMPO_SCALE as an i16 target; the code says SNAP [copy ✗]
 
-- Where: docs/language.md:955 vs live/src/lang/compile/params.js:89 (i16: NOTE_PITCH || SNAP)
+- Where: docs/language.md:955 vs live/src/ir/words.js (`i16`: NOTE_PITCH, NOTE_SEMI, SNAP)
 - Rule: × $slot is refused on i16 targets.
 - Exception: Doc and code list different targets; TEMPO_SCALE does not occur in live/src/lang.
 - Evidence: grep TEMPO_SCALE live/src/lang → none.
-- Proposal: Fix the doc line to NOTE_PITCH / SNAP (or derive i16 from ir/ranges.js so neither lists it).
-- Check: The mismatch holds, the purpose does not. TEMPO_SCALE is not a leftover: it is a reserved i16 target of the format (docs/mmb.md:194, docs/opcodes.md:344 and 415, live/src/driver/mmb.js:246-249 WIDE_TARGET_IDS). language.md:955 copied that list without SNAP. The i16 set is written twice (mmb.js and params.js:89); the proposal to derive it from one place stands.
+- Proposal: Fix the doc line to the table's i16 words.
+- Check: The mismatch holds, the purpose does not. TEMPO_SCALE is not a leftover: it is a reserved i16 target of the format (docs/mmb.md:194, docs/opcodes.md:344 and 415, live/src/driver/mmb.js:246-249 WIDE_TARGET_IDS). language.md:955 copied that list without SNAP. The i16 set is written twice (mmb.js WIDE_TARGET_IDS, the format's, and the table's `i16`).
 
 ### lang-values 9 — W_EVAL_CHAIN_LONG [driver-load]
 
@@ -961,21 +948,19 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 
 ### lang-values 27 — Macro `+` / `*`: only :vel, :pitch, :semi [driver-load]
 
-- Where: live/src/lang/compile/macros.js:127-135 (E_MACRO_OP_NO_BASE);  keywords.js:205,210
+- Where: live/src/lang/compile/macros.js (macroOpOk, E_MACRO_OP_NO_BASE);  ir/words.js `macroOps`
 - Rule: `+` and `*` are arithmetic on what a word holds (2026-12-03).
 - Exception: On a macro, `*` is :vel's alone and `+` is :vel / :pitch / :semi's; `(macro :tl1+ …)` is an error though inline `:tl1+` is a live read-modify-write.
 - Evidence: language.md §7.0: vel is baked per note at compile, pitch/semi add on the driver each frame; no opcode adds a macro sample to another register's live value. Probably driver-load, but the doc states the list, not the reason. Settled by the owner / opcodes.md.
-- Proposal: Keep if driver-shaped, and state the one rule ('a macro adds where the driver sums it: the note's vel at compile, the pitch offset each frame'); OP_BASE_TARGETS / OP_ADD_TARGETS then become a column of the word table.
+- Proposal: Keep if driver-shaped, and state the one rule ('a macro adds where the driver sums it: the note's vel at compile, the pitch offset each frame) — the column is the table's `macroOps`.
 - Check: Settled by language.md:786-802: vel has a compile-time base and is baked per note-on; `:pitch+` / `:semi+` are summed by the driver each frame with the live offset; no other word has either. The message is inexact: `:tl1+` says '+/* apply only to vel' though pitch and semi take `+`.
 
-### lang-values 28 — A macro value's symbols: five lookups, one of them a chip by name [copy]
+### lang-values 28 — A macro value's symbols: three lookups, one of them a chip by name [copy]
 
-- Where: live/src/lang/compile/macros.js:325-335 (tokenValue), :13 (imports machine/chips/sn76489.js NOISE_MODE_MAP)
-- Rule: A word's symbols come from the track's part (parts.js :mode symbols).
-- Exception: WAVE, the part's modes, NOISE_MODE (the SN76489's map, imported into lang/), PAN_MAP, TARGET_SYMBOLS.SSG_MIX / SSG_ENV are tested one by one.
-- Evidence: The if-chain; keywords.js:184-190 already has TARGET_SYMBOLS with PAN in it.
+- Where: live/src/lang/compile/macros.js (tokenValue; imports machine/chips/sn76489.js NOISE_MODE_MAP)
+- Rule: A word's symbols come from its entry (ir/words.js) and the track's part (parts.js :mode symbols).
+- Exception: Besides the entry's symbols, WAVE (def-wave names), the part's modes and NOISE_MODE (the SN76489's map, imported into lang/) are tested one by one.
 - Proposal: One owner: `symbolsOf(part, target)`; NOISE_MODE moves under the part like the other :mode symbols.
-
 ### lang-values 29 — A value mapper and a curve-to-steps sampler, each written more than once [copy]
 
 - Where: live/src/lang/compile/curves.js:648-665 (foldCurveValues) vs macros.js:75-97 (mapMacroValues);  mmlisp-eval.js:154-167 vs curves.js:845-852 (macroCurveSteps) vs driver/export-mmb.js:509,656
@@ -1264,18 +1249,16 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 
 - Where: ir-player.js:2176-2180, 2196-2203(rerouted to FM ch0 by FM_LFO_ROUTE), 2362-2369(_readParam), 2426-2450(four like cases in _applyParam), 2642-2648, 2657-2663; ir-player-words.js:158-167; ir-player-panel.js:126-135; ir-player-shared.js:31, 57-62
 - Rule: The song-wide words are `_songWord`'s one table, the same whichever track writes them (the comment at words.js:104-111).
-- Exception: LFO_* is in SONG_WORDS, yet for FM's LFO `_songWord` returns null, and the event is rewritten as addressed to FM channel 0 and passed through as an FM word. A wave chip's LFO goes through `_waveLfoRoute`. LFO_WAVE's table form is handled separately in `_dispatchEvent` (2197). The word → state mapping is in three places: `_opmLfo`'s 4 cases (read and write), the panel's `{LFO_FREQ:"freq",…}`, and WAVE_LFO_WORDS.
+- Exception: LFO_* is a song word (ir/words.js), yet for FM's LFO `_songWord` returns null, and the event is rewritten as addressed to FM channel 0 and passed through as an FM word. A wave chip's LFO goes through `_waveLfoRoute`. LFO_WAVE's table form is handled separately in `_dispatchEvent` (2197). The word → state mapping is in three places: `_opmLfo`'s 4 cases (read and write), the panel's `{LFO_FREQ:"freq",…}`, and WAVE_LFO_WORDS.
 - Evidence: The slot's key is `song:LFO_*` on either path (words.js:448). The 4 cases at 2426-2450 differ only in the word name and the encoder's method name.
 - Proposal: Make the LFO words' table one (word → the state's key and the encoder's method; the FM or the wave encoder, whichever it has). `_songWord` returns it. FM_LFO_ROUTE, the LFO cases of `_applyParam` / `_readParam`, and the panel's copy go away. Should be a cleanup that does not change the output (check with the snapshot).
 
-### player 11 — Copies of the word sets (SONG_WORDS, PCM_POINT_TARGETS, PCM_LOOP_MAX) [copy]
+### player 11 — PCM_LOOP_MAX is written twice [copy]
 
-- Where: ir-player-shared.js:50, 53(≡ lang/compile/keywords.js:102, 105), 81-82(≡ keywords.js:107), 14(≡ driver/export-mmb.js:62); port/score-port.js:54 is the third
-- Rule: A word's properties go in one place (the FM words are ir/fm-words.js's table).
-- Exception: The set of song words and isSongWord are in the player too, letter for letter the same as the compiler's. The set of PCM points and the 0x7f00 upper limit are the same.
-- Evidence: live-app.md's first pass already records "the song words' list again in ir-player-shared.js and score-port.js" (known). The copies of PCM_POINT_TARGETS and PCM_LOOP_MAX are not there.
-- Proposal: Put one in ir/ (beside fm-words.js; both player and lang can import ir). The same work as step 3's "the words' table".
-
+- Where: player/ir-player-shared.js:14 (≡ driver/export-mmb.js:62)
+- Rule: One place per fact.
+- Exception: The 0x7f00 upper limit of a sample's loop is the exporter's and the player's, the same line twice (the player's comment names the exporter's as its source).
+- Proposal: One owner below both (ir/ or driver/mmb.js).
 ### player 12 — The gate for the panel's hands is in three places [copy]
 
 - Where: ir-player.js:2158-2159(handWordOf), 2378-2379(_applyParam); ir-player-words.js:114, 124, 166(_songWord's gated)
@@ -1542,8 +1525,8 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Where: live/src/driver/export-mmb.js:68-107;  live/src/lang/compile/notes.js:36-56;  live/src/lang/compile/keywords.js:40
 - Rule: A NOTE_ON's macro keys are the macro targets, lower-cased, with VEL→velMacro and NOTE_PITCH→pitchMacro (notes.js writes them so).
 - Exception: The exporter keeps its own list of 58 keys and the inverse mapping macroKeyToTarget.
-- Evidence: Computed: the list equals exactly {MACRO_TARGETS that have a TARGET_ID}; nothing is missing or extra today. A new md macro target would be dropped by the exporter with no diagnostic.
-- Proposal: One owner: the key↔target pair exported beside MACRO_TARGETS (lang/ or ir/); the exporter filters by TARGET_ID.
+- Evidence: Computed: the list equals exactly {the macro words (ir/words.js `macro`) that have a TARGET_ID}; nothing is missing or extra today. A new md macro target would be dropped by the exporter with no diagnostic.
+- Proposal: One owner: the key↔target pair from the word table (ir/words.js); the exporter filters by TARGET_ID.
 
 ### driver 17 — A PCM point's limit and conversion are in four places [copy]
 
@@ -1948,14 +1931,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Exception: The Timer A rate track (no notes of its own, no mixer strip, never a conversion row, a rest is a TIE) is tested as the literal 'fm3-csm-rate' ten times.
 - Evidence: language-open.md: '`:csm-rate` and the `fm3-csm-rate` track both stay' — the track stays; only where its nature is written is in question.
 - Proposal: Keep the track; declare it on the channel entry in targets/md.js and pc88.js (e.g. `rateOf: "fm3-csm"`), and have stems, score-port and the MMB export read the property.
-
-### outputs 18 — SONG_WORDS is listed again in score-port [copy]
-
-- Where: live/src/port/score-port.js:54, 2377
-- Rule: The song-wide words are what a part's `songWords` brings (chips/parts.js:29).
-- Exception: A literal set of seven targets, a second copy beside player/ir-player-shared.js:50 (which adds MASTER).
-- Evidence: live-app.md survey: 'the song words' list again in ir-player-shared.js and score-port.js'. score-port already calls part.songWords?.() at 963 and 1158.
-- Proposal: One owner in machine/targets.js: `isSongWord(target, word)` over the parts' songWords (MASTER and VALn the language's own); both lists go. Part of the language survey's word table.
 
 ### outputs 19 — Noise models and tone shapes keyed by part name [convenience]
 

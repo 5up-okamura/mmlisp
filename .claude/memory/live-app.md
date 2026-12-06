@@ -246,13 +246,9 @@ measured, for the split. The user picks from that.
 
 **Leads the last session left** (compiler only — nothing here is a survey
 of the players, the importers, the exports or the page):
-- `track.js` (1,624 lines): a word's reader is a case in one switch; "a
-  word holds a value" is the model now, and the words are not a table.
 - Two mechanisms for one rule: `perNote` (a note's own words, values
   folded) and `keyOnWrites` (every other word, writes emitted) in
-  `per-note.js`, and `lenHeld` a third for `:len`'s reader.
-- Of a note's own words only `:vel` and `:oct` have `+` / `*`; the gate
-  and `:len` have none (free since the rename, not built: no use yet).
+  `per-note.js` (survey lang-words 1).
 - `W_LOOP_BAKES` watches `(x N …)` and not a counted `(go label N)`.
 - A wrong `+` on a word that holds a vector is said at the next note, and
   not at all with no note after it.
@@ -270,11 +266,9 @@ export-mmb, the synths, app.js's contents. What it measured:
   heads), the IR player (`_target.name === "midi"`, 3), `export-wav.js`
   (`pc88TailSec`), then score-port (24) and import-tracker (40), whose
   work is machines by name.
-- A word's facts are in four places: `keywords.js` (the keyword, and 13
-  sets a word is in or not), `ir/ranges.js` (its range), the parts
-  (`words`, `songWords`), and the song words' list again in
-  `ir-player-shared.js` and `score-port.js`. The FM words are the one
-  table (`ir/fm-words.js`).
+- A word's facts are one table (`ir/words.js`, the FM words taken in
+  from `ir/fm-words.js`); which machine has a word is the parts' (`words`,
+  `songWords`).
 - The word rule is written three times: the IR player's `_word`, the
   driver's `_paramSet`, `midi-plan.js`' `paramLine`.
 - The mucom importer alone does not go through `import-song.js`' song.

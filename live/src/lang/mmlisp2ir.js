@@ -20,7 +20,8 @@ import { collectDefs, resolveSampleExtends, parseSampleDef, resolveSampleEffects
 import { nodeSrc, atomValue, parseNumberLike, pushDiag, parseIntLike } from "./compile/diag.js";
 import { expandRoots } from "./compile/expand.js";
 import { resolveImports, dirnamePosix, normalizePathSeparators, overlayDefs, IMPORT_DEF_KINDS, isAbsolutePath, resolveSamplePath } from "./compile/imports.js";
-import { writesVelSens, targetDiag, SONG_TARGETS, keywordOf } from "./compile/keywords.js";
+import { writesVelSens, targetDiag, keywordOf } from "./compile/keywords.js";
+import { isSongWord } from "../ir/words.js";
 import { expandTrackDelays, flattenPriorityLayers, shareChannelLayers, warnSongWrites, warnSharedChannels, convertCountedJumps, validateTrack, resolveTempoSteps } from "./compile/layers.js";
 import { setCompileFrameHz, lengthTokenSeconds, WHOLE_TICKS, isNoteStreamToken, PPQN } from "./compile/length.js";
 import { parseModDef, applyMods, rejectInlineStochasticSweeps, warnInlineSweepWaits } from "./compile/macros.js";
@@ -710,7 +711,7 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
   // channels: it would move nothing, and start the chip.
   const playedChips = new Set(tracks.map((t) => target.channels[t.channel]?.chip));
   const songWritten = new Set(tracks.flatMap((t) => (t.events ?? [])
-    .filter((e) => /^PARAM_/.test(e.cmd) && SONG_TARGETS.has(e.args?.target)).map((e) => e.args.target)));
+    .filter((e) => /^PARAM_/.test(e.cmd) && isSongWord(e.args?.target)).map((e) => e.args.target)));
   for (const word of songWritten) {
     const owners = target.channelNames.filter((h) => target.partOf(h).songWords?.(word));
     const chips = new Set(owners.map((h) => target.channels[h].chip));

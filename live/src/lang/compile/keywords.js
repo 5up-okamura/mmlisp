@@ -4,50 +4,25 @@
 
 import { pushDiag } from "./diag.js";
 import { FM_CHANNEL_WORDS, opWords, FM_OP_WORDS } from "../../ir/fm-words.js";
+import { WORDS, wordOf, isSongWord } from "../../ir/words.js";
 import { NAMED_CC } from "../../machine/chips/midi.js";
 import { partsWithWord } from "../../machine/targets.js";
 
-// Macro-legal targets — everything a `(macro :target …)` may drive.
-export const SUPPORTED_TARGETS = new Set([
-  "NOTE_PITCH",
-  "NOTE_SEMI",
-  "KEYON",
-  "VEL",
-  "VOL",
-  "MASTER",
-  "LFO_RATE",
-  "LFO_FREQ",
-  "LFO_PMD",
-  "LFO_AMD",
-  "LFO_WAVE",
-  "NOISE_RATE",
-  "ENV_RATE",
-  "PAN",
-  "NOISE_MODE",
-  "DUTY",
-  // The SSG's envelope shape and the moves of its period (language.md §19).
-  "SSG_ENV",
-  "ENV_SEMI",
-  "ENV_DETUNE",
-  "SNAP",
-  "LFO_SYNC",
-  // A MIDI channel's instrument, its bank, its bend's reach.
-  "PROG",
-  "BANK",
-  "BEND_RANGE",
-  // A MIDI channel's (chips/midi.js): its controllers and channel pressure;
-  // a controller a word writes is that word's (namedCc).
-  ...Array.from({ length: 128 }, (_, n) => `CC${n}`).filter((_, n) => !(n in NAMED_CC)),
-  "PRESSURE",
-  // The FM family's (chips/fm-words.js).
-  ...FM_CHANNEL_WORDS.map((w) => w.word),
-  ...opWords().map((w) => w.word),
-]);
+// A target a score writes: the table's (ir/words.js), but a MIDI
+// controller a word of the language writes, which is that word's (namedCc).
+const entryOf = (t) => (namedCc(t) ? undefined : wordOf(t));
 
-// What a (macro …) may step: the supported targets, the SSG's mixer, which
-// a `:mode` macro on it becomes (its inline :mode is the part's), and a wave
-// channel's wave, stepped through def-wave names (its inline :wave a wave).
-export const MACRO_TARGETS = new Set([...SUPPORTED_TARGETS, "SSG_MIX", "WAVE"]);
+// What a (macro …) may step: a word's that says so, a value slot.
+export const takesMacro = (t) => !!entryOf(t)?.macro;
+// What an inline `:word v` writes as a PARAM: every word with no reader of
+// its own but :keyon (it holds no value: inline, a key-on is a note).
+export const takesInline = (t) => !!entryOf(t)?.inline;
+// A word with a value — one a macro or an inline write takes.
+export const isParamWord = (t) => takesMacro(t) || takesInline(t);
+// The pitch words: a sample voice takes them only where its part pitches it.
+export const isPitchWord = (t) => wordOf(t)?.pcm === "pitch";
+// A word's own symbols (`left`, `none`, `saw` …), symbol → number.
+export const symbolsOf = (t) => wordOf(t)?.symbols ?? {};
 
 // An operator's velocity sensitivity, `:vel1`–`:vel4` (language.md §6):
 // 0–15 of the note's velocity offset, a word as any operator word; a voice
@@ -74,42 +49,23 @@ export function writesVelSens(...roots) {
   return roots.some(walk);
 }
 
-// A PCM voice has no pitch step. The engine advances its pointer one byte
-// a sample and nothing else, so a note picks a BAKED blob and that is the whole
-// pitch mechanism. Every runtime pitch move — cents, semitones, glide, a
-// (macro :pitch …) vibrato — has no hardware to land on; reject it rather than
-// drop it silently (.claude/memory/pcm.md).
-export const PCM_PITCH_TARGETS = new Set(["NOTE_PITCH", "NOTE_SEMI", "SNAP"]);
-
-// A PCM note's points (docs/language.md §16): the range it plays,
-// :pcm-start / :pcm-end / :pcm-len (RANGE_*), and inside it the loop a held
-// loop note repeats, :loop-start / :loop-end / :loop-len (LOOP_*). Their
-// values are LENGTH TOKENS, not plain numbers, and they drive the engine's
-// block edge rather than a chip register — so they are PARAM-legal (a literal
-// or a curve) but not macro-legal. An …_END and an …_LEN both set their span's
-// far bound, pinning the end vs the length; the last one written wins.
-// The song-wide write targets.
-export const SONG_TARGETS = new Set(["MASTER", "LFO_RATE", "LFO_FREQ", "LFO_PMD", "LFO_AMD", "LFO_WAVE", "NOISE_RATE", "ENV_RATE"]);
-// Song-wide write targets: their sweeps run in slots of their own on the
-// driver, not in the writing channel's two (driver.md §4).
-export const isSongTarget = (t) => SONG_TARGETS.has(t) || /^VAL\d+$/.test(t ?? "");
-
-export const PCM_POINT_TARGETS = new Set(["RANGE_START", "RANGE_END", "RANGE_LEN",
-  "LOOP_START", "LOOP_END", "LOOP_LEN"]);
-export const PCM_PITCH_KEYWORD = { NOTE_PITCH: ":pitch", NOTE_SEMI: ":semi" };
-
 // What a (macro …) can drive on a pcm track: a retrigger (`:keyon` plays the
 // blob again from its start — a roll), the voice's level, the pitch words
 // where its part pitches the voice, and the words its part writes while a
 // voice sounds (parts.js `macros`); a song word, the song's (language.md §10).
 export const PCM_MACRO_TARGETS = new Set(["KEYON", "VEL", "VOL"]);
 export const pcmTakesMacro = (trackState, irTarget) =>
-  PCM_MACRO_TARGETS.has(irTarget) || PCM_PITCH_TARGETS.has(irTarget) || isSongTarget(irTarget) ||
+  PCM_MACRO_TARGETS.has(irTarget) || isPitchWord(irTarget) || isSongWord(irTarget) ||
   !!(trackState?.part?.macros ?? trackState?.part?.words)?.(irTarget);
 // A part that pitches its voice (parts.js `pitch`) takes the pitch words
 // but :snap, and their macros.
 export const pcmTakesPitch = (trackState, irTarget) => !!trackState?.part?.pitch && irTarget !== "SNAP";
 
+// A PCM voice has no pitch step. The engine advances its pointer one byte
+// a sample and nothing else, so a note picks a BAKED blob and that is the whole
+// pitch mechanism. Every runtime pitch move — cents, semitones, glide, a
+// (macro :pitch …) vibrato — has no hardware to land on; reject it rather than
+// drop it silently (.claude/memory/pcm.md).
 export function pcmRejectsPitch(trackState, what, diagnostics, src, trackName, irTarget = "NOTE_PITCH") {
   if (!trackState?.isPcmTrack || pcmTakesPitch(trackState, irTarget)) return false;
   pushDiag(
@@ -122,17 +78,6 @@ export function pcmRejectsPitch(trackState, what, diagnostics, src, trackName, i
   );
   return true;
 }
-
-// PARAM-legal targets — what an inline `:target v` may write: every macro
-// target but KEYON (it holds no value: inline, a key-on is a note) and VEL
-// (the note's own word, read at its key-on). An inline :semi is the pitch
-// offset in semitones (params.js semiAsPitch).
-export const PARAM_SET_TARGETS = new Set([
-  ...[...SUPPORTED_TARGETS].filter(
-    (t) => t !== "KEYON" && t !== "VEL",
-  ),
-  ...PCM_POINT_TARGETS,
-]);
 
 // The language's word for "this target has no such thing": a feature that
 // would change what is heard is an error, a setting with no meaning here a
@@ -154,7 +99,7 @@ export function targetLacks(irTarget, sym, target) {
 // owners named are this target's where it has any, else every target's.
 export function trackLacks(irTarget, sym, trackState) {
   const { part, head, target } = trackState;
-  if (!part || isSongTarget(irTarget) || part.words(irTarget)) return null;
+  if (!part || isSongWord(irTarget) || part.words(irTarget)) return null;
   const all = partsWithWord(irTarget);
   if (!all.length) return null;
   const here = all.filter((p) => target.parts.includes(p));
@@ -170,33 +115,13 @@ export function namedCc(target) {
   return word ? `:cc${n} is ${word}'s: CC${n} is written by it (language.md §19)` : null;
 }
 
-// PAN symbolic values → logical range -1/0/+1 (encodeB4 maps these to L/LR/R bits)
-export const PAN_MAP = { left: -1, center: 0, right: 1 };
-// A target's own symbols: the pan's places, the OPM LFO's waveforms, the
-// SSG's `:env none` (the 4-bit level back), `:env-semi none` and
-// `:env-detune none` (no move), and `:env-rate note` (the envelope's period
-// on the writing track's notes, language.md §19).
-export const TARGET_SYMBOLS = {
-  PAN: PAN_MAP,
-  LFO_WAVE: { saw: 0, square: 1, triangle: 2, noise: 3 },
-  SSG_ENV: { none: -1 },
-  LFO_SYNC: { off: 0, on: 1 },
-  SNAP: { none: 0 },
-  ENV_RATE: { note: 0 },
-  ENV_SEMI: { none: 0 },
-  ENV_DETUNE: { none: 0 },
-  // The SSG mixer's, as a `:mode` macro steps it (its inline :mode is the part's modes).
-  SSG_MIX: { tone: 0, noise: 1, both: 2, env: 3 },
-};
-
 // A macro's + and * need a base the driver does not read each frame: :vel's is
 // the note's velocity, baked here at its note-on, so it takes both. The pitch
 // offset is the macro descriptor's one additive bit (mmb.md), composed by the
 // driver, so :pitch and :semi take +; * on a signed offset means nothing. Any
 // other target would have the driver read the live register at every macro
 // frame, so a macro there writes values only (inline `:tl1+` is one write).
-export const OP_BASE_TARGETS = new Set(["VEL"]);
-export const OP_ADD_TARGETS = new Set(["NOTE_PITCH", "NOTE_SEMI"]);
+export const macroOps = (t) => wordOf(t)?.macroOps ?? "";
 
 // Split a trailing arithmetic operator off a keyword/atom:
 // "vel*" -> { stem: "vel", op: "*" }, "oct+" -> {stem:"oct", op:"+"}, "vel" -> {stem, op:null}.
@@ -215,19 +140,14 @@ export function macroKeyword(sym) {
   return { target: canonicalTarget(stem), op };
 }
 
-// Targets whose literal keeps its fraction: a rate in Hz (an SSG
-// envelope's period is a step of it at the bass).
-// Targets whose value keeps its fraction to the encoder: the envelope's Hz,
-// and a pan, which each chip reads at its own resolution (chips/parts.js).
-export const FRACTIONAL_TARGETS = new Set(["ENV_RATE", "PAN"]);
+// A word whose value keeps its fraction to the encoder.
+export const isFractional = (t) => !!wordOf(t)?.fractional;
 
-// A word a channel body reads (track.js): a target, a PCM point, or one of
-// the words its reader takes by name. (`:wave` reads its own vector.)
-const BODY_WORDS = new Set(["oct", "len", "gate", "gate-ratio", "gate-cut", "tempo", "shuffle", "shuffle-base",
-  "csm-rate", "mode", "vel", "seed", "voice"]);
+// A word a channel body reads (track.js): one with a reader of its own or
+// a value, whose `[ … ]` is a vector its notes read (`:wave`'s is the wave).
 export function isBodyWord(name) {
-  const t = canonicalTarget(":" + name);
-  return BODY_WORDS.has(name) || SUPPORTED_TARGETS.has(t) || PCM_POINT_TARGETS.has(t);
+  const w = entryOf(canonicalTarget(":" + name));
+  return !!w && w.vector !== false && (w.own || w.macro || w.inline);
 }
 
 // A name a def-val may not take: `:name` writes its slot, so a name a body
@@ -237,58 +157,23 @@ export function isBodyWord(name) {
 const NOT_VALUE_NAMES = new Set(["wave", "prio", "time", "step"]);
 export const isReservedName = (name) => isBodyWord(name) || NOT_VALUE_NAMES.has(name);
 
-// Keyword → IR target name (canonicalTarget).
-const TARGET_KEYWORDS = new Map(Object.entries({
-  // Sequencer / level
-  ":vol": "VOL",
-  ":master": "MASTER",
-  ":pitch": "NOTE_PITCH",
-  ":semi": "NOTE_SEMI",
-  ":snap": "SNAP",
-  ":keyon": "KEYON",
-  // LFO
-  ":lfo-rate": "LFO_RATE",
-  ":lfo-freq": "LFO_FREQ",
-  ":lfo-pmd": "LFO_PMD",
-  ":lfo-amd": "LFO_AMD",
-  ":lfo-wave": "LFO_WAVE",
-  ":lfo-sync": "LFO_SYNC",
-  ":noise-rate": "NOISE_RATE",
-  ":env": "SSG_ENV",
-  ":env-rate": "ENV_RATE",
-  ":env-semi": "ENV_SEMI",
-  ":env-detune": "ENV_DETUNE",
-  // PCM points: the range a note plays, and the loop inside it
-  ":pcm-start": "RANGE_START",
-  ":pcm-end": "RANGE_END",
-  ":pcm-len": "RANGE_LEN",
-  ":loop-start": "LOOP_START",
-  ":loop-end": "LOOP_END",
-  ":loop-len": "LOOP_LEN",
-  ":pan": "PAN",
-  ":duty": "DUTY",
-  ":mode": "NOISE_MODE",
-  // The FM family's: the channel's, and each operator's (:tl1–:tl4 …) that
-  // some part has — the OPLL's own words on its two operators only.
-  ...Object.fromEntries([...FM_CHANNEL_WORDS, ...opWords()].filter((w) => partsWithWord(w.word).length).map((w) => [w.kw, w.word])),
-}));
+// Keyword → IR target (canonicalTarget): the table's spellings, an FM
+// operator's with its number, where some part has it (the OPLL's own words
+// on its two operators only).
+const TARGET_KEYWORDS = new Map([
+  ...[...WORDS.values()].filter((w) => w.kw && !w.fm && w.word !== "CC").map((w) => [w.kw, w.word]),
+  ...[...FM_CHANNEL_WORDS, ...opWords()].filter((w) => partsWithWord(w.word).length).map((w) => [w.kw, w.word]),
+]);
 
-// The keyword a canonical target is written as (FM_SSG1 → :ssg1).
+// The keyword a canonical target is written as (FM_SSG1 → :ssg1, CC74 → :cc74).
 const KEYWORD_OF = new Map([...TARGET_KEYWORDS].map(([kw, t]) => [t, kw]));
 export function keywordOf(target) {
   return KEYWORD_OF.get(target) ?? `:${target.toLowerCase().replace(/_/g, "-")}`;
 }
 
-// A word has one spelling. One the table does not list is its own name in
-// capitals (`:vel` VEL, `:cc74` CC74, `:oct` OCT) — unless that names a
-// target written another way (`:note-pitch`, `:fm-tl1`, `:range-start`) or
-// one with no word of its own (the SSG's mixer, a `:mode` macro's).
-const SPELLED = /^:[a-z][a-z0-9-]*$/;
-const NOT_WORDS = new Set(["SSG_MIX", ...FM_CHANNEL_WORDS.map((w) => w.word), ...opWords().map((w) => w.word)]);
+// A keyword's IR target, or null: a word has one spelling, a controller
+// its number (`:cc74` CC74).
+const CC_KEYWORD = /^:cc(\d|[1-9]\d|1[01]\d|12[0-7])$/;
 export function canonicalTarget(symbol) {
-  const known = TARGET_KEYWORDS.get(symbol);
-  if (known) return known;
-  if (!SPELLED.test(symbol)) return null;
-  const t = symbol.slice(1).toUpperCase().replace(/-/g, "_");
-  return KEYWORD_OF.has(t) || NOT_WORDS.has(t) ? null : t;
+  return TARGET_KEYWORDS.get(symbol) ?? (CC_KEYWORD.test(symbol ?? "") ? `CC${symbol.slice(3)}` : null);
 }

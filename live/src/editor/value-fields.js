@@ -2,7 +2,7 @@
 // long-press or the scrub edits (a number, a length, a shift, a pitch) and
 // their ranges, found by offset; the hover, Logical Editor and bar marks.
 
-import { MACRO_TARGET_RANGE } from "../ir/ranges.js";
+import { rangeOf } from "../ir/words.js";
 import { canonicalTarget } from "../lang/compile/keywords.js";
 import { StateEffect, Decoration, StateField, EditorView } from "../../vendor/codemirror.js";
 
@@ -42,10 +42,6 @@ function isLengthForm(v) {
   return LEN_PLAIN.test(v) || LEN_DOT.test(v) || LEN_TICK.test(v) ||
          LEN_FRAME.test(v) || LEN_FRAC.test(v);
 }
-function rangeForTarget(target) {
-  if (!target) return null;
-  return MACRO_TARGET_RANGE[target] || MACRO_TARGET_RANGE[target.replace(/\d+$/, '')] || null;
-}
 export function fmtNum(x, isFloat) {
   return isFloat ? String(Math.round(x * 1000) / 1000) : String(Math.round(x));
 }
@@ -57,7 +53,7 @@ export function clampField(field, v) {
 // --- Field factories (each returns a Field descriptor) ---
 function numberField(from, to, valueStr, keyword) {
   const target = keyword ? canonicalTarget(keyword) : null;
-  const range = rangeForTarget(target);
+  const range = rangeOf(target);
   const isFloat = valueStr.includes('.');
   return {
     kind: 'number', range: [from, to], value: Number(valueStr),

@@ -48,10 +48,13 @@ import { pitchToMidi } from "../ir/pitch.js";
 import { trackFlow } from "../ir/timing.js";
 import { bankedEngineImage } from "../driver/engine-banked-images.js";
 import { VEL_DB_PER_STEP } from "../ir/levels.js";
+import { isSongWord } from "../ir/words.js";
 import { waveformOf, carrierOctave, carrierMultiple, soundOf, FM_ROLE_SOUND, opnAs2op, ROLES, ROM_OF_WAVE, voiceTable, onOpll, romOn4op, romForRole, roleOf, opllDefAs4op, FM_ROLES_SET, OPLL_VIB_FMS, OPLL_AM_AMS, OPLL_LFO_RATE } from "./voice-port.js";
 
 const WAVEFORMS = "presets/waveforms/set.mmlisp";
-const SONG_WORDS = new Set(["LFO_RATE", "LFO_FREQ", "LFO_PMD", "LFO_AMD", "LFO_WAVE", "NOISE_RATE", "ENV_RATE"]);
+// A song word some machine's parts bring (an LFO's, a noise's, an
+// envelope's rate): a conversion reads it onto the other machine's.
+const isPartSongWord = (w) => isSongWord(w) && partsWithWord(w).length > 0;
 // Lists whose items are a body's: walked for words, voices and notes. Any
 // other list (a curve, an expression, a glide) is a value and kept whole.
 const DESCEND = new Set(["x", "t", "macro", "let", "if", "for", "echo", "delay"]);
@@ -2374,7 +2377,7 @@ class Porter {
       this.say(`the voice's words written on ${this.nameOf(ctx.head)} (${base} …): the ${ctx.destPart.label} plays its own voice; taken out`);
       return DROP;
     }
-    if (SONG_WORDS.has(w)) return this.songRule(w, kw, val, ctx);
+    if (isPartSongWord(w)) return this.songRule(w, kw, val, ctx);
     // An FM3 operator track on a channel of its own: another operator's word
     // was the shared patch's, which this channel does not play.
     const op = /\d$/.test(w) && /^FM_/.test(w) ? Number(w.at(-1)) : null;

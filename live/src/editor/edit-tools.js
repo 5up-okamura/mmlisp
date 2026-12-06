@@ -13,7 +13,8 @@ import { resolveSampleEffects } from "../lang/compile/defs.js";
 import { SAMPLE_EFFECTS } from "../audio/sample-fx.js";
 import { waveCurveSteps } from "../lang/compile/voices.js";
 import { dirnamePosix, importKeyOf, isAbsolutePath, resolveSamplePath } from "../lang/compile/imports.js";
-import { MACRO_TARGET_RANGE, WAVE } from "../ir/ranges.js";
+import { WAVE } from "../ir/ranges.js";
+import { rangeOf } from "../ir/words.js";
 import { trackFlow } from "../ir/timing.js";
 import { channelForms, lineStarts, nodeSpan } from "../lang/score-text.js";
 
@@ -591,12 +592,12 @@ function literalSteps(list, starts) {
   return { values, marks, slots };
 }
 
-// A macro keyword's range: the target's (ir/ranges.js MACRO_TARGET_RANGE), or
+// A macro keyword's range: the target's (ir/words.js), or
 // for a relative one a view around 0 wide enough for its values.
 function macroRange(keyword, values) {
   const op = /[+*]$/.exec(keyword)?.[0] ?? null;
   const target = canonicalTarget(keyword.replace(/[+*]$/, ""));
-  const own = MACRO_TARGET_RANGE[target] ?? MACRO_TARGET_RANGE[target?.replace(/\d+$/, "")] ?? null;
+  const own = rangeOf(target);
   const nums = values.filter((v) => v != null);
   const relative = op != null || target in RELATIVE_VIEW;
   if (!relative) return own ? { min: own.min, max: own.max, relative } : null;

@@ -3,9 +3,10 @@
 
 import { VEL_FINE } from "../../ir/levels.js";
 import { waveSteps } from "../../ir/ranges.js";
+import { wordOf, isPcmPoint } from "../../ir/words.js";
 import { compileTimeScalar, makeEvalCtx, readConstNumber, CURVE_NAMES, parseCurveSpec, buildTempoSweepFromCurve, sweepWait, isConstNumberNode, enterTrackSeeds, writeTrackSeed } from "./curves.js";
 import { pushDiag, nodeSrc, atomValue, parseNumberLike, describeNodeToken, pushUnknownDiag, parseIntLike } from "./diag.js";
-import { opSuffix, targetDiag, canonicalTarget, SUPPORTED_TARGETS, PCM_POINT_TARGETS, namedCc, PCM_PITCH_TARGETS, pcmRejectsPitch, targetLacks, trackLacks, PARAM_SET_TARGETS, TARGET_SYMBOLS, macroKeyword, MACRO_TARGETS, SONG_TARGETS, isBodyWord } from "./keywords.js";
+import { opSuffix, targetDiag, canonicalTarget, namedCc, isPitchWord, pcmRejectsPitch, targetLacks, trackLacks, takesInline, takesMacro, symbolsOf, macroKeyword, isBodyWord } from "./keywords.js";
 import { isPerNoteLengthAtom, isRestAtom, isNoteAtom, resolveLengthNode, parseGateFamily, gateInvalid, framesToTicks, isOctShiftAtom, isVelShiftAtom, parseRestLength, parsePerNoteLength, parseLengthToken } from "./length.js";
 import { extractMacroStep, macroTargetGroup, clearMacroTarget, parseMacroSpec, macroOpOk, applyMacroEntryToState } from "./macros.js";
 import { makeShuffle, emitCsmRateEvent, csmRateNow, isPcmModeSymbol, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote } from "./notes.js";
@@ -184,7 +185,7 @@ export function compileChannelBody(
             // a vector is not held for a key-on that may never come.
             // (`:voice` has no `+` / `*`: its reader says so.)
             const known = (isBodyWord(stem.slice(1)) || vals?.has(stem.slice(1))) && !(op && stem === ":voice");
-            const elems = known && keyOnElements(stem === ":shuffle" || target === "SNAP" || target === "WAVE" || target === "LFO_WAVE",
+            const elems = known && keyOnElements(!!wordOf(target)?.list,
               items[i], evalEnv, trackState, makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs));
             const held = holdsVector(trackState, stem);
             if (elems) {
@@ -211,7 +212,11 @@ export function compileChannelBody(
             }
             endWriting(trackState, stem);
           }
-          switch (val) {
+          // A word with a reader of its own that takes + / * reads all
+          // three spellings; any other `+` / `*` is a PARAM's (default).
+          const { stem: head, op: headOp } = opSuffix(val);
+          const entry = wordOf(canonicalTarget(head));
+          switch (!headOp || (entry?.own && entry.ops) ? head : val) {
             case ":voice": {
               // The name written bare, as a word: `:voice kick` ≡ `kick`.
               if (isVoiceName(rawVal))
@@ -222,9 +227,7 @@ export function compileChannelBody(
                   nodeSrc(items[i]), trackName);
               break;
             }
-            case ":oct":
-            case ":oct+":
-            case ":oct*": {
+            case ":oct": {
               // absolute / +add / *multiply against the running octave base; a
               // curve or a vector moves it note by note (§5.4)
               const { op } = opSuffix(val);
@@ -240,9 +243,7 @@ export function compileChannelBody(
               }
               break;
             }
-            case ":seed":
-            case ":seed+":
-            case ":seed*": {
+            case ":seed": {
               // The seed a stochastic curve here takes when it writes none,
               // its draws a stream from here (language.md §11.1). `+` / `*`
               // is on the seed in force: the track's, else the score's.
@@ -263,17 +264,9 @@ export function compileChannelBody(
               break;
             }
             case ":len":
-            case ":len+":
-            case ":len*":
             case ":gate":
-            case ":gate+":
-            case ":gate*":
             case ":gate-cut":
-            case ":gate-cut+":
-            case ":gate-cut*":
-            case ":gate-ratio":
-            case ":gate-ratio+":
-            case ":gate-ratio*": {
+            case ":gate-ratio": {
               // A note's length and its gate (§7.4): `:len`, `:gate` and
               // `:gate-cut` take a length, `:gate-ratio` a ratio — or a curve or
               // a vector of them, read note by note (§5.4). The gate holds the
@@ -342,9 +335,7 @@ export function compileChannelBody(
               break;
             }
             case ":shuffle":
-            case ":shuffle-base":
-            case ":shuffle-base+":
-            case ":shuffle-base*": {
+            case ":shuffle-base": {
               // The grid warp (§5.2): `R` (1..99, 50 = straight) is a pair's
               // first share; `[w1 … wN]` a cycle of N steps in those
               // proportions; `none` (or 0) is straight. A change restarts the
@@ -396,9 +387,7 @@ export function compileChannelBody(
               trackState.shuffleDebt = 0;
               break;
             }
-            case ":vel":
-            case ":vel+":
-            case ":vel*": {
+            case ":vel": {
               // per-note velocity (KEY-ON scoped, sticky): absolute / +add /
               // *multiply against the running vel base (default 15).
               const { op } = opSuffix(val);
@@ -420,9 +409,7 @@ export function compileChannelBody(
               }
               break;
             }
-            case ":csm-rate":
-            case ":csm-rate+":
-            case ":csm-rate*": {
+            case ":csm-rate": {
               if (!trackState.isCsmTrack) {
                 wrongChannel(val, "fm3-csm");
                 break;
@@ -542,9 +529,7 @@ export function compileChannelBody(
                   nodeSrc(node), trackName);
               break;
             }
-            case ":tempo":
-            case ":tempo+":
-            case ":tempo*": {
+            case ":tempo": {
               const valueNode = items[i];
               const { op } = opSuffix(val);
               if (op) {
@@ -688,8 +673,11 @@ export function compileChannelBody(
               // :tempo, whichever track carries it (§8).
               const valDef = vals?.get(stem.slice(1));
               const target = valDef ? `VAL${valDef.slot}` : canonicalTarget(stem);
-              if (!valDef && !SUPPORTED_TARGETS.has(target) &&
-                  !PCM_POINT_TARGETS.has(target)) {
+              // A word this reads: an inline one, or a macro's alone (:keyon,
+              // said below). One with a reader of its own is here only with a
+              // + / * that reader does not take (`:wave+`): no such word.
+              const word = wordOf(target);
+              if (!valDef && !(takesInline(target) || (takesMacro(target) && !word.own))) {
                 // Unrecognized `:keyword` — a typo or a stray track-header option
                 // used mid-body. Fail loudly instead of dropping it silently.
                 pushDiag(
@@ -703,7 +691,7 @@ export function compileChannelBody(
                 break;
               }
               if (
-                PCM_PITCH_TARGETS.has(target) &&
+                isPitchWord(target) &&
                 pcmRejectsPitch(
                   trackState,
                   val,
@@ -724,7 +712,7 @@ export function compileChannelBody(
                 pushDiag(diagnostics, "error", "E_UNSUPPORTED_TARGET", chLacks, nodeSrc(node), trackName);
                 break;
               }
-              if (!valDef && !PARAM_SET_TARGETS.has(target)) {
+              if (!valDef && !takesInline(target)) {
                 // :keyon holds no value: written inline it would be a note, a
                 // rest or a tie. (:vel is the note's own word, above.)
                 pushDiag(
@@ -749,7 +737,7 @@ export function compileChannelBody(
                   trackName, typedDefs);
                 break;
               }
-              if (!op && rawVal === "none" && TARGET_SYMBOLS[target]?.none === undefined) {
+              if (!op && rawVal === "none" && symbolsOf(target).none === undefined) {
                 // Stop a running inline PARAM_SWEEP, freezing the value.
                 push("PARAM_SWEEP_STOP", { target });
                 break;
@@ -759,7 +747,7 @@ export function compileChannelBody(
                 writeLfoTable(val, op, items[i], trackState.target, push, diagnostics, nodeSrc(node), trackName);
                 break;
               }
-              if (PCM_POINT_TARGETS.has(target)) {
+              if (isPcmPoint(target)) {
                 writePcmPoint(target, val, op, items[i], trackState, push,
                   diagnostics, nodeSrc(node), trackName, evalEnv);
                 break;
@@ -1428,10 +1416,9 @@ export function compileChannelBody(
                 // A `:mode` macro on a part whose modes are its mixer's (the
                 // SSG's) steps the mixer.
                 if (target === "NOISE_MODE" && trackState.part?.modes?.tone?.[0] === "SSG_MIX") target = "SSG_MIX";
-                else if (target === "SSG_MIX") target = null; // reached by :mode alone
                 // A keyword that names no target is a typo, as it is inline
                 // (E_UNKNOWN_KEYWORD) — never a macro that silently drops.
-                if (!valDef && !MACRO_TARGETS.has(target)) {
+                if (!valDef && !takesMacro(target)) {
                   pushDiag(diagnostics, "error", "E_MACRO_TARGET",
                     namedCc(target) ?? `${groupSym} is not a macro target (language.md §10 lists them)`,
                     nodeSrc(rest[j]), trackName);

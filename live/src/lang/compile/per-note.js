@@ -23,7 +23,7 @@
 
 import { VEL_FINE } from "../../ir/levels.js";
 import { sampleCurveUnit } from "../../ir/curves.js";
-import { clampForTarget } from "../../ir/ranges.js";
+import { clampForTarget } from "../../ir/words.js";
 import { pushDiag, atomValue } from "./diag.js";
 import { canonicalTarget, opSuffix } from "./keywords.js";
 import { framesToTicks, ticksToFrames, resolveCurveHold, denominatorTicks } from "./length.js";

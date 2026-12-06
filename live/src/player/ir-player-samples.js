@@ -6,6 +6,7 @@
 // A part of IRPlayer (ir-player.js), its methods mixed into the class there:
 // `this` is the player.
 import { pitchToMidi } from "../ir/pitch.js";
+import { isPcmPoint } from "../ir/words.js";
 import { levelOffset, levelSteps, levelGain, VOL_UNITY } from "../ir/levels.js";
 import { KEY_ORDER_EPS_SECS } from "../ir/timing.js";
 import { curveId, curveUnit8, sweepValue, sweepStep } from "../driver/mmb.js";
@@ -14,7 +15,7 @@ import { ROM_SOUND_SEC } from "../machine/chips/rhythm-rom.js";
 import { PCM8_RATE, PCM8_VOICES } from "../machine/chips/msm6258.js";
 import { DDA_RATE, ddaStep } from "../machine/chips/huc6280.js";
 import { dmcRate, dmcRates, dmcLevels, dmcEncode } from "../machine/chips/rp2a03.js";
-import { DDA_HOLD_SEC, DMC_LOAD_LEAD_SECS, PCM_LOOP_MAX, VOICES, PCM_SWEEP_AFTER, PCM_POINT_TARGETS, SWEEP, MACRO, AFTER } from "./ir-player-shared.js";
+import { DDA_HOLD_SEC, DMC_LOAD_LEAD_SECS, PCM_LOOP_MAX, VOICES, PCM_SWEEP_AFTER, SWEEP, MACRO, AFTER } from "./ir-player-shared.js";
 
 // A part's words that set where its next notes play: their range and
 // loop (seconds as heard), each a value of the track's state `st`.
@@ -194,7 +195,7 @@ export const sampleMethods = {
         sweep: (ev, when) => this._sweepWord(ev, when, read(), (v, t) => { if (L.vel !== fit(v)) write(v, t); }),
       };
     }
-    if (PCM_POINT_TARGETS.has(target)) return {
+    if (isPcmPoint(target)) return {
       read: () => this._pcmPointNow?.[`${voice}:${target}`] ?? 0,
       write: (v, t) => {
         (this._pcmPointNow ??= {})[`${voice}:${target}`] = v;

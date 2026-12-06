@@ -7,10 +7,10 @@
 // spacing. Every word written must give one count of taps.
 
 import { sampleCurveUnit } from "../../ir/curves.js";
-import { clampForTarget } from "../../ir/ranges.js";
+import { clampForTarget } from "../../ir/words.js";
 import { readConstNumber, isConstNumberNode, requireCurveFrom } from "./curves.js";
 import { pushDiag, atomValue, parseNumberLike } from "./diag.js";
-import { PAN_MAP } from "./keywords.js";
+import { symbolsOf } from "./keywords.js";
 import { framesToTicks, resolveCurveHold } from "./length.js";
 import { evalValue } from "../mmlisp-eval.js";
 
@@ -77,7 +77,7 @@ function readTapValue(w, kw, vNode, count, env, ctx, form, fail, diagnostics, tr
   // A pan's symbols (left, center, right) are words of the tap, not values
   // the evaluator has: a vector that writes one is read here, numbers beside
   // them. Every other vector is the evaluator's, as anywhere (§7.1).
-  const panWord = (n) => (w.word === "pan" && n?.kind === "atom" && n.value in PAN_MAP ? PAN_MAP[n.value] : null);
+  const panWord = (n) => (w.word === "pan" && n?.kind === "atom" && Object.hasOwn(symbolsOf("PAN"), n.value) ? symbolsOf("PAN")[n.value] : null);
   if (vNode.kind === "list" && vNode.bracket === "[]" && vNode.items.some((n) => panWord(n) !== null)) {
     const list = vNode.items.filter((n) => n.kind !== "comment").map((n) => panWord(n) ?? parseNumberLike(atomValue(n)));
     if (list.some((v) => v === null))
