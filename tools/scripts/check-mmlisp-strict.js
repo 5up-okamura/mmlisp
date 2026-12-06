@@ -658,6 +658,12 @@ async function main() {
       src: "(fm1 :seed [1 2] :seed+ 1 c d)\n(fm3-csm :csm-rate [100 200] :csm-rate* 2 c d)",
       expected: [],
     },
+    {
+      label: "checking a vector draws nothing: a let's noise is drawn by the notes",
+      src: "(def-score :seed 7)\n(fm1 :len 8 (let [k (noise 0..9)] :tl1 [k 3] c c c))",
+      sameAs: "(def-score :seed 7)\n(fm1 :len 8 (let [k (noise 0..9)] :tl1 k c :tl1 3 c :tl1 k c))",
+      expected: [],
+    },
     // Velocity sensitivity (:vel1–:vel4): 0–15, an operator word as any.
     {
       label: "velocity sensitivity accepted",

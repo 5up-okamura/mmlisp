@@ -105,15 +105,18 @@ export function compileChannelBody(
   };
   // A word's vector is said where it is written: each element is read by
   // the word's reader, checking — it says what it would say at a key-on,
-  // and writes and changes nothing. An expression waits for its key-on,
-  // where what it draws is drawn; a `:voice`'s names are said as written.
+  // and writes and changes nothing. An expression, or a `let`'s name for
+  // one, waits for its key-on, where what it draws is drawn; a `:voice`'s
+  // names are said as written.
+  const written = (e) => (e.kind === "atom" ? lookupBound(evalEnv, e.value) === undefined
+    : e.kind === "list" && e.bracket === "[]" && e.items.every(written));
   const checkHeld = (kwNode, elems) => {
     if (opSuffix(atomValue(kwNode)).stem === ":voice") return;
     const { writeWord, writingKeyOn, checking } = trackState;
     Object.assign(trackState, { writingKeyOn: true, checking: true });
     try {
       for (const e of elems)
-        if (e.kind === "atom" || e.bracket === "[]")
+        if (written(e))
           compileChannelBody([kwNode, e], trackState, [], diagnostics, trackName, typedDefs, loopCounter, vals, evalEnv);
     } finally {
       Object.assign(trackState, { writeWord, writingKeyOn, checking });

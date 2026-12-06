@@ -663,7 +663,8 @@ hand would be, so the driver reads nothing new.
 - **An element is said where it is written**: one the word does not take —
   a symbol it has not (`:pan [left bogus]`), a word the channel has not, a
   `+` / `*` its reader refuses — is said at the vector, with or without a
-  note after it. An expression is read, and said, at the note that reads it.
+  note after it. An expression, or a `let`'s name, is read, and said, at
+  the note that reads it.
 - **A key-on** and **the loop's rule** are the ones above: a tie's second
   half, a rest and a tap write nothing, and a loop repeats its first pass's
   writes (`W_LOOP_BAKES`) unless the vector comes round whole.
