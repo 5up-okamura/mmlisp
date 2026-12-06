@@ -14,6 +14,16 @@ const entryOf = (t) => (namedCc(t) ? undefined : wordOf(t));
 
 // What a (macro …) may step: a word's that says so, a value slot.
 export const takesMacro = (t) => !!entryOf(t)?.macro;
+// A word whose value is a list: on every machine (`list: true`), or on one a
+// part of which has the flag `list` names (`:lfo-wave` is the FDS's table of
+// steps there, a waveform on the OPM).
+export const isListWord = (t, machine) => wordOf(t)?.list === true || isPartList(t, machine);
+// A word that is a list on this machine only, a part's (the FDS's table): a
+// macro steps the word's numbers, which this machine's value is not.
+export const isPartList = (t, machine) => {
+  const l = wordOf(t)?.list;
+  return typeof l === "string" && !!machine?.parts?.some((p) => p[l]);
+};
 // What an inline `:word v` writes as a PARAM: every word with no reader of
 // its own but :keyon (it holds no value: inline, a key-on is a note).
 export const takesInline = (t) => !!entryOf(t)?.inline;

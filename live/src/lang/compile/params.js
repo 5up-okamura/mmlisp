@@ -162,13 +162,11 @@ const atomNode = (value) => ({ kind: "atom", value: String(value) });
 // The FDS's `:lfo-wave` (chips/fds.js): its modulation table, 32 of the
 // chip's steps — 0, ±1, ±2, ±4, or `reset` (the counter back to 0) — as a
 // PARAM_SET carrying them (`table`). Elsewhere `:lfo-wave` is the OPM's
-// waveform, and a table there is an error.
+// waveform, which holds a vector as any word does.
 const LFO_TABLE_STEPS = new Set(["0", "1", "2", "4", "-1", "-2", "-4", "reset"]);
 const LFO_TABLE_LEN = 32;
-export function writeLfoTable(sym, op, node, machine, push, diagnostics, src, trackName) {
+export function writeLfoTable(sym, op, node, push, diagnostics, src, trackName) {
   const err = (msg, at = src) => pushDiag(diagnostics, "error", "E_PARAM_VALUE", msg, at, trackName);
-  if (!machine.parts.some((p) => p.lfoTable))
-    return err(`${sym} [steps] is the FDS's modulation table (:target fc, wave1); here ${sym} is saw | square | triangle | noise`);
   if (op) return err(`${sym} is a table; it has no '${op}' form`);
   if (node?.kind !== "list" || node.bracket !== "[]")
     return err(`the FDS's ${sym} is a table of ${LFO_TABLE_LEN} steps: 0, 1, 2, 4, -1, -2, -4 or reset`);

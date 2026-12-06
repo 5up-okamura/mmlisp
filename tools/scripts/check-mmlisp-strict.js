@@ -664,6 +664,24 @@ async function main() {
       sameAs: "(def-score :seed 7)\n(fm1 :len 8 (let [k (noise 0..9)] :tl1 k c :tl1 3 c :tl1 k c))",
       expected: [],
     },
+    // :lfo-wave is a list only where a part has a table (the FDS's): the
+    // OPM's waveform holds a vector as every word does.
+    {
+      label: "x68k :lfo-wave holds a vector of waveforms",
+      src: "(def-score :target x68k)\n(fm1 :len 8 :lfo-wave [saw square] c c c)",
+      sameAs: "(def-score :target x68k)\n(fm1 :len 8 :lfo-wave saw c :lfo-wave square c :lfo-wave saw c)",
+      expected: [],
+    },
+    {
+      label: "x68k :lfo-wave's vector of vectors is a type error",
+      src: "(def-score :target x68k)\n(fm1 :len 8 :lfo-wave [[0] [1]] c c)",
+      expected: ["E_EVAL_TYPE"],
+    },
+    {
+      label: "the FDS's :lfo-wave is a table, so it takes no macro",
+      src: "(def-score :target fc)\n(fds-wave (macro :lfo-wave [0 1 2]) c)",
+      expected: ["E_MACRO_TARGET"],
+    },
     // Velocity sensitivity (:vel1–:vel4): 0–15, an operator word as any.
     {
       label: "velocity sensitivity accepted",

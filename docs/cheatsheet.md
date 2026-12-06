@@ -337,7 +337,7 @@ step 6 dB; voices sum and hard-clip. `:fx` effects, baked in order: `gain`
   saw wraps, harsher, not louder); VGM leaves them out (WAV plays them).
   The Disk System's `fds-wave` plays def-waves (a 32-step one each
   step twice in its 64), its gain 0–32 as `:vel`; its modulation is the
-  song's `:lfo-wave [32 steps of 0 1 2 4 -1 -2 -4 reset]`, `:lfo-pmd 0–63`
+  song's `:lfo-wave [32 steps of 0 1 2 4 -1 -2 -4 reset]` (one value: no macro), `:lfo-pmd 0–63`
   (depth), `:lfo-freq 0–4095` (rate), `:lfo-sync on` its counter back to 0
   at each note. VGM carries it. The MMC5's
   `mmc5-sqr1` / `mmc5-sqr2`: the 2A03's pulses with no sweep (its four

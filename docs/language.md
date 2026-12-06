@@ -657,9 +657,9 @@ hand would be, so the driver reads nothing new.
 - **An element is anything the word takes**: a number, a symbol (`left`,
   `white0`), an expression (`[k (+ k 5)]`), even
   a curve — that note starts the sweep. An expression that yields a vector
-  (`(+ 30 [0 5])`, a `let`'s name) gives its numbers. `:snap`, `:shuffle`
-  and a wave's data are one value written as a list, so theirs is a list of
-  lists.
+  (`(+ 30 [0 5])`, a `let`'s name) gives its numbers. `:snap`, `:shuffle`,
+  a wave's data and the FDS's `:lfo-wave` are one value written as a list,
+  so theirs is a list of lists.
 - **An element is said where it is written**: one the word does not take —
   a symbol it has not (`:pan [left bogus]`), a word the channel has not, a
   `+` / `*` its reader refuses — is said at the vector, with or without a
@@ -3715,7 +3715,9 @@ rough, FM-like timbre. They are song-wide (any track may write them), take
 a value and a curve (`:lfo-freq` and `:lfo-pmd`), and start at 0; a table
 written leaves the counter where it is, and `:lfo-sync on` (§5) puts it back
 to 0 at each key-on. A def names a table (`(def vib [1 1 …])`).
-`:lfo-wave`'s OPM waveforms are `E_PARAM_VALUE` here, a table elsewhere.
+`:lfo-wave`'s OPM waveforms are `E_PARAM_VALUE` here; a table is one
+value, so a vector of tables changes it note by note (§5.4); a macro does
+not step a table (`E_MACRO_TARGET`).
 The chip's volume and modulation envelopes are not the language's. VGM
 carries the FDS (the 2A03's 0xB4, its clock's bit 31), both ways (guide.md
 §23); Play and WAV run

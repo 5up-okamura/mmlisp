@@ -1900,7 +1900,7 @@ class Porter {
     }
     if (kw === ":noise-rate") {
       if (num(val) != null) n.hz = NOISE_CLOCK / Math.max(1, num(val));
-      else this.say(`:noise-rate (a sweep) on ${this.nameOf(ctx.head)}: the ${ctx.destPart.label} has no rate sweep; taken out`);
+      else this.say(`:noise-rate on ${this.nameOf(ctx.head)}: not one number, and the ${ctx.destPart.label} has no rate sweep; taken out`);
       return;
     }
     // :mode
@@ -2014,7 +2014,7 @@ class Porter {
       this.say(`the FDS's modulation is the ${this.to.system}'s LFO: wave2 plays its table's sway at ${p.note} (:vol 0, held), wave1 takes it (:fms), :lfo-freq read with wave2's pitch`);
       let saidTable = false;
       this.lfo = { rule: (w, val, ctx) => {
-        if (num(val) == null && w !== "LFO_WAVE") { this.say(`${w === "LFO_FREQ" ? ":lfo-freq" : ":lfo-pmd"} (a sweep): the ${this.to.system}'s LFO takes a value; taken out`); return { drop: true }; }
+        if (num(val) == null && w !== "LFO_WAVE") { this.say(`${w === "LFO_FREQ" ? ":lfo-freq" : ":lfo-pmd"}: not one number, and the ${this.to.system}'s LFO takes one; taken out`); return { drop: true }; }
         if (w === "LFO_FREQ") return { replace: `:lfo-freq ${fdsFreqAsPce(num(val), p.note)}` };
         if (w === "LFO_PMD") {
           if (ctx.dest !== "wave1") { this.say(`:lfo-pmd on ${this.nameOf(ctx.head)}: the ${this.to.system}'s depth is wave1's :fms (the first one written is at wave1's start); taken out`); return { drop: true }; }
@@ -2472,7 +2472,7 @@ class Porter {
     if (/^LFO_/.test(w)) {
       const what = w === "LFO_WAVE" ? "wave" : w === "LFO_FREQ" ? "rate" : "depth";
       this.say(this.from.name === "x68k" && this.toHas("LFO_RATE")
-        ? `${kw}${n == null ? " (a sweep)" : ""}: the OPM's LFO ${what}; the OPN's LFO is a triangle at :lfo-rate's eight rates, its depth each voice's :fms / :ams — taken out`
+        ? `${kw}: the OPM's LFO ${what}; the OPN's LFO is a triangle at :lfo-rate's eight rates, its depth each voice's :fms / :ams — taken out`
         : `${kw}: the ${this.to.system} has no LFO; taken out`);
       return DROP;
     }
@@ -2484,7 +2484,7 @@ class Porter {
       }
       const noise = this.toPart("noise");
       const how = noiseModel(noise) === "pitch" ? "its rate is each noise note's pitch" : noiseModel(noise) === "mode" ? "its rate is the noise track's :mode" : "it has no rate sweep";
-      this.say(`:noise-rate ${n ?? "(a sweep)"} on ${ctx.head ? this.nameOf(ctx.head) : "a def"}: the ${this.to.system}'s noise — ${how}; taken out`);
+      this.say(`:noise-rate ${n ?? "(not one number)"} on ${ctx.head ? this.nameOf(ctx.head) : "a def"}: the ${this.to.system}'s noise — ${how}; taken out`);
       return DROP;
     }
     this.say(`${kw}: the ${this.to.system} has none; taken out`);

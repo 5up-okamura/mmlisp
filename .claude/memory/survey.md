@@ -32,7 +32,7 @@ The table the code does not have (probed by compiling each form; Y = accepted, N
 | :snap, :lfo-sync, :env-semi / :env-detune, :prog / :bank / :bend-range | Y | Y (:snap: list of lists) | Y | Y | Y | Y | Y | snap none (0) and its class list, lfo-sync on / off, env-semi / -detune none (0) |
 | PCM points (:pcm-* :loop-*) | length | Y | Y, needs :from | N | N | N | N | none |
 | :mode | N (number refused) | Y | N | Y (numbers and symbols) | accidental on md noise | accidental | N | the part's symbols only |
-| :lfo-wave | Y | N ([..] is always the FDS table) | Y | N | Y | Y | Y | saw square triangle noise |
+| :lfo-wave | Y | Y (FDS: its table, a list of tables) | Y | Y (FDS: N, a table) | Y | Y | Y | saw square triangle noise |
 | :tempo | Y | Y | Y | N | only while holding a vector | N | N | N |
 | :seed, :shuffle-base | Y | Y | N | N | only while holding a vector | N | N | N |
 | :shuffle | Y | list of lists | N (ruled) | N | N | N | N | none |
@@ -57,15 +57,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 ### found 2026-12-05 — the MIDI plan reads :snap and :bend-range at a note's on [unbuilt]
 
 - midi-plan.js takes a note's mask at its on (`lineAt(snap, n.on)`) and scales its bends by the range then: a `:snap` or `:bend-range` moved under a sounding note (an inline write, a sweep, a macro's later step) does not move that note's bend, where the chip players move the sounding note at once (language.md §5.3).
-
-### lang-words 18 — :lfo-wave [...] is the FDS's table on every machine [history ✗]
-
-- Where: live/src/lang/compile/track.js:188, 684-688;  live/src/lang/compile/params.js:143-165
-- Rule: Every word holds a vector (language.md §5.4, ruled 2026-12-03).
-- Exception: On x68k `:lfo-wave [saw square]` is E_PARAM_VALUE ('[steps] is the FDS's modulation table'), so the OPM's waveform cannot step note by note; LFO_WAVE is `listValued` by target name, not by machine.
-- Evidence: The FDS's table is a list (chips/fds.js, part.lfoTable); the refusal elsewhere is that reading leaking past its chip.
-- Proposal: listValued from the part (`lfoTable`), so on a machine without one `[..]` is the vector rule; the FDS keeps list-of-lists.
-- Check: Behaviour holds (x68k `:lfo-wave [saw square]` and `[[saw] [square]]` are E_PARAM_VALUE; a symbol, a number, `+`, a sweep and none pass). The purpose is wrong: only the FDS's list value is the chip's. The refusal on a machine with no table serves no chip — it is the FDS reader (track.js:684-688, by target name) predating the 2026-12-03 'every word holds a vector' ruling. The proposal (listValued from part.lfoTable) stands.
 
 ### lang-words 19 — :mode is symbol-only inline, numeric in a macro, and :mode+ falls through [history]
 

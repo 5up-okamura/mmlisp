@@ -79,7 +79,7 @@ const LANGUAGE_WORDS = [
   { kw: ":lfo-freq", word: "LFO_FREQ", min: 0, max: 255, ...BOTH, song: true },
   { kw: ":lfo-pmd", word: "LFO_PMD", min: 0, max: 127, ...BOTH, song: true },
   { kw: ":lfo-amd", word: "LFO_AMD", min: 0, max: 127, ...BOTH, song: true },
-  { kw: ":lfo-wave", word: "LFO_WAVE", min: 0, max: 3, ...BOTH, song: true, list: true,
+  { kw: ":lfo-wave", word: "LFO_WAVE", min: 0, max: 3, ...BOTH, song: true, list: "lfoTable",
     symbols: { saw: 0, square: 1, triangle: 2, noise: 3 } },
   { kw: ":lfo-sync", word: "LFO_SYNC", min: 0, max: 1, ...BOTH, symbols: { off: 0, on: 1 } },
   // fm8's :mode on the OPM: 0 tone, 1 noise (chips/ym2151.js)
