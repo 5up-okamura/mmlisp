@@ -279,8 +279,8 @@
                     title="Instruments at the cursor: FM voices (.dmp .fui .tfi .vgi .opni), OPM voice banks (.opm), mucom88 voice / PCM banks (.dat .bin), SoundFont drums (.sf2), samples (.wav)"><svg class="menu-icon" aria-hidden="true"><use href="#mi-piano"/></svg><span>Instruments…</span></button>
             <div class="menu-sep"></div>
             <div class="menu-label">Resynthesis</div>
-            <button class="menu-item" data-needs="formants" onclick="importResynth();closeMenus()"><svg class="menu-icon" aria-hidden="true"><use href="#mi-record_voice_over"/></svg><span>Audio as Formants…</span></button>
-            <button class="menu-item" data-needs="kind:fm" onclick="importAudioAsFmVoice();closeMenus()"><svg class="menu-icon" aria-hidden="true"><use href="#mi-sine"/></svg><span>Audio as FM Voice…</span></button>
+            <button class="menu-item" id="audioFormantsMenu" role="menuitemcheckbox" aria-checked="false" data-needs="formants" onclick="openAudioSession('formants');closeMenus()"><svg class="menu-icon" aria-hidden="true"><use href="#mi-record_voice_over"/></svg><span>Audio as Formants…</span><span class="menu-item-shortcut"></span></button>
+            <button class="menu-item" id="audioFmVoiceMenu" role="menuitemcheckbox" aria-checked="false" data-needs="kind:fm" onclick="openAudioSession('fmvoice');closeMenus()"><svg class="menu-icon" aria-hidden="true"><use href="#mi-sine"/></svg><span>Audio as FM Voice…</span><span class="menu-item-shortcut"></span></button>
             <div class="menu-sep"></div>
             <div class="menu-label">ROMs</div>
             <button class="menu-item" data-needs="part:rhythm" onclick="chooseRhythmRom();closeMenus()"
@@ -821,23 +821,6 @@
     </div>
   </div>
 
-  <!-- File > Import > Audio as FM Voice: the search's candidates to hear and
-       choose; the page stays live under it, so the keys play the one chosen
-       (importAudioAsFmVoiceFromFile) -->
-  <div id="fmVoiceModal" class="modal-overlay fmv-overlay" hidden>
-    <div class="modal fmv-modal" role="dialog" aria-labelledby="fmvTitle">
-      <div class="modal-title" id="fmvTitle"></div>
-      <div class="import-summary" id="fmvSummary"></div>
-      <div class="fmv-progress" id="fmvProgress"><div class="fmv-progress-bar" id="fmvProgressBar"></div></div>
-      <div class="fmv-rows" id="fmvRows"></div>
-      <div class="import-summary fmv-note" id="fmvNote"></div>
-      <div class="modal-actions">
-        <button class="tb-btn" id="fmvCancel">Cancel</button>
-        <button class="tb-btn" id="fmvInsert" disabled>Insert</button>
-      </div>
-    </div>
-  </div>
-
   <!-- Edit > Logical Editor: a panel beside the editor, so the matches it
        marks stay in view (openLogicalEditor) -->
   <div id="logicalModal" class="modal-overlay logical-overlay" hidden>
@@ -948,6 +931,36 @@
         <button class="tb-btn" id="itLast" type="button" onclick="lastImportTiming()" disabled title="This song's settings from the last time it was set">Last settings</button>
         <button class="tb-btn" id="itReset" type="button" onclick="resetImportTiming()" disabled>As imported</button>
       </div>
+      </div>
+    </section>
+    <!-- File > Import > Audio as …: the recording kept, heard and set until
+         Insert (openAudioSession); its data-menu is the entry it came from -->
+    <section id="audioTool" class="rack-section temporary-tool logical-tool audio-tool" data-menu="audioFormantsMenu" hidden aria-labelledby="audioTitle">
+      <div class="rack-title rack-title-row" tabindex="0" role="button" aria-expanded="true" aria-controls="audioBody">
+        <span id="audioTitle">Audio as …</span>
+        <button class="tool-close" type="button" aria-label="Close" onclick="event.stopPropagation();closeAudioSession()">×</button>
+      </div>
+      <div class="rack-body" id="audioBody">
+        <div class="vec-axis"><span id="audioInfo"></span><span id="audioReadout"></span></div>
+        <canvas id="audioCanvas" class="vec-canvas pcm-canvas audio-strip"></canvas>
+        <div class="vec-axis pcm-foot"><span id="audioRange"></span>
+          <button type="button" class="tb-btn tb-small" id="audioPlaySource"
+            title="The recording's range, after its effects">▶ Source</button></div>
+        <div class="fx-bar">
+          <span class="fx-tabs" id="audioFxTabs"></span>
+          <select class="fx-add" id="audioFxAdd" aria-label="Add an effect"
+            title="An effect on the recording before it is read: after the tab open, else at the end"><option value="">+ Effect</option></select>
+        </div>
+        <div class="fx-body" id="audioFxBody" hidden></div>
+        <div class="import-fields" id="audioFields"></div>
+        <div class="fmv-progress" id="audioProgress" hidden><div class="fmv-progress-bar" id="audioProgressBar"></div></div>
+        <div class="le-status" id="audioStatus"></div>
+        <div class="fmv-rows" id="audioRows"></div>
+        <div class="modal-actions">
+          <button class="tb-btn" id="audioRun" type="button" onclick="runAudioSession()">Search</button>
+          <button class="tb-btn" id="audioPlayResult" type="button" onclick="playAudioResult()" title="The result alone">▶ Result</button>
+          <button class="tb-btn" id="audioInsert" type="button" onclick="insertAudioSession()" disabled title="At the cursor; closes this">Insert</button>
+        </div>
       </div>
     </section>
   </div>

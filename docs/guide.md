@@ -1983,13 +1983,28 @@ than approximating:
 
 ### Resynthesizing a recording on FM3
 
+Both resyntheses below open a session rather than a dialog: at the end of
+the panel's Params, beside the editor, or over it on a phone. The recording
+is read once and kept until the session closes, so a result that does not
+please is set again and heard again, not read again from its file. Its wave
+is a strip whose two handles drag the range that is read, its seconds under
+it; **▶ Source** plays that range. Effects go on the recording before it is
+read, as tabs under the strip — the same effects, tabs and controls as a
+sample's `:fx` (the sample editor, above): a `hpf` to clear a rumble, a
+`normalize`, a `comp` to even a phrase out. **Insert** puts the result at the
+cursor and closes the session, and so do × and Escape, without inserting.
+The menu item shows ✓ while its session is open, and choosing it again
+closes it.
+
 `File > Import > Audio as Formants…` reads any recording — WAV, or whatever the
 browser decodes (MP3, AAC / M4A, FLAC, Ogg, Opus) — as four formant tracks
 (language §15): every 60 Hz frame gets a loudness, a pitch and the four peaks
 of its spectral envelope, and each peak becomes one `fm3-N` track — a note
 per phrase with a `:pitch` table for its frequency and a `:vol` table for its
 level, one value a frame — while the frames that hiss rather than buzz become
-bursts on the `noise` track. The dialog chooses the synthesis:
+bursts on the `noise` track. The session chooses the synthesis, and the
+result is built again at every change; **▶ Result** plays it alone, each
+phrase at its own length:
 
 - **CSM** — a note-less `(fm3-csm formant)`, the operators as the formants
   and an `fm3-csm-rate` track as the voice, its rate the recording's pitch
@@ -2048,15 +2063,17 @@ pitch and the loudness contour are read first; then every algorithm is
 searched side by side (in as many workers as the computer has cores), and the
 best three are refined.
 
-A modal lists the recording and the three candidates, nearest first. ▶ plays
-one against the recording at the same loudness, and the keyboard — on screen
-or MIDI — plays the one chosen on the chip, so you can hear it across the
-range before deciding. **Insert** puts it at the cursor as a `def-fm` named
-after the file; a comment says the note it was read at. The page stays live
-under the modal.
+Its session (above) reads the range as one note when **Search** is
+pressed, and lists the recording as read and the three candidates, nearest
+first. ▶ plays one against the recording at the same loudness, and the
+keyboard — on screen or MIDI — plays the one chosen on the chip, so you can
+hear it across the range before deciding. A change to the range or the
+effects drops the candidates: they were of another sound, and Search finds
+new ones. **Insert** puts the one chosen at the cursor as a `def-fm` named
+after the file; a comment says the note it was read at.
 
-Give it one note, from its start, with little else under it: the first 0.8 s
-is read. Simple tones (bass, electric piano, bell, organ) come close; a
+Give it one note, the range from its start, with little else under it: the
+range's first 0.8 s is read. Simple tones (bass, electric piano, bell, organ) come close; a
 complex one (strings, a voice) comes out as a starting point to adjust. A
 search takes some 10–20 seconds.
 

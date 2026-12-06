@@ -299,7 +299,9 @@ export function defaultResynthOptions(a, width = "held", target = "md") {
 /**
  * @param {ReturnType<typeof analyzeSound>} a
  * @param {{ mode, pitchHz, width, noiseDb, comp, start, end, target }} opts
- * @returns {{ source: string, warnings: string[] }}
+ * @returns {{ source: string, warnings: string[], section: string, channels: string[], longest: number }}
+ *   section: the def the tracks are, written last as its call; channels: its
+ *   tracks; longest: its longest phrase, in frames
  */
 export function resynthToMmlisp(a, opts, fileName = "sound.wav") {
   const o = { ...defaultResynthOptions(a), ...opts };
@@ -479,5 +481,9 @@ export function resynthToMmlisp(a, opts, fileName = "sound.wav") {
     (defBlock ? defBlock + "\n\n" : "") +
     (opm || waves ? "" : csm ? `(fm3-csm formant)\n` : `(fm3 formant)\n`) +
     sectionDef;
-  return { source, warnings };
+  // What a listener needs to play it alone: the section's channels, and its
+  // longest phrase, a length every note can take and play through.
+  const channels = [...(opm ? ["fm1"] : [0, 1, 2, 3].map((s) => (waves ? `wave${s + 1}` : `fm3-${s + 1}`))),
+    ...(csm ? ["fm3-csm-rate"] : []), v.noise];
+  return { source, warnings, section, channels, longest: Math.max(0, ...segs.map(([p, q]) => q - p)) };
 }

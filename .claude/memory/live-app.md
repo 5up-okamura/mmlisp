@@ -301,31 +301,9 @@ register log and MIDI is byte for byte (how `:gate-ratio` was checked).
 The survey is wide: fanning it out a layer an agent is the user's to ask
 for ("use a workflow"), not ours to start.
 
-## Audio import and sample effects in the panel — agreed, not built (2026-12-05)
+## Sample effects in the panel — what waits
 
-- **File > Import > Audio as … becomes a session**: the decoded audio and
-  the settings are kept, the result is heard, then inserted — today a
-  result the user dislikes means picking the file again. On a PC it is in
-  the panel (the editor stays in view, so the cursor picks where Insert
-  writes), on a phone a modal with the same controls, as the Logical Editor
-  is split. The test for panel or modal is the user's: does the editor have
-  to be seen. The session holds the panel until Insert or close, and Insert
-  closes it. A pre-effect chain on the source is `:fx`'s own table and tabs
-  (sample-fx.js runs on float).
-- **Two entries, one frame**: Formants and FM Voice stay two menu items,
-  each a session with its own settings — a tone for one note and a
-  formant phrase are different aims, and a user who knows which is not made
-  to switch. What they share is the frame: the file kept, the pre-effects,
-  the two plays, Insert.
-- **What is heard**: the result alone (a timbre is being judged, not a
-  mix), and the source after the pre-effects, one button each. Formants
-  rebuild on every change; the FM voice search runs on a button.
-- **The range** is dragged on a low strip of the wave (lower than a
-  def-pcm's), its seconds shown under it; the From / To inputs go.
-- A dropped audio file stays what it is: a WAV a sample, never this.
-- **Its controls show by mode**: a CSM-only parameter is shown while no CSM
-  is chosen today; a control is there only when the chosen mode uses it.
-- The `:fx` tabs under a def-pcm's wave are built (app.js `syncPcmFx`,
-  edit-tools.js `fxChainOf`; guide.md says how they work); the session's
-  pre-effects reuse them. Reorder by drag and drop waits (the app's first),
-  and a bypass would be the language's to add first, and is not asked for.
+- The `:fx` tabs (a def-pcm's, and Audio as …'s pre-effects: app.js
+  `syncFxTabs`) have no reorder: drag and drop would be the app's first,
+  and waits. A bypass would be the language's to add first, and is not
+  asked for.

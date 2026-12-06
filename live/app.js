@@ -1859,102 +1859,17 @@ import { channelForms } from './src/lang/score-text.js';
       return { data, sampleRate: buf.sampleRate };
     }
 
-    // A recording resynthesized on FM3 (import-resynth.js, language.md §15): its four
-    // spectral peaks as fm3-N tracks, inserted at the cursor like an
-    // instrument — CSM with the operators as formants and the rate track as
-    // the voice, or sine waves on them. A phrase is a note on every track with
-    // no length of its own: the score's :len places it.
-    async function importResynth() {
-      let file;
-      try {
-        file = await pickFileWithInput(resynthAudioTypes());
-      } catch (e) {
-        if (e && e.name === 'AbortError') return;
-        log(`Resynthesis failed: ${e?.message || e}`, 'err');
-        return;
-      }
-      await importResynthFromFile(file);
-    }
-
-    async function importResynthFromFile(file) {
-      try {
-        const blank = editorView.state.doc.toString().trim() === '';
-        const res = await importResynthBytes(new Uint8Array(await file.arrayBuffer()), file.name, blank);
-        if (!res) return; // cancelled in the dialog
-        insertImportedInstruments(res.source, res.warnings, `Resynthesized ${file.name}`, { tag: 'Resynthesis' });
-      } catch (e) {
-        log(`Resynthesis failed: ${e?.message || e}`, 'err');
-      }
-    }
-
     // The machine of the score an import goes into: the last good build's, or
     // md for an empty document (which has no def-score yet).
     function blankScoreTarget(blank) {
       return blank ? 'md' : targetProfile(_lastGoodIR?.metadata?.target).name;
     }
 
-    async function importResynthBytes(bytes, fileName, blank = true) {
-      const { data, sampleRate } = await decodeAudioFile(bytes, fileName);
-      const a = analyzeSound(data, sampleRate);
-      // For the score it goes into, as the machine sings them
-      // (import-resynth.js FORMANT_VOICES): FM3's modes are the YM2612's and
-      // the YM2608's; elsewhere sine waves. A machine with none (the Game
-      // Boy's one wave, fc's; the menu is disabled there) a drop says so.
-      const target = blankScoreTarget(blank);
-      const prof = targetProfile(target);
-      const voice = formantVoice(prof);
-      if (!voice)
-        throw new Error(`the ${prof.system ?? target} has no channels the formants sing on: a 4-op FM or wave1–wave4`);
-      const fm3 = voice.voice === 'fm3';
-      const def = defaultResynthOptions(a, 'held', target);
-      const fields = [
-        // CSM is FM3's: elsewhere the sine waves are all there is to set.
-        ...(fm3 ? [
-          { key: 'mode', label: 'Synthesis', type: 'select', value: def.mode, choices: RESYNTH_MODES },
-          { key: 'pitchHz', label: 'Buzz pitch (Hz)', type: 'number', value: def.pitchHz,
-            hint: `0 = the recording’s, phrase by phrase` + (a.pitchHz ? ` (about ${Math.round(a.pitchHz)} Hz)` : '') + ' · CSM only' },
-          { key: 'width', label: 'Formant width', type: 'select', value: def.width, choices: RESYNTH_WIDTHS, hint: 'CSM only: how fast each ring decays' },
-        ] : []),
-        { key: 'noiseDb', label: 'Consonants (dB)', type: 'number', value: def.noiseDb,
-          hint: 'the noise track against the formants' + (fm3 ? ' — a shorter ring wants it lower (ringing −8, wide −10)' : '') },
-        { key: 'start', label: 'From (s)', type: 'number', value: def.start },
-        { key: 'end', label: 'To (s)', type: 'number', value: def.end },
-      ];
-      const got = await showImportDialog({
-        title: `Import ${fileName}`,
-        summary: `${a.duration.toFixed(1)} s at ${sampleRate} Hz · ${a.segments.length} phrase${a.segments.length === 1 ? '' : 's'}` +
-          (a.pitchHz ? ` · pitch about ${Math.round(a.pitchHz)} Hz` : '') +
-          `. Four formants, one a frame, ${voice.about} — inserted at the cursor.`,
-        fields,
-      });
-      if (!got) return null;
-      const f = got.fields;
-      return resynthToMmlisp(a, {
-        mode: f.mode ?? def.mode, pitchHz: Math.max(0, +f.pitchHz || 0), width: f.width ?? def.width, noiseDb: +f.noiseDb || 0,
-        comp: def.comp, start: Math.max(0, +f.start || 0), end: +f.end || def.end, target,
-      }, fileName);
-    }
-
-    // A recording's note as an FM voice (voice-estimate.js): the search runs
-    // in a pool of workers — stage 1's eight algorithms side by side, then the
-    // best three twice each with different seeds where the pool has room —
-    // and the modal lists the three candidates to hear against the recording
-    // and play on the keys before one goes in at the cursor as a def-fm.
-    let _fmVoiceAudition = null; // { name, regs } the keys play while the modal is open
-    let _fmVoiceRun = null; // the open search: { close } — a second import closes the first
-    let _fmVoicePlaying = null; // the buffer source the modal's ▶ plays
-
-    async function importAudioAsFmVoice() {
-      let file;
-      try {
-        file = await pickFileWithInput(resynthAudioTypes());
-      } catch (e) {
-        if (e && e.name === 'AbortError') return;
-        log(`FM voice failed: ${e?.message || e}`, 'err');
-        return;
-      }
-      await importAudioAsFmVoiceFromFile(file);
-    }
+    // Audio as FM Voice's search runs in a pool of workers — stage 1's eight
+    // algorithms side by side, then the best three twice each with different
+    // seeds where the pool has room (openAudioSession, runAudioSession).
+    let _fmVoiceAudition = null; // { name, regs } the keys play while a candidate is chosen
+    let _fmVoicePlaying = null; // the buffer source a ▶ of Audio as … plays
 
     function fmVoicePool() {
       const n = Math.max(2, Math.min(8, (navigator.hardwareConcurrency || 4) - 1));
@@ -1977,134 +1892,22 @@ import { channelForms } from './src/lang/score-text.js';
       try { _fmVoicePlaying?.stop(); } catch (_) {}
       _fmVoicePlaying = null;
     }
-    // A note as WebAudio plays it, at the level `rms` (the recording and the
-    // candidates side by side at one loudness).
-    function fmVoicePlay(data, rate, rms) {
+    // A sound as WebAudio plays it: at the level `rms` when given (the
+    // recording and the candidates side by side at one loudness), else as it is.
+    function fmVoicePlay(data, rate, rms = null) {
       fmVoiceStop();
-      if (!audioCtx) return;
+      if (!audioCtx || !data.length) return;
       let s = 0; for (const v of data) s += v * v;
       const own = Math.sqrt(s / Math.max(1, data.length)) || 1;
       const buf = audioCtx.createBuffer(1, data.length, rate);
       buf.getChannelData(0).set(data);
       const src = audioCtx.createBufferSource(), gain = audioCtx.createGain();
       src.buffer = buf;
-      gain.gain.value = Math.min(4, rms / own);
+      gain.gain.value = rms == null ? 1 : Math.min(4, rms / own);
       src.connect(gain).connect(audioCtx.destination);
       src.onended = () => { if (_fmVoicePlaying === src) _fmVoicePlaying = null; };
       src.start();
       _fmVoicePlaying = src;
-    }
-
-    async function importAudioAsFmVoiceFromFile(file) {
-      const modal = document.getElementById('fmVoiceModal');
-      const $ = (id) => document.getElementById(id);
-      const rows = $('fmvRows'), insert = $('fmvInsert'), bar = $('fmvProgressBar');
-      let data, sampleRate;
-      try {
-        ({ data, sampleRate } = await decodeAudioFile(new Uint8Array(await file.arrayBuffer()), file.name));
-      } catch (e) {
-        log(`FM voice failed: ${e?.message || e}`, 'err');
-        return;
-      }
-      await initAudio();
-      _fmVoiceRun?.close();
-      $('fmvTitle').textContent = `FM Voice from ${file.name}`;
-      $('fmvSummary').textContent = 'Reading the note…';
-      $('fmvNote').textContent = '';
-      rows.replaceChildren();
-      insert.disabled = true;
-      bar.style.width = '0%';
-      $('fmvProgress').hidden = false;
-      modal.hidden = false;
-      const pool = fmVoicePool();
-      const run = { cancelled: false, close: null };
-      _fmVoiceRun = run;
-      let chosen = null, candidates = [], prep = null;
-      const close = run.close = () => {
-        run.cancelled = true;
-        pool.close();
-        fmVoiceStop();
-        _fmVoiceAudition = null;
-        if (_fmVoiceRun === run) _fmVoiceRun = null;
-        updateKeyboardUiState();
-        modal.hidden = true;
-        modal.removeEventListener('keydown', onKey);
-      };
-      const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
-      modal.addEventListener('keydown', onKey);
-      $('fmvCancel').onclick = close;
-      $('fmvCancel').focus(); // Esc reaches the modal
-      insert.onclick = () => {
-        if (!chosen) return;
-        // a noise's voice keeps the note it was found at as :key, whichever search found it
-        const def = patchToDef(chosen.patch, file.name, chosen.note, file.name, prep.noisy);
-        close();
-        insertImportedInstruments(def, [], `FM voice from ${file.name}: alg ${chosen.patch.alg}`, { tag: 'FM Voice' });
-      };
-      try {
-        prep = await pool.run('prepare', { data, sampleRate });
-        if (run.cancelled) return;
-        const NAMES = ['c', 'c+', 'd', 'd+', 'e', 'f', 'f+', 'g', 'g+', 'a', 'a+', 'b'];
-        // a noise has no pitch: each candidate plays at the note its search found (:key)
-        const note = prep.noisy ? 'no pitch (a noise)' : `${NAMES[prep.pitch.midi % 12]}${Math.floor(prep.pitch.midi / 12) - 1}` +
-          (prep.pitch.cents ? ` ${prep.pitch.cents > 0 ? '+' : ''}${prep.pitch.cents}¢` : '');
-        const dur = prep.target.length / FM_MODEL_RATE;
-        let s = 0; for (const v of prep.target) s += v * v;
-        const rms = Math.min(0.25, Math.sqrt(s / prep.target.length) || 0.1);
-        const read = prep.noisy ? `${dur.toFixed(2)} s, ${note}` : `${dur.toFixed(2)} s read at ${note}`;
-        $('fmvSummary').textContent = `${read}. Searching the eight algorithms${prep.noisy ? ', as a noise and as a pitch' : ''}…`;
-        // the recording's row, playable at once
-        const row = (label, onPlay) => {
-          const r = document.createElement('div');
-          r.className = 'fmv-row';
-          const b = document.createElement('button');
-          b.className = 'tb-btn fmv-play'; b.textContent = '▶'; b.title = 'Play';
-          b.onclick = (e) => { e.stopPropagation(); onPlay(); };
-          const t = document.createElement('span'); t.textContent = label;
-          r.append(b, t);
-          rows.append(r);
-          return r;
-        };
-        row('the recording', () => fmVoicePlay(prep.target, FM_MODEL_RATE, rms));
-        const tasks = searchTasks(prep);
-        const total = tasks.length + 3 * Math.max(1, Math.floor(pool.size / 3));
-        let done = 0;
-        const tick = () => { done++; bar.style.width = `${Math.round((100 * done) / total)}%`; };
-        const s1 = await Promise.all(tasks.map((args) => pool.run('search', args).then((r) => { tick(); return r; })));
-        if (run.cancelled) return;
-        $('fmvSummary').textContent = `${read}. Refining the best three…`;
-        const seeds = Array.from({ length: Math.max(1, Math.floor(pool.size / 3)) }, (_, i) => i + 1);
-        candidates = await Promise.all(refineTasks(prep, s1, 3).map(async (args) => {
-          const tries = await Promise.all(seeds.map((seed) =>
-            pool.run('refine', { ...args, seed }).then((r) => { tick(); return r; })));
-          return tries.sort((a, b) => a.d - b.d)[0];
-        }));
-        if (run.cancelled) return;
-        pool.close();
-        candidates = rankCandidates(prep, candidates);
-        $('fmvProgress').hidden = true;
-        $('fmvSummary').textContent = `${read}. Three candidates, nearest first: ▶ hears one against the recording, and the keys play the one chosen` +
-          (prep.noisy ? ' — c4 as found, each at its own :key.' : '.');
-        const pick = (c, r) => {
-          chosen = c;
-          for (const x of rows.querySelectorAll('.fmv-row')) x.classList.toggle('chosen', x === r);
-          _fmVoiceAudition = { name: `candidate alg ${c.patch.alg}`, regs: patchToRegs(c.patch, prep.noisy ? c.note.midi : undefined) };
-          updateKeyboardUiState();
-          insert.disabled = false;
-        };
-        candidates.forEach((c, i) => {
-          const sound = renderModel(c.patch, c.note.midi, c.note.cents, dur, dur);
-          const r = row(`${i + 1} · alg ${c.patch.alg} · fb ${c.patch.fb} · ${c.d.toFixed(1)} dB`, () => { pick(c, r); fmVoicePlay(sound, FM_MODEL_RATE, rms); });
-          r.classList.add('fmv-candidate');
-          r.onclick = () => pick(c, r);
-          if (i === 0) pick(c, r);
-        });
-        $('fmvNote').textContent = 'The search compares spectra; the ear decides. dB is how far a candidate lies from the recording.';
-      } catch (e) {
-        if (run.cancelled) return;
-        close();
-        log(`FM voice failed: ${e?.message || e}`, 'err');
-      }
     }
 
     // A SoundFont's drum kit, by role name (import-sf2.js). A file with several
@@ -2796,7 +2599,7 @@ import { channelForms } from './src/lang/score-text.js';
       (mobile ? leEl('logicalModal') : leEl('temporaryTools')).append(tool);
       tool.setAttribute('role', mobile ? 'dialog' : 'region');
     }
-    const anyTemporaryTool = () => !logicalTool.hidden || !timingTool.hidden;
+    const anyTemporaryTool = () => !logicalTool.hidden || !timingTool.hidden || !audioTool.hidden;
     function setTemporaryToolVisible(tool, open) {
       tool.hidden = !open;
       const menu = leEl(tool.dataset.menu);
@@ -2822,7 +2625,7 @@ import { channelForms } from './src/lang/score-text.js';
     }
     // Keep the same form and values through a desktop/phone width change.
     toolMedia.addEventListener('change', () => {
-      for (const tool of [logicalTool, timingTool]) {
+      for (const tool of [logicalTool, timingTool, audioTool]) {
         if (tool.hidden) continue;
         const focus = document.activeElement;
         placeTemporaryTool(tool);
@@ -3027,6 +2830,391 @@ import { channelForms } from './src/lang/score-text.js';
       const title = e.currentTarget;
       logicalTool.classList.toggle('collapsed');
       title.setAttribute('aria-expanded', String(!logicalTool.classList.contains('collapsed')));
+    });
+
+    // ---- File > Import > Audio as … (import-resynth.js, voice-estimate.js) ----
+    // A session: the recording is read once and kept, its range dragged on a
+    // strip and effects put on it before it is read (sample-fx.js, the :fx
+    // tabs'), so a result that does not please is set and heard again, not
+    // read again from its file. Formants rebuild on every change; the FM voice
+    // search runs on Search. ▶ Source plays the range after its effects, ▶ the
+    // result alone; Insert puts it at the cursor and closes the session. A
+    // temporary tool: the end of Params on a PC, where the editor stays in view
+    // and the cursor says where Insert writes; a modal on a phone.
+    const audioTool = leEl('audioTool');
+    let _audio = null; // the open session
+    const AUDIO_FX_UI = { tabs: leEl('audioFxTabs'), body: leEl('audioFxBody'), add: leEl('audioFxAdd') };
+    const AUDIO_MIN_MS = 20; // the shortest range a drag leaves
+    const _audioStrip = new PcmEditor(leEl('audioCanvas'), {
+      onDrag: (handle, ms, done) => {
+        const a = _audio;
+        if (!a?.src || (handle !== 'start' && handle !== 'end')) return;
+        const [from, to] = audioRange(a);
+        if (handle === 'start') a.from = Math.max(0, Math.min(Math.round(ms), to - AUDIO_MIN_MS));
+        else a.to = Math.min(a.dur, Math.max(Math.round(ms), from + AUDIO_MIN_MS));
+        if (a.to >= a.dur) a.to = null; // at the end: it follows the end
+        const [f, t] = audioRange(a);
+        _audioStrip.points = { start: f, end: t, loopStart: f, loopEnd: t };
+        _audioStrip.draw();
+        showAudioRange(a);
+        if (done) audioChanged('range');
+      },
+      onHover: (text) => { leEl('audioReadout').textContent = text; },
+    });
+    // The range in ms of the source after its effects: `to` null is its end.
+    const audioRange = (a) => {
+      const to = a.to == null ? a.dur : Math.min(a.to, a.dur);
+      return [Math.min(a.from, Math.max(0, to - AUDIO_MIN_MS)), to];
+    };
+    const audioSlice = (a) => {
+      const [f, t] = audioRange(a);
+      return a.src.subarray(Math.floor((f / 1000) * a.rate), Math.ceil((t / 1000) * a.rate));
+    };
+    function showAudioRange(a) {
+      const [f, t] = audioRange(a);
+      leEl('audioRange').textContent = `${(f / 1000).toFixed(2)}–${(t / 1000).toFixed(2)} s of ${(a.dur / 1000).toFixed(2)}`;
+    }
+
+    window.openAudioSession = async (kind) => {
+      if (_audio?.kind === kind) { closeAudioSession(); return; } // its menu item is checked: unchecking closes it
+      const formants = kind === 'formants';
+      const blank = editorView.state.doc.toString().trim() === '';
+      const target = blankScoreTarget(blank);
+      // The formants sing on FM3 (md, pc88), fm1's operators (x68k) or wave1–wave4:
+      // a machine with none has the item disabled; a drop says so.
+      if (formants && !formantVoice(targetProfile(target))) {
+        log(`Audio as Formants: the ${targetProfile(target).system ?? target} has no channels the formants sing on: a 4-op FM or wave1–wave4`, 'err');
+        return;
+      }
+      let file;
+      try {
+        file = await pickFileWithInput(resynthAudioTypes());
+      } catch (e) {
+        if (e?.name !== 'AbortError') log(`Audio as …: ${e?.message || e}`, 'err');
+        return;
+      }
+      let decoded;
+      try {
+        decoded = await decodeAudioFile(new Uint8Array(await file.arrayBuffer()), file.name);
+      } catch (e) {
+        log(`${file.name}: ${e?.message || e}`, 'err');
+        return;
+      }
+      await initAudio();
+      closeAudioSession();
+      leEl('logicalModal').append(audioTool); // reconnect the one form
+      _audio = {
+        kind, target, name: file.name, data: decoded.data, rate: decoded.sampleRate,
+        fx: [], fxShown: { tab: null, key: null }, from: 0, to: null,
+        src: null, dur: 0, analysis: null, result: null, settings: null,
+        run: null, chosen: null, prep: null, timer: 0,
+      };
+      audioTool.dataset.menu = formants ? 'audioFormantsMenu' : 'audioFmVoiceMenu';
+      leEl('audioTitle').textContent = `${formants ? 'Formants' : 'FM Voice'} · ${file.name}`;
+      leEl('audioRun').hidden = formants;
+      leEl('audioPlayResult').hidden = !formants;
+      leEl('audioRows').replaceChildren();
+      leEl('audioStatus').textContent = '';
+      leEl('audioProgress').hidden = true;
+      leEl('audioInsert').disabled = true;
+      setTemporaryToolVisible(audioTool, true);
+      audioTool.querySelector('.rack-title').focus({ preventScroll: true });
+      buildAudioFields(_audio);
+      audioChanged('fx');
+    };
+
+    window.closeAudioSession = () => {
+      const a = _audio;
+      if (!a) return;
+      clearTimeout(a.timer);
+      a.run?.close();
+      fmVoiceStop();
+      if (_libraryScorePath === 'audio-as') stopLibraryScorePreview();
+      _fmVoiceAudition = null;
+      updateKeyboardUiState();
+      _audio = null;
+      setTemporaryToolVisible(audioTool, false);
+    };
+
+    // Formants' settings, each shown only where the chosen synthesis uses it:
+    // CSM is FM3's, its buzz pitch and ring width CSM's. The FM voice has none.
+    function buildAudioFields(a) {
+      const box = leEl('audioFields');
+      box.replaceChildren();
+      if (a.kind !== 'formants') return;
+      const fm3 = formantVoice(targetProfile(a.target)).voice === 'fm3';
+      const def = defaultResynthOptions({ duration: 0 }, 'held', a.target);
+      a.settings = { mode: def.mode, pitchHz: 0, width: def.width, noiseDb: def.noiseDb };
+      const field = (label, el, title = '') => {
+        const l = document.createElement('label');
+        l.className = 'import-field';
+        if (title) l.title = title;
+        const span = document.createElement('span');
+        span.textContent = label;
+        l.append(span, el);
+        box.append(l);
+        return l;
+      };
+      const select = (choices, value, onPick) => {
+        const el = document.createElement('select');
+        for (const [v, text] of choices) el.add(new Option(text, v));
+        el.value = value;
+        el.onchange = () => onPick(el.value);
+        return el;
+      };
+      const number = (value, onSet) => {
+        const el = document.createElement('input');
+        el.type = 'number';
+        el.value = value;
+        el.oninput = () => { if (el.value !== '' && el.value !== '-') onSet(Number(el.value)); };
+        return el;
+      };
+      const csmOnly = [];
+      const show = () => { for (const l of csmOnly) l.hidden = a.settings.mode !== 'csm'; };
+      if (fm3) {
+        field('Synthesis', select(RESYNTH_MODES, a.settings.mode, (v) => { a.settings.mode = v; show(); audioChanged('settings'); }));
+        csmOnly.push(field('Buzz pitch (Hz)', number(0, (v) => { a.settings.pitchHz = Math.max(0, v); audioChanged('settings'); }),
+          "0: the recording's, phrase by phrase"));
+        csmOnly.push(field('Formant width', select(RESYNTH_WIDTHS, a.settings.width, (v) => { a.settings.width = v; audioChanged('settings'); }),
+          'How fast each ring decays'));
+      }
+      field('Consonants (dB)', number(a.settings.noiseDb, (v) => { a.settings.noiseDb = v; audioChanged('settings'); }),
+        'The noise track against the formants: a shorter ring wants it lower (ringing −8, wide −10)');
+      show();
+    }
+
+    // The session's effects: values in the effect's own units, every param filled.
+    function syncAudioFx(a) {
+      syncFxTabs(AUDIO_FX_UI, a.fxShown, {
+        effects: a.fx.map((e) => ({ type: e.type, spec: SAMPLE_EFFECTS[e.type], values: e.values })),
+        writable: true, readOnly: false,
+        sec: a.data.length / a.rate, rate: a.rate,
+        values: (i) => a.fx[i]?.values ?? null,
+        set: (i, name, v) => {
+          const p = SAMPLE_EFFECTS[a.fx[i].type].params[name];
+          a.fx[i].values[name] = p.kind === 'curve' ? v : p.kind === 'time' ? Math.round(v * 1000) / 1000 : Number(fxValueText(p, v));
+          audioChanged('fx');
+        },
+        add: (type, after) => {
+          const values = {};
+          for (const [name, p] of Object.entries(SAMPLE_EFFECTS[type].params)) values[name] = p.required ? p.init : p.def;
+          a.fx.splice(after == null ? a.fx.length : after + 1, 0, { type, values });
+          audioChanged('fx');
+        },
+        remove: (i) => { a.fxShown.tab = null; a.fx.splice(i, 1); audioChanged('fx'); },
+      });
+    }
+
+    // Something set: the tabs at once; the source (an effect), its reading and
+    // the result after a breath, so a slider's run is read once at its end.
+    function audioChanged(what) {
+      const a = _audio;
+      if (!a) return;
+      if (what === 'fx') a.src = null;
+      syncAudioFx(a);
+      if (a.kind === 'fmvoice') dropAudioCandidates(a);
+      clearTimeout(a.timer);
+      a.timer = setTimeout(() => refreshAudio(a), what === 'settings' ? 60 : 200);
+    }
+
+    function refreshAudio(a) {
+      if (a !== _audio) return;
+      clearTimeout(a.timer);
+      a.timer = 0; // nothing waits: a play or Insert does not read it again
+      if (!a.src) {
+        a.src = applySampleEffects(a.data, a.rate, a.fx.map((e) => ({ type: e.type, ...e.values })));
+        a.dur = (a.src.length / a.rate) * 1000;
+        a.analysis = null;
+        let peak = 0; for (const v of a.src) peak = Math.max(peak, Math.abs(v));
+        const db = peak > 0 ? Number((20 * Math.log10(peak)).toFixed(1)) || 0 : null;
+        leEl('audioInfo').textContent = `${a.rate} Hz · ${(a.dur / 1000).toFixed(2)} s · peak ${db == null ? 'silent' : `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`}`;
+      }
+      const [f, t] = audioRange(a);
+      if (!_audioStrip.dragging)
+        _audioStrip.show({ data: a.src, dur: a.dur, points: { start: f, end: t, loopStart: f, loopEnd: t }, writable: true, loop: false });
+      requestAnimationFrame(() => _audioStrip.draw()); // a strip just shown has its size only now
+      showAudioRange(a);
+      if (a.kind !== 'formants') {
+        leEl('audioStatus').textContent = a.prep ? leEl('audioStatus').textContent : 'Search reads the range as one note and finds an FM voice for it.';
+        return;
+      }
+      try {
+        a.analysis ??= analyzeSound(a.src, a.rate);
+        const o = a.settings;
+        a.result = resynthToMmlisp(a.analysis, {
+          mode: o.mode, pitchHz: o.pitchHz, width: o.width, noiseDb: o.noiseDb,
+          comp: defaultResynthOptions(a.analysis).comp, start: f / 1000, end: t / 1000, target: a.target,
+        }, a.name);
+        const phrases = a.result.longest ? a.result.source.match(/^; phrase \d+:/gm)?.length ?? 0 : 0;
+        leEl('audioStatus').textContent = (phrases
+          ? `${phrases} phrase${phrases === 1 ? '' : 's'}` + (a.analysis.pitchHz ? ` · pitch about ${Math.round(a.analysis.pitchHz)} Hz` : '') +
+            ` · the longest ${(a.result.longest / 60).toFixed(2)} s. A phrase is one note on every track, its length the score's :len.`
+          : 'Nothing loud enough to be a voice in the range.') +
+          (a.result.warnings.length ? ` ${a.result.warnings.join('; ')}` : '');
+        leEl('audioInsert').disabled = !phrases;
+        leEl('audioPlayResult').disabled = !phrases;
+      } catch (e) {
+        a.result = null;
+        leEl('audioStatus').textContent = `Cannot read it: ${e?.message || e}`;
+        leEl('audioInsert').disabled = true;
+        leEl('audioPlayResult').disabled = true;
+      }
+    }
+
+    leEl('audioPlaySource').onclick = () => {
+      const a = _audio;
+      if (!a) return;
+      if (a.timer) refreshAudio(a);
+      if (_libraryScorePath === 'audio-as') stopLibraryScorePreview();
+      if (_fmVoicePlaying) { fmVoiceStop(); return; }
+      fmVoicePlay(audioSlice(a), a.rate);
+    };
+
+    // The result alone, on the Library's player: each track takes the longest
+    // phrase's length (the notes have none of their own), so every phrase
+    // plays through, one after another. A second ▶ stops it.
+    window.playAudioResult = async () => {
+      const a = _audio;
+      if (!a) return;
+      const run = soundingRun();
+      if (_libraryScorePath === 'audio-as' && run && !run.own && run.player.isPlaying?.()) { stopLibraryScorePreview(); return; }
+      if (a.timer) refreshAudio(a);
+      const r = a.result;
+      if (!r?.longest) return;
+      fmVoiceStop();
+      const text = `(def-score :target ${a.target})\n${r.source}` +
+        r.channels.map((c) => `(${c} :len ${r.longest}f)`).join('\n') + `\n${r.section}\n`;
+      await playLibrarySource(text, 'audio-as.mmlisp', 'audio-as');
+    };
+
+    // A change after a search: its candidates were of another sound.
+    function dropAudioCandidates(a) {
+      if (!a.prep && !a.run) return;
+      a.run?.close();
+      a.run = null;
+      a.prep = null;
+      a.chosen = null;
+      _fmVoiceAudition = null;
+      updateKeyboardUiState();
+      leEl('audioRows').replaceChildren();
+      leEl('audioProgress').hidden = true;
+      leEl('audioInsert').disabled = true;
+      leEl('audioStatus').textContent = 'Changed: Search again.';
+    }
+
+    // The FM voice for the range: the note read, the eight algorithms searched,
+    // the best three refined; the candidates listed nearest first, ▶ to hear
+    // one against the recording, the keys playing the one chosen.
+    window.runAudioSession = async () => {
+      const a = _audio;
+      if (!a || a.kind !== 'fmvoice') return;
+      if (a.timer) refreshAudio(a);
+      dropAudioCandidates(a);
+      const rows = leEl('audioRows'), bar = leEl('audioProgressBar'), status = leEl('audioStatus');
+      const pool = fmVoicePool();
+      const run = { cancelled: false, close: () => { run.cancelled = true; pool.close(); } };
+      a.run = run;
+      bar.style.width = '0%';
+      leEl('audioProgress').hidden = false;
+      status.textContent = 'Reading the note…';
+      try {
+        const prep = await pool.run('prepare', { data: audioSlice(a), sampleRate: a.rate });
+        if (run.cancelled) return;
+        a.prep = prep;
+        const NAMES = ['c', 'c+', 'd', 'd+', 'e', 'f', 'f+', 'g', 'g+', 'a', 'a+', 'b'];
+        // a noise has no pitch: each candidate plays at the note its search found (:key)
+        const note = prep.noisy ? 'no pitch (a noise)' : `${NAMES[prep.pitch.midi % 12]}${Math.floor(prep.pitch.midi / 12) - 1}` +
+          (prep.pitch.cents ? ` ${prep.pitch.cents > 0 ? '+' : ''}${prep.pitch.cents}¢` : '');
+        const dur = prep.target.length / FM_MODEL_RATE;
+        let s = 0; for (const v of prep.target) s += v * v;
+        const rms = Math.min(0.25, Math.sqrt(s / prep.target.length) || 0.1);
+        const read = prep.noisy ? `${dur.toFixed(2)} s, ${note}` : `${dur.toFixed(2)} s read at ${note}`;
+        status.textContent = `${read}. Searching the eight algorithms${prep.noisy ? ', as a noise and as a pitch' : ''}…`;
+        const row = (label, onPlay) => {
+          const r = document.createElement('div');
+          r.className = 'fmv-row';
+          const b = document.createElement('button');
+          b.className = 'tb-btn fmv-play'; b.textContent = '▶'; b.title = 'Play';
+          b.onclick = (e) => { e.stopPropagation(); onPlay(); };
+          const t = document.createElement('span'); t.textContent = label;
+          r.append(b, t);
+          rows.append(r);
+          return r;
+        };
+        row('the recording, as read', () => fmVoicePlay(prep.target, FM_MODEL_RATE, rms));
+        const tasks = searchTasks(prep);
+        const total = tasks.length + 3 * Math.max(1, Math.floor(pool.size / 3));
+        let done = 0;
+        const tick = () => { done++; bar.style.width = `${Math.round((100 * done) / total)}%`; };
+        const s1 = await Promise.all(tasks.map((args) => pool.run('search', args).then((r) => { tick(); return r; })));
+        if (run.cancelled) return;
+        status.textContent = `${read}. Refining the best three…`;
+        const seeds = Array.from({ length: Math.max(1, Math.floor(pool.size / 3)) }, (_, i) => i + 1);
+        let candidates = await Promise.all(refineTasks(prep, s1, 3).map(async (args) => {
+          const tries = await Promise.all(seeds.map((seed) =>
+            pool.run('refine', { ...args, seed }).then((r) => { tick(); return r; })));
+          return tries.sort((x, y) => x.d - y.d)[0];
+        }));
+        if (run.cancelled) return;
+        pool.close();
+        a.run = null;
+        candidates = rankCandidates(prep, candidates);
+        leEl('audioProgress').hidden = true;
+        status.textContent = `${read}. Three candidates, nearest first: ▶ hears one against the recording, the keys play the one chosen` +
+          (prep.noisy ? ' — c4 as found, each at its own :key.' : '.') + ' dB is how far its spectrum lies from the recording; the ear decides.';
+        const pick = (c, r) => {
+          a.chosen = c;
+          for (const x of rows.querySelectorAll('.fmv-row')) x.classList.toggle('chosen', x === r);
+          _fmVoiceAudition = { name: `candidate alg ${c.patch.alg}`, regs: patchToRegs(c.patch, prep.noisy ? c.note.midi : undefined) };
+          updateKeyboardUiState();
+          leEl('audioInsert').disabled = false;
+        };
+        candidates.forEach((c, i) => {
+          const sound = renderModel(c.patch, c.note.midi, c.note.cents, dur, dur);
+          const r = row(`${i + 1} · alg ${c.patch.alg} · fb ${c.patch.fb} · ${c.d.toFixed(1)} dB`, () => { pick(c, r); fmVoicePlay(sound, FM_MODEL_RATE, rms); });
+          r.classList.add('fmv-candidate');
+          r.onclick = () => pick(c, r);
+          if (i === 0) pick(c, r);
+        });
+      } catch (e) {
+        if (run.cancelled) return;
+        pool.close();
+        a.run = null;
+        leEl('audioProgress').hidden = true;
+        status.textContent = `Cannot find a voice: ${e?.message || e}`;
+      }
+    };
+
+    window.insertAudioSession = () => {
+      const a = _audio;
+      if (!a) return;
+      if (a.kind === 'formants') {
+        if (a.timer) refreshAudio(a);
+        if (!a.result?.longest) return;
+        const { source, warnings } = a.result;
+        closeAudioSession();
+        insertImportedInstruments(source, warnings, `Resynthesized ${a.name}`, { tag: 'Resynthesis' });
+      } else {
+        const c = a.chosen;
+        if (!c) return;
+        // a noise's voice keeps the note it was found at as :key, whichever search found it
+        const def = patchToDef(c.patch, a.name, c.note, a.name, a.prep.noisy);
+        closeAudioSession();
+        insertImportedInstruments(def, [], `FM voice from ${a.name}: alg ${c.patch.alg}`, { tag: 'FM Voice' });
+      }
+    };
+
+    audioTool.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAudioSession(); }
+      else if (e.target.classList.contains('rack-title') && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault(); e.target.click();
+      }
+    });
+    // Mobile headings live outside the rack's delegated click listener.
+    audioTool.querySelector('.rack-title').addEventListener('click', (e) => {
+      if (!toolMedia.matches || e.target.closest('.tool-close')) return;
+      audioTool.classList.toggle('collapsed');
+      e.currentTarget.setAttribute('aria-expanded', String(!audioTool.classList.contains('collapsed')));
     });
 
     // ---- Edit > Tap Tempo (src/import/import-timing.js) ----
@@ -3296,8 +3484,6 @@ import { channelForms } from './src/lang/score-text.js';
     window.addCursorAboveAction = () => { addCursorVertically(editorView, false); editorView.focus(); };
     window.addCursorBelowAction = () => { addCursorVertically(editorView, true); editorView.focus(); };
     window.importInstrumentsMenu = importInstrumentsMenu;
-    window.importResynth = importResynth;
-    window.importAudioAsFmVoice = importAudioAsFmVoice;
     window.exportMucomPcmWav = exportMucomPcmWav;
 
     function formatShortcutLabel(key) {
@@ -10218,38 +10404,21 @@ import { channelForms } from './src/lang/score-text.js';
       syncPcmFx(s);
     }
 
-    // ---- the sample's effects: its :fx as tabs (edit-tools.js fxChainOf) ----
+    // ---- effects as tabs: a def-pcm's :fx, and Audio as …'s pre-effects ----
     // A tab an effect; one open at a time, its controls below, the one open
-    // chosen again closes it. The cursor entering an effect's form opens its
-    // tab, and that is the only link: a tab never moves the cursor. Every
-    // control writes the def's text as the FM panel's sliders do, and the
-    // wave above, drawn after the chain, follows the compile.
-    function pcmFxNow() {
-      const s = _pcmSubject;
-      if (!s) return null;
-      const doc = editorView.state.doc;
-      const text = s.copy ? s.copy.text : doc.toString();
-      const def = sampleDefOf(text, s.name, { roots: s.copy ? s.copy.roots : parseCached(doc) });
-      const chain = def && fxChainOf(text, def, { bpm: openingBpm() });
-      return chain ? { text, def, chain } : null;
-    }
-    function pcmFxWrite(make) {
-      const now = pcmFxNow();
-      if (!now || _pcmSubject.copy || !_pcmActive) return;
-      _fxOwnEdit = true;
-      editorView.dispatch({ changes: make(now) });
-      scheduleHotSwap();
-    }
-    // The sample's length before its chain, in seconds: a fade cuts what the
-    // panel draws, and a span that shrank under a slider would move its value.
-    const fxSliceSec = () => (_pcmWave?.frames ? _pcmWave.frames / _pcmWave.rate : 1);
-    // A control's span in the param's unit: "dur" the sample, "nyq" its Nyquist.
-    function fxReach(p) {
-      const at = (x) => (x === 'dur' ? Math.max(0.01, fxSliceSec()) : x === 'nyq' ? (_pcmWave?.rate ?? 44100) / 2 : x);
+    // chosen again closes it. `ui` is the tabs' elements ({ tabs, body, add }),
+    // `st` what they show ({ tab, key }), and `model` the chain:
+    //   effects  [{ type, spec, values }] (values null where they do not read)
+    //   writable  controls move; readOnly  no + Effect / Remove at all
+    //   sec, rate  the sample's length before the chain, in s, and its rate:
+    //     a control's "dur" and "nyq" (sample-fx.js SAMPLE_EFFECTS reach)
+    //   values(i)  effect i's values now; set(i, name, v), add(type, after), remove(i)
+    const FX_POS = 1000; // a slider's positions
+    function fxReach(p, model) {
+      const at = (x) => (x === 'dur' ? Math.max(0.01, model.sec) : x === 'nyq' ? model.rate / 2 : x);
       const [lo, hi] = p.reach.map(at);
       return [lo, Math.max(hi, lo + (p.step ?? 0.001))];
     }
-    const FX_POS = 1000; // a slider's positions
     const fxToPos = (p, [lo, hi], v) => Math.max(0, Math.min(FX_POS, Math.round(FX_POS *
       (p.log ? Math.log(Math.max(v, lo) / lo) / Math.log(hi / lo) : (v - lo) / (hi - lo)))));
     const fxFromPos = (p, [lo, hi], pos) => (p.log ? lo * (hi / lo) ** (pos / FX_POS) : lo + ((hi - lo) * pos) / FX_POS);
@@ -10261,60 +10430,58 @@ import { channelForms } from './src/lang/score-text.js';
       const n = fxValueText(p, v);
       return p.kind === 'db' ? `${n} dB` : p.unit ? `${n} ${p.unit}` : n;
     }
+    // A param's value: as written, else its default, else what the panel adds it with.
+    const fxValueOf = (e, name, p) => e?.values?.[name] ?? p.def ?? p.init ?? null;
 
-    function syncPcmFx(s) {
-      const tabsEl = document.getElementById('pcmFxTabs'), body = document.getElementById('pcmFxBody');
-      const add = document.getElementById('pcmFxAdd');
-      const now = pcmFxNow();
-      const chain = now?.chain ?? null;
-      const writable = _pcmActive && !s.copy && !!chain;
-      if (_fxShown?.name !== s.name) { _fxShown = { name: s.name, tab: null, key: null }; _fxCursorAt = null; }
-      if (writable) {
-        const at = fxAt(chain, editorView.state.selection.main.head);
-        if (at != null && at !== _fxCursorAt && !_fxOwnEdit) _fxShown.tab = at;
-        _fxCursorAt = at;
-      }
-      _fxOwnEdit = false;
-      const effects = chain?.effects ?? [];
-      if (_fxShown.tab != null && _fxShown.tab >= effects.length) _fxShown.tab = null;
-      if (add.options.length === 1)
-        for (const type of Object.keys(SAMPLE_EFFECTS)) add.add(new Option(type, type));
-      add.hidden = !!s.copy;
-      add.disabled = !writable;
+    function syncFxTabs(ui, st, model) {
+      const effects = model.effects;
+      if (st.tab != null && st.tab >= effects.length) st.tab = null;
+      if (ui.add.options.length === 1)
+        for (const type of Object.keys(SAMPLE_EFFECTS)) ui.add.add(new Option(type, type));
+      ui.add.hidden = model.readOnly;
+      ui.add.disabled = !model.writable;
+      ui.add.onchange = () => {
+        const type = ui.add.value;
+        ui.add.value = '';
+        if (!type || !model.writable) return;
+        const after = st.tab;
+        st.tab = after == null ? effects.length : after + 1;
+        model.add(type, after);
+      };
       // Built again only when what it shows changes; a value moved is set in place,
       // so a slider under the pointer is not taken from it.
-      const key = JSON.stringify([s.name, _fxShown.tab, effects.map((e) => e.type), writable]);
-      if (key !== _fxShown.key) {
-        _fxShown.key = key;
-        tabsEl.replaceChildren(...effects.map((e, i) => {
+      const key = JSON.stringify([st.tab, effects.map((e) => e.type), model.writable]);
+      if (key !== st.key) {
+        st.key = key;
+        ui.tabs.replaceChildren(...effects.map((e, i) => {
           const b = document.createElement('button');
           b.type = 'button';
-          b.className = 'tb-btn tb-small' + (i === _fxShown.tab ? ' active' : '');
+          b.className = 'tb-btn tb-small' + (i === st.tab ? ' active' : '');
           b.textContent = e.type ?? '?';
           b.title = e.spec ? `${e.type}: show its controls (again: close them)` : 'Not an effect: see the score';
-          b.setAttribute('aria-pressed', String(i === _fxShown.tab));
-          b.onclick = () => { _fxShown.tab = _fxShown.tab === i ? null : i; syncPcmFx(_pcmSubject); };
+          b.setAttribute('aria-pressed', String(i === st.tab));
+          b.onclick = () => { st.tab = st.tab === i ? null : i; syncFxTabs(ui, st, model); };
           return b;
         }));
-        body.replaceChildren();
-        const e = effects[_fxShown.tab];
-        body.hidden = !e;
-        if (e) buildFxControls(body, e, _fxShown.tab, writable);
+        ui.body.replaceChildren();
+        const e = effects[st.tab];
+        ui.body.hidden = !e;
+        if (e) buildFxControls(ui.body, e, st.tab, model);
       }
-      const e = effects[_fxShown.tab];
+      const e = effects[st.tab];
       if (e?.spec) for (const [name, p] of Object.entries(e.spec.params)) {
-        const v = e.values?.[name] ?? p.def ?? p.init ?? null;
-        const wrap = body.querySelector(`[data-fx-param="${name}"]`);
+        const v = fxValueOf(e, name, p);
+        const wrap = ui.body.querySelector(`[data-fx-param="${name}"]`);
         if (!wrap) continue;
         wrap.querySelector('.val').textContent = fxShowValue(p, v);
         const ctl = wrap.querySelector('input, select');
         if (ctl === document.activeElement && ctl.matches(':active')) continue;
         if (p.kind === 'curve') ctl.value = v;
-        else ctl.value = fxToPos(p, fxReach(p), v ?? (name === 'at' ? Math.max(0, fxSliceSec() - (e.values?.len ?? 0)) : 0));
+        else ctl.value = fxToPos(p, fxReach(p, model), v ?? (name === 'at' ? Math.max(0, model.sec - (e.values?.len ?? 0)) : 0));
       }
     }
 
-    function buildFxControls(body, e, i, writable) {
+    function buildFxControls(body, e, i, model) {
       if (!e.spec) {
         const note = document.createElement('div');
         note.className = 'fx-foot';
@@ -10332,37 +10499,35 @@ import { channelForms } from './src/lang/score-text.js';
         val.className = 'val';
         label.append(name, val);
         wrap.appendChild(label);
-        const write = (v) => pcmFxWrite(({ chain }) => fxParamEdit(chain, i, name, fxValueText(p, v)));
         if (p.kind === 'curve') {
           const sel = document.createElement('select');
           for (const c of FX_CURVES) sel.add(new Option(c, c));
-          sel.disabled = !writable;
-          sel.onchange = () => write(sel.value);
+          sel.disabled = !model.writable;
+          sel.onchange = () => model.set(i, name, sel.value);
           wrap.appendChild(sel);
         } else {
           const sl = document.createElement('input');
           sl.type = 'range';
           sl.min = 0; sl.max = FX_POS; sl.step = 1;
-          sl.disabled = !writable;
+          sl.disabled = !model.writable;
           sl.oninput = () => {
-            const v = fxFromPos(p, fxReach(p), Number(sl.value));
+            const v = fxFromPos(p, fxReach(p, model), Number(sl.value));
             val.textContent = fxShowValue(p, v);
-            write(v);
+            model.set(i, name, v);
           };
           wrap.appendChild(sl);
           // The number typed: in the unit shown (ms for a time), past the slider's reach
           // as far as the effect takes it.
           val.addEventListener('click', (ev) => {
             ev.stopPropagation();
-            if (!writable) return;
+            if (!model.writable) return;
             const ms = p.kind === 'time' ? 1000 : 1;
-            const cur = () => pcmFxNow()?.chain.effects[i]?.values?.[name] ?? p.def ?? p.init ?? 0;
             openPanelValuePopup(val, {
               min: p.min != null ? p.min * ms : p.kind === 'time' ? 0 : NaN,
               max: p.max != null ? p.max * ms : NaN,
               step: p.kind === 'time' ? 1 : p.step ?? 1,
-              get: () => Number(fxValueText(p, cur()).replace('ms', '')),
-              set: (v) => write(v / ms),
+              get: () => Number(fxValueText(p, fxValueOf({ values: model.values(i) }, name, p) ?? 0).replace('ms', '')),
+              set: (v) => model.set(i, name, v / ms),
             });
           });
         }
@@ -10371,31 +10536,63 @@ import { channelForms } from './src/lang/score-text.js';
       const foot = document.createElement('div');
       foot.className = 'fx-foot';
       foot.append(e.values ? '' : 'A value here does not read: a control writes a new one');
-      if (writable) {
+      if (model.writable) {
         const rm = document.createElement('button');
         rm.type = 'button';
         rm.className = 'tb-btn tb-small';
         rm.textContent = 'Remove';
-        rm.title = `Take (${e.type} …) out of :fx`;
-        rm.onclick = () => {
-          _fxShown.tab = null;
-          pcmFxWrite(({ text, chain }) => fxRemoveEdit(text, chain, i));
-        };
+        rm.title = `Take (${e.type} …) out of the chain`;
+        rm.onclick = () => model.remove(i);
         foot.appendChild(rm);
       }
       body.appendChild(foot);
     }
 
-    document.getElementById('pcmFxAdd').addEventListener('change', (ev) => {
-      const type = ev.target.value;
-      ev.target.value = '';
-      if (!type) return;
+    // The def-pcm's :fx (edit-tools.js fxChainOf): every control writes the
+    // def's text as the FM panel's sliders do, and the wave above, drawn after
+    // the chain, follows the compile. The cursor entering an effect's form
+    // opens its tab, and that is the only link: a tab never moves the cursor.
+    function pcmFxNow() {
+      const s = _pcmSubject;
+      if (!s) return null;
+      const doc = editorView.state.doc;
+      const text = s.copy ? s.copy.text : doc.toString();
+      const def = sampleDefOf(text, s.name, { roots: s.copy ? s.copy.roots : parseCached(doc) });
+      const chain = def && fxChainOf(text, def, { bpm: openingBpm() });
+      return chain ? { text, def, chain } : null;
+    }
+    function pcmFxWrite(make) {
       const now = pcmFxNow();
-      if (!now) return;
-      const after = _fxShown?.tab ?? null;
-      _fxShown.tab = after == null ? now.chain.effects.length : after + 1;
-      pcmFxWrite(({ def, chain }) => fxAddEdit(def, chain, type, after));
-    });
+      if (!now || _pcmSubject.copy || !_pcmActive) return;
+      _fxOwnEdit = true;
+      editorView.dispatch({ changes: make(now) });
+      scheduleHotSwap();
+    }
+    const PCM_FX_UI = { tabs: document.getElementById('pcmFxTabs'), body: document.getElementById('pcmFxBody'), add: document.getElementById('pcmFxAdd') };
+
+    function syncPcmFx(s) {
+      const chain = pcmFxNow()?.chain ?? null;
+      const writable = _pcmActive && !s.copy && !!chain;
+      if (_fxShown?.name !== s.name) { _fxShown = { name: s.name, tab: null, key: null }; _fxCursorAt = null; }
+      if (writable) {
+        const at = fxAt(chain, editorView.state.selection.main.head);
+        if (at != null && at !== _fxCursorAt && !_fxOwnEdit) _fxShown.tab = at;
+        _fxCursorAt = at;
+      }
+      _fxOwnEdit = false;
+      syncFxTabs(PCM_FX_UI, _fxShown, {
+        effects: chain?.effects ?? [],
+        writable, readOnly: !!s.copy,
+        // the sample before its chain: a fade cuts what the panel draws, and a
+        // span that shrank under a slider would move its value
+        sec: _pcmWave?.frames ? _pcmWave.frames / _pcmWave.rate : 1,
+        rate: _pcmWave?.rate ?? 44100,
+        values: (i) => pcmFxNow()?.chain.effects[i]?.values ?? null,
+        set: (i, name, v) => pcmFxWrite(({ chain }) => fxParamEdit(chain, i, name, fxValueText(chain.effects[i].spec.params[name], v))),
+        add: (type, after) => pcmFxWrite(({ def, chain }) => fxAddEdit(def, chain, type, after)),
+        remove: (i) => { _fxShown.tab = null; pcmFxWrite(({ text, chain }) => fxRemoveEdit(text, chain, i)); },
+      });
+    }
 
     // ---- the editors' playhead (IRPlayer.setOnPosition) ----
     // As it schedules a note, the player says where the note's macros and its
