@@ -507,6 +507,13 @@
     /* File > Import > Audio as …: the recording's range on a low strip */
     .vec-canvas.audio-strip { height: 48px; }
     .audio-tool .fmv-rows { margin-top: 0.4rem; }
+    /* a file dragged over the session: the page's drop overlay, on the session alone */
+    .audio-tool { position: relative; }
+    .audio-drop { display: none; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+      align-items: center; justify-content: center; text-align: center; padding: 0 1rem;
+      background: color-mix(in srgb, var(--background) 82%, transparent);
+      outline: 2px dashed var(--high); outline-offset: -4px; color: var(--high); }
+    .audio-tool.drop-here .audio-drop { display: flex; }
     .fmv-progress { height: 3px; background: color-mix(in srgb, var(--foreground) var(--fill), transparent); margin-bottom: 0.75rem; }
     .fmv-progress[hidden] { display: none; }
     .fmv-progress-bar { height: 100%; width: 0; background: var(--mid); transition: width 0.2s; }

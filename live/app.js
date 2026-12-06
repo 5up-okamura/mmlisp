@@ -2920,6 +2920,10 @@ import { channelForms } from './src/lang/score-text.js';
         if (e?.name !== 'AbortError') log(`Audio as …: ${e?.message || e}`, 'err');
         return null;
       }
+      return readAudioRecording(file);
+    }
+
+    async function readAudioRecording(file) {
       try {
         const { data, sampleRate } = await decodeAudioFile(new Uint8Array(await file.arrayBuffer()), file.name);
         return { name: file.name, data, rate: sampleRate };
@@ -2933,12 +2937,13 @@ import { channelForms } from './src/lang/score-text.js';
       leEl('audioTitle').textContent = `${a.kind === 'formants' ? 'Formants' : 'FM Voice'} · ${a.name}`;
     };
 
-    // Another recording in the open session: its effects and settings stay, so
-    // one setting is heard on several; the range is the new one's whole.
-    window.changeAudioFile = async () => {
+    // Another recording in the open session — File…, or a file dropped on the
+    // session: its effects and settings stay, so one setting is heard on
+    // several; the range is the new one's whole.
+    window.changeAudioFile = async (file = null) => {
       const a = _audio;
       if (!a) return;
-      const rec = await pickAudioRecording();
+      const rec = await (file ? readAudioRecording(file) : pickAudioRecording());
       if (!rec || a !== _audio) return;
       if (_libraryScorePath === 'audio-as') stopLibraryScorePreview();
       fmVoiceStop();
@@ -2946,6 +2951,12 @@ import { channelForms } from './src/lang/score-text.js';
       showAudioTitle(a);
       audioChanged('fx');
     };
+
+    // A file dragged over the open session is the session's (initFileDrop):
+    // the page's overlay gives way to the session's own.
+    const audioDropHere = (target) =>
+      !!_audio && audioTool.isConnected && !audioTool.hidden && !!target?.closest?.('#audioTool');
+    const showAudioDrop = (on) => audioTool.classList.toggle('drop-here', on);
 
     window.closeAudioSession = () => {
       const a = _audio;
@@ -2957,6 +2968,7 @@ import { channelForms } from './src/lang/score-text.js';
       _fmVoiceAudition = null;
       updateKeyboardUiState();
       _audio = null;
+      showAudioDrop(false);
       setTemporaryToolVisible(audioTool, false);
     };
 
@@ -5103,7 +5115,9 @@ import { channelForms } from './src/lang/score-text.js';
         if (!isFileDrag(e)) return;
         e.preventDefault();
         _dropDepth++;
-        setDropOverlay(true, e.shiftKey);
+        const session = audioDropHere(e.target);
+        showAudioDrop(session);
+        setDropOverlay(!session, e.shiftKey);
       }, { capture: true });
 
       window.addEventListener('dragover', (e) => {
@@ -5115,13 +5129,15 @@ import { channelForms } from './src/lang/score-text.js';
         // the authority on "showing" — it re-arms the overlay if a dragenter was
         // ever missed and the depth counter drifted.
         if (_dropDepth === 0) _dropDepth = 1;
-        setDropOverlay(true, e.shiftKey);
+        const session = audioDropHere(e.target);
+        showAudioDrop(session);
+        setDropOverlay(!session, e.shiftKey);
       }, { capture: true });
 
       window.addEventListener('dragleave', (e) => {
         if (!isFileDrag(e)) return;
         _dropDepth = Math.max(0, _dropDepth - 1);
-        if (_dropDepth === 0) setDropOverlay(false, false);
+        if (_dropDepth === 0) { setDropOverlay(false, false); showAudioDrop(false); }
       }, { capture: true });
 
       window.addEventListener('drop', (e) => {
@@ -5130,6 +5146,13 @@ import { channelForms } from './src/lang/score-text.js';
         e.stopPropagation();
         _dropDepth = 0;
         setDropOverlay(false, false);
+        showAudioDrop(false);
+        // On the open Audio as … session: its recording, the first file's.
+        if (audioDropHere(e.target)) {
+          const file = e.dataTransfer.files[0];
+          if (file) changeAudioFile(file);
+          return;
+        }
         const asImport = e.shiftKey;
         let pending;
         try {
