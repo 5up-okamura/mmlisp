@@ -886,7 +886,7 @@ static void param_set_ex(MMLSeq *s, int ch, int target, int value, int force) {
     /* The channel's mode, which every noise note re-asserts. A macro's step
      * is written as it steps, through a rest and a level of 0 as a timbre
      * word's macro runs, and stays as any channel word's (language.md §10). */
-    s->noise_mode = (uint8_t)(value & 7);
+    s->noise_mode = (uint8_t)clampi(value, 0, 7);
     if (force || s->psg[3].sounding) write_noise_cfg(s);
     return;
   }
@@ -1109,6 +1109,7 @@ static int read_param(const MMLSeq *s, int ch, int target) {
   if (target == T_MASTER) return s->master_song;
   if (target == T_LFO_RATE) return s->lfo_rate;
   if (target == T_NOISE_RATE) return s->noise_rate;
+  if (target == T_NOISE_MODE) return s->noise_mode;
   if (T_IS_VAL(target)) return s->val_song[target - T_VAL0];
   {
     int op = fm3_op_for(s, ch);

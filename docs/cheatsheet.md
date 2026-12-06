@@ -92,7 +92,7 @@ eighth), `N.` dotted, `N/M` a fraction of a whole note, `Nt` `Nf` `Nms`.
 | `:semi` | 0 | `:pitch` in semitones, the one offset: `:semi 7` = `:pitch 700`, `:semi+ 1`, `:semi $x`, a curve glides (§5.1) |
 | `:snap` | none | pitch classes every note snaps down onto: `[0 2 4 5 7 9 11]`, a `$slot`, `none` (§5.3) |
 | `:shuffle` | none | warps the sixteenth grid: `66` swings a pair 66:34, `[7 6 3 4]` a 4-step groove; `:shuffle-base 8` makes the step an eighth (§5.2) |
-| `:mode` | | `noise`: noise mode; `pcm`: `shot` / `loop` / `gate` |
+| `:mode` | | the part's mode, a symbol or the chip's number (`noise`: `white1` is 5), written as any word; `pcm`: `shot` / `loop` / `gate` (0–2), fixed when compiled |
 | `:alg :fb :tl1 :ar2 …` | voice | an FM register: value, curve, `none`, `$slot` (§5.1) |
 
 A trailing `+` adds and `*` multiplies: `:vel+ -2`, `:vel* 0.5`, `:tl1+ 5`

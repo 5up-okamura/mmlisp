@@ -428,6 +428,10 @@ const port = (src, to, rows, options) => {
     assert.match(r.text, /:mode \[#sus noise tone tone\] :env \[#sus none 12 12\]/, `${from} onto ${to}:\n${r.text}`);
     assert.ok(!r.said.some((x) => /:mode/.test(x)), r.said.join("\n"));
   }
+  // A :mode number is its source chip's value: read as the symbol it is
+  // there (md's 5 is white1, pc88's 1 noise), then converted as one.
+  assert.match(port("(noise :len 4 :mode 0 c)\n(sqr1 c)", "fc").text, /\(noise :len 4 :mode periodic /);
+  assert.match(port("(def-score :target pc88)\n(sqr1 :mode 1 c :mode [0 2] c)", "msx").text, /\(sqr1 :mode noise c :mode \[tone both\] c\)/);
 }
 {
   // A machine short of channels keeps the parts with the most notes.

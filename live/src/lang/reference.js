@@ -421,8 +421,8 @@ export const REFERENCE = [
   },
   {
     name: ':mode', aliases: ['shot', 'loop', 'gate', 'white0', 'periodic0', 'tone', 'both'], cat: 'track', section: '§5', tracks: ['psg', 'pcm'],
-    syntax: ':mode white0–3 | periodic0–3  ·  :mode shot | loop | gate  ·  :mode tone | noise | both | env',
-    summary: 'On noise: the noise mode (sticky). On pcm1–pcm3: whether a note plays the sample once, loops while held, or plays once and is cut at its gate. On a pc88 or msx sqr track: its mixer, tone, noise, both, or env (neither: the hardware envelope alone), which a (macro :mode [both noise]) steps. On x68k fm8: tone, or noise — its fourth operator the noise, the voice whole. On fc\'s noise: white, or periodic (the 93-step loop).',
+    syntax: ':mode white0–3 | periodic0–3 | 0–7  ·  :mode shot | loop | gate | 0–2  ·  :mode tone | noise | both | env | 0–3',
+    summary: 'The part\'s mode, a symbol or the chip\'s number (white1 is 5), written as any word: + *, a $value, a curve, a macro. On noise: the noise mode (sticky). On pcm1–pcm3, fixed when the score compiles: whether a note plays the sample once, loops while held, or plays once and is cut at its gate. On a pc88 or msx sqr track: its mixer, tone, noise, both, or env (neither: the hardware envelope alone), which a (macro :mode [both noise]) steps. On x68k fm8: tone, or noise — its fourth operator the noise, the voice whole. On fc\'s noise: white, or periodic (the 93-step loop).',
     insert: ':mode white2',
     example: '(noise :len 8 :mode white0 c c :mode white2 c c :mode periodic1 c c)',
   },

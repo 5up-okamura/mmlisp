@@ -107,10 +107,12 @@ export const gbNoise = {
   kind: "noise",
   level: LEVEL,
   words: words("NOISE_MODE", "PAN"),
-  // The LFSR's width as NOISE_MODE's FB bit (chips/sn76489.js): 4 white, the
-  // 15-bit one; 0 periodic, the 7-bit one.
-  modes: { white: ["NOISE_MODE", 0b1_00], periodic: ["NOISE_MODE", 0b0_00] },
-  modeError: { code: "E_PARAM_VALUE", message: "the Game Boy's noise :mode is white or periodic" },
+  // NOISE_MODE is NR43's width bit: 0 the 15-bit LFSR (white), 1 the 7-bit
+  // one (periodic).
+  modes: { white: ["NOISE_MODE", 0], periodic: ["NOISE_MODE", 1] },
+  modeError: { code: "E_PARAM_VALUE", message: "the Game Boy's noise :mode is white or periodic (0 or 1)" },
+  // (The player's state starts as the SN76489's white: this one's is 0.)
+  init: [{ target: "NOISE_MODE", value: 0 }],
   rateNote: true,
   noteOfHz: noiseNoteOfHz,
 };
@@ -287,8 +289,8 @@ function apuEncoder() {
         wave: (_l, data, when) => take({ kind: "wave", ch: WAVE_LANE, data }, when),
       }),
     ],
-    // NOISE_MODE: its FB bit (4) the 15-bit LFSR, else NR43's width bit.
-    noise: (mode, when) => take({ kind: "mode", ch: 3, v: mode & 0b1_00 ? 0 : 0x08 }, when),
+    // NOISE_MODE: NR43's width bit (above 1, the nearest the chip has).
+    noise: (mode, when) => take({ kind: "mode", ch: 3, v: mode >= 0.5 ? 0x08 : 0 }, when),
     flush(horizon) {
       const due = queue.filter((op) => op.t <= horizon + 1e-9).sort((a, b) => a.t - b.t);
       if (!due.length) return [];

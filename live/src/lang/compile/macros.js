@@ -10,7 +10,6 @@ import { pushDiag, atomValue, nodeSrc, describeNodeToken, parseNumberLike } from
 import { takesMacro, isPitchWord, pcmRejectsPitch, keywordOf, pcmTakesMacro, macroOps, isFractional, symbolsOf } from "./keywords.js";
 import { parseStepToken, isFrameToken, parseLengthToken } from "./length.js";
 import { lookupBound, evalValue, makeEnv } from "../mmlisp-eval.js";
-import { NOISE_MODE_MAP } from "../../machine/chips/sn76489.js";
 
 export function applyMacroEntryToState(trackState, irTarget, spec, ctx) {
   if (!spec || !takesMacro(irTarget)) return;
@@ -303,7 +302,7 @@ export function parseMacroSpec(
   env = null, // body eval env, so `(let …)` bindings reach macro values
   step = null, // the macro's :step, for signal⊕signal materialization resolution
   ratio = false, // a `*` macro: its values are multipliers, kept unrounded
-  modes = null, // the track's part's :mode symbols (chips/parts.js), for a :mode macro
+  modeValue = null, // a :mode symbol's value on the track (keywords.js readMode), for a :mode macro
   waves = null, // the score's def-waves, for a :wave macro
 ) {
   if (!node) return null;
@@ -325,8 +324,8 @@ export function parseMacroSpec(
   const tokenValue = (val) => {
     if (typeof val !== "string") return null;
     if (target === "WAVE") return waves?.index.get(val) ?? null;
-    if (modes?.[val]?.[0] === target) return modes[val][1];
-    if (target === "NOISE_MODE" && val in NOISE_MODE_MAP) return NOISE_MODE_MAP[val];
+    const mode = modeValue?.(val);
+    if (mode != null) return mode;
     if (Object.hasOwn(symbolsOf(target), val)) return symbolsOf(target)[val];
     const n = parseNumberLike(val);
     return n === null ? null : roundVal(n);
@@ -515,6 +514,8 @@ export function parseMacroSpec(
       releaseIndex: null,
     };
   }
+  if (diagnostics) pushDiag(diagnostics, "error", "E_MACRO_VALUE_INVALID",
+    `${describeNodeToken(node)} is not a value for this macro`, nodeSrc(node), trackName);
   return null;
 
   function evalMacroNode(n) {

@@ -80,6 +80,8 @@ export const PCM_SWEEP_AFTER = 0.0005;
 // note's level (_lvMacros); these are the channel's other targets.
 export const OP_MACRO_MAP = [
   ["pan", "PAN"],
+  // x68k fm8's :mode: its noise or its fourth operator's sine.
+  ["fm_noise", "FM_NOISE"],
   // The FM family's (chips/fm-words.js): a macro's key is its word lower-cased.
   ...[...FM_CHANNEL_WORDS, ...opWords()].map((w) => [w.word.toLowerCase(), w.word]),
 ];

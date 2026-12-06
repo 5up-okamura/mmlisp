@@ -6,10 +6,10 @@ import { waveSteps } from "../../ir/ranges.js";
 import { wordOf, isPcmPoint } from "../../ir/words.js";
 import { compileTimeScalar, makeEvalCtx, readConstNumber, CURVE_NAMES, parseCurveSpec, buildTempoSweepFromCurve, sweepWait, isConstNumberNode, enterTrackSeeds, writeTrackSeed } from "./curves.js";
 import { pushDiag, nodeSrc, atomValue, parseNumberLike, describeNodeToken, pushUnknownDiag, parseIntLike } from "./diag.js";
-import { opSuffix, targetDiag, canonicalTarget, namedCc, isPitchWord, pcmRejectsPitch, targetLacks, trackLacks, takesInline, takesMacro, isListWord, isPartList, symbolsOf, macroKeyword, isBodyWord } from "./keywords.js";
+import { opSuffix, targetDiag, canonicalTarget, namedCc, isPitchWord, pcmRejectsPitch, targetLacks, trackLacks, takesInline, takesMacro, isListWord, isPartList, modesOf, modeWordOf, readMode, symbolsOf, macroKeyword, isBodyWord } from "./keywords.js";
 import { isPerNoteLengthAtom, isRestAtom, isNoteAtom, resolveLengthNode, parseGateFamily, gateInvalid, framesToTicks, isOctShiftAtom, isVelShiftAtom, parseRestLength, parsePerNoteLength, parseLengthToken } from "./length.js";
 import { extractMacroStep, macroTargetGroup, clearMacroTarget, parseMacroSpec, macroOpOk, applyMacroEntryToState } from "./macros.js";
-import { makeShuffle, emitCsmRateEvent, csmRateNow, isPcmModeSymbol, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote } from "./notes.js";
+import { makeShuffle, emitCsmRateEvent, csmRateNow, isPcmModeSymbol, PCM_MODES, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote } from "./notes.js";
 import { readTapArgs, resolveTaps } from "./taps.js";
 import { warnEnvLevel, readValue, valueCtx, writeSnap, writeLfoTable, writePcmPoint, writeParam, semiAsPitch } from "./params.js";
 import { emitWave, waveExpr, warnWaveLen, waveIndexOf, emitVoice } from "./voices.js";
@@ -654,42 +654,55 @@ export function compileChannelBody(
               break;
             }
             case ":mode": {
-              // The part's symbols (chips/parts.js), else the target's reading
-              // of another machine's (targets/), else the part's error.
-              // A channel may have its own (the OPM's fm8: its noise).
+              // The track's mode word (keywords.js modesOf), written as any
+              // word is: a number, or one of its modes' symbols; another
+              // machine's symbol as this machine reads it. A sample track's
+              // is chosen when the score compiles: shot, loop, gate or 0-2.
               const { part, target: machine } = trackState;
               if (!part) break; // a channel the machine has not: said where the track is read
-              const own = machine.channels?.[trackState.head];
-              const modes = own?.modes ?? part.modes;
-              const modeError = own?.modes ? own.modeError : part.modeError;
-              const reading = machine.readsAs?.modes?.[part.name]?.[rawVal];
+              const src = nodeSrc(node);
               if (part.kind === "sample") {
-                if (isPcmModeSymbol(rawVal)) { if (!trackState.checking) trackState.pcmMode = rawVal; }
+                const n = headOp ? null : readConstNumber(items[i], evalEnv, diagnostics, trackName, src, typedDefs);
+                const mode = isPcmModeSymbol(rawVal) ? rawVal : PCM_MODES[n] ?? null;
+                if (mode) { if (!trackState.checking) trackState.pcmMode = mode; }
                 else
                   pushDiag(diagnostics, "error", "E_PCM_MODE_INVALID",
-                    "pcm :mode must be shot, loop or gate", nodeSrc(node), trackName);
-              } else if (modes && Object.hasOwn(modes, rawVal)) {
-                const [target, value] = modes[rawVal];
-                events.push({ tick: trackState.tick, cmd: "PARAM_SET",
-                  args: { target, value }, src: nodeSrc(node) });
-              } else if (reading?.write) {
-                targetDiag(diagnostics, "warning",
-                  `${trackState.head} :mode ${rawVal} is not a mode the ${machine.system} has; it reads as ${reading.as}`,
-                  nodeSrc(node), trackName);
-                const [target, value] = reading.write;
-                events.push({ tick: trackState.tick, cmd: "PARAM_SET",
-                  args: { target, value }, src: nodeSrc(node) });
-              } else if (reading) {
-                targetDiag(diagnostics, "error",
-                  `${trackState.head} :mode ${rawVal} has no ${machine.name} sound: ${reading.none}`,
-                  nodeSrc(node), trackName);
-              } else if (modeError) {
-                pushDiag(diagnostics, "error", modeError.code, modeError.message,
-                  nodeSrc(node), trackName);
-              } else {
-                wrongChannel(val, machine.channelNames.filter((h) =>
-                  machine.partOf(h).kind === "sample" || Object.keys(machine.channels[h].modes ?? machine.partOf(h).modes ?? {}).length).join(", "));
+                    "a sample track's :mode is chosen when the score compiles: shot, loop or gate (0, 1 or 2)", src, trackName);
+                break;
               }
+              const word = modeWordOf(trackState);
+              const sym = items[i]?.kind === "atom" && !headOp ? readMode(trackState, rawVal) : null;
+              const push = (cmd, args) => events.push({ tick: trackState.tick, cmd, args, src });
+              if (sym?.word && !sym.as) {
+                push("PARAM_SET", { target: sym.word, value: sym.value });
+                break;
+              }
+              if (sym?.as) {
+                targetDiag(diagnostics, "warning",
+                  `${trackState.head} :mode ${rawVal} is not a mode the ${machine.system} has; it reads as ${sym.as}`, src, trackName);
+                push("PARAM_SET", { target: sym.word, value: sym.value });
+                break;
+              }
+              if (sym?.none) {
+                targetDiag(diagnostics, "error", `${trackState.head} :mode ${rawVal} has no ${machine.name} sound: ${sym.none}`, src, trackName);
+                break;
+              }
+              if (!word) {
+                const { error } = modesOf(trackState);
+                if (error) pushDiag(diagnostics, "error", error.code, error.message, src, trackName);
+                else
+                  wrongChannel(val, machine.channelNames.filter((h) =>
+                    machine.partOf(h).kind === "sample" || Object.keys(machine.channels[h].modes ?? machine.partOf(h).modes ?? {}).length).join(", "));
+                break;
+              }
+              const v = readValue(items[i], evalEnv, valueCtx(word, vals, diagnostics, trackName, src, typedDefs));
+              if (v?.kind === "symbol" && !headOp) {
+                const { error } = modesOf(trackState);
+                pushDiag(diagnostics, "error", error?.code ?? "E_PARAM_VALUE",
+                  error?.message ?? `${val} takes a number or a mode, not '${rawVal}'`, src, trackName);
+                break;
+              }
+              writeParam(word, headOp, val, v, push, evalEnv, vals, diagnostics, trackName, src);
               break;
             }
             default: {
@@ -703,8 +716,13 @@ export function compileChannelBody(
               const target = valDef ? `VAL${valDef.slot}` : canonicalTarget(stem);
               // A word this reads: an inline one, or a macro's alone (:keyon,
               // said below). One with a reader of its own is here only with a
-              // + / * that reader does not take (`:wave+`): no such word.
+              // + / * that reader does not take (`:wave+`): said.
               const word = wordOf(target);
+              if (!valDef && word?.own && op) {
+                pushDiag(diagnostics, "error", "E_UNSUPPORTED_TARGET",
+                  `${stem} is not a number, so '${op}' has no meaning on it`, nodeSrc(node), trackName);
+                break;
+              }
               if (!valDef && !(takesInline(target) || (takesMacro(target) && !word.own))) {
                 // Unrecognized `:keyword` — a typo or a stray track-header option
                 // used mid-body. Fail loudly instead of dropping it silently.
@@ -1441,9 +1459,9 @@ export function compileChannelBody(
                 // song word as :master is.
                 const valDef = vals?.get(opSuffix(groupSym).stem.slice(1));
                 if (valDef) target = `VAL${valDef.slot}`;
-                // A `:mode` macro on a part whose modes are its mixer's (the
-                // SSG's) steps the mixer.
-                if (target === "NOISE_MODE" && trackState.part?.modes?.tone?.[0] === "SSG_MIX") target = "SSG_MIX";
+                // A `:mode` macro steps the track's mode word (the SSG's
+                // mixer, fm8's noise: keywords.js modeWordOf).
+                if (target === "NOISE_MODE") target = modeWordOf(trackState) ?? target;
                 // A keyword that names no target is a typo, as it is inline
                 // (E_UNKNOWN_KEYWORD) — never a macro that silently drops.
                 if (!valDef && (!takesMacro(target) || isPartList(target, trackState.target))) {
@@ -1480,7 +1498,13 @@ export function compileChannelBody(
                   evalEnv,
                   macroStep,
                   op === "*",
-                  trackState.part?.modes,
+                  (sym) => {
+                    const m = readMode(trackState, sym);
+                    if (m.word !== target) return null;
+                    if (m.as) targetDiag(diagnostics, "warning",
+                      `${trackState.head} :mode ${sym} is not a mode the ${trackState.target.system} has; it reads as ${m.as}`, nodeSrc(rest[j + 1]), trackName);
+                    return m.value;
+                  },
                   trackState.waves,
                 );
                 if (spec && macroStep) spec.step = macroStep;

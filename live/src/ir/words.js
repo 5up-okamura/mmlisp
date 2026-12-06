@@ -56,9 +56,10 @@ const LANGUAGE_WORDS = [
   { kw: ":csm-rate", word: "CSM_RATE", own: true, ops: true },
   { kw: ":voice", word: "VOICE", own: true },
   { kw: ":wave", word: "WAVE", own: true, macro: true, vector: false },
-  // `:mode`'s reader takes its part's symbols; a `:mode+` / `:mode*` is a
-  // PARAM's, on the noise mode's register.
-  { kw: ":mode", word: "NOISE_MODE", min: 0, max: 7, own: true, inline: true, macro: true },
+  // `:mode`'s reader writes its part's mode word (the part's `modes`: the
+  // SN76489's NOISE_MODE, the SSG's SSG_MIX, fm8's FM_NOISE …), a number or
+  // one of the part's symbols, as any word is written.
+  { kw: ":mode", word: "NOISE_MODE", min: 0, max: 7, own: true, ops: true, macro: true },
 
   // A def-fm's `:key`: the note its voice sounds as written at (60 by
   // default); its notes move by the difference (language.md §9). Not a
@@ -83,7 +84,7 @@ const LANGUAGE_WORDS = [
     symbols: { saw: 0, square: 1, triangle: 2, noise: 3 } },
   { kw: ":lfo-sync", word: "LFO_SYNC", min: 0, max: 1, ...BOTH, symbols: { off: 0, on: 1 } },
   // fm8's :mode on the OPM: 0 tone, 1 noise (chips/ym2151.js)
-  { word: "FM_NOISE", min: 0, max: 1 },
+  { word: "FM_NOISE", min: 0, max: 1, macro: true },
 
   // The PSG family's: the song's noise period, as its chip counts it — the
   // SN76489's tone 3 period, 1-1023 (md); the SSG's and the OPM's 1-31,

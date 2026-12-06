@@ -31,5 +31,5 @@ export default {
   options: [
     { key: "pcm8", label: "PCM8", heads: ["pcm2", "pcm3", "pcm4", "pcm5", "pcm6", "pcm7", "pcm8"], on: true },
   ],
-  hints: { NOISE_MODE: "fm8's :mode noise / tone is written inline, with no macro form; the noise's period is :noise-rate 1-31, song-wide" },
+  hints: { NOISE_MODE: "fm8's :mode is noise / tone (1 / 0); the noise's period is :noise-rate 1-31, song-wide" },
 };

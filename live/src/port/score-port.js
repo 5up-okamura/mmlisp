@@ -34,7 +34,8 @@ import { parse } from "../lang/mmlisp-parser.js";
 import { TARGETS, partsWithWord, configuredTarget, PORT_TARGETS } from "../machine/targets.js";
 import { RHYTHM_KIT } from "../machine/chips/rhythm-rom.js";
 import { noteRangeOf } from "../machine/note-ranges.js";
-import { isList, lineStarts, pruneUnnamedDefs } from "../lang/score-text.js";
+import { isList, lineStarts, nodeSpan, pruneUnnamedDefs } from "../lang/score-text.js";
+import { PCM_MODES } from "../lang/compile/notes.js";
 import { canonicalTarget } from "../lang/compile/keywords.js";
 import { compileMMLisp } from "../lang/mmlisp2ir.js";
 import { loudDefs } from "../import/import-song.js";
@@ -379,7 +380,7 @@ const KIT_OF_HEARD = { kick: "kick", snare: "snare", tom: "tom4", tom3: "tom4", 
  * rows' choices.
  */
 export function portRows(text, toName, { imports = null, heard = null, options = {} } = {}) {
-  const { s, target, ...plan } = planFor(text, toName, imports, heard, options);
+  const { s, target, text: named, ...plan } = planFor(text, toName, imports, heard, options);
   return plan;
 }
 
@@ -392,6 +393,7 @@ function planFor(text, toName, imports, heard = null, options = {}) {
   const to = configuredTarget(toName, options);
   if (!to || !PORT_TARGETS.includes(toName)) return { error: `no conversion onto ${toName}` };
   if (!PORT_TARGETS.includes(from.name)) return { error: `the ${from.system} is not converted at the words' level` };
+  text = modesNamed(text, from);
   let s;
   try { s = survey(text, from, imports); } catch (e) { return { error: `the score does not parse: ${e.message}` }; }
   s.heard = heardBeat(heard, text);
@@ -417,7 +419,43 @@ function planFor(text, toName, imports, heard = null, options = {}) {
     }
     return loops.get(head) ?? null;
   };
-  return { from: from.name, to: to.name, target: to, rows: planRows(s, from, to, loopOf), s };
+  return { from: from.name, to: to.name, target: to, rows: planRows(s, from, to, loopOf), s, text };
+}
+
+// A score's `:mode` numbers as its machine's symbols — a channel's modes
+// (chips/parts.js, x68k fm8's own), a sample's shot / loop / gate: a number
+// is the value on the chip it was written for, a symbol what the
+// conversion reads. One with no symbol (a `+`, out of range) stays, said
+// where it is read.
+function modesNamed(text, from) {
+  const starts = lineStarts(text);
+  const edits = [];
+  const symbolOf = (head) => {
+    const part = from.channels?.[head] && from.partOf(head);
+    if (!part) return null;
+    if (part.kind === "sample") return (n) => PCM_MODES[n];
+    const by = new Map(Object.entries(from.channels[head].modes ?? part.modes ?? {}).map(([k, [, v]]) => [v, k]));
+    return (n) => by.get(n);
+  };
+  const walk = (items, symbol) => items.forEach((n, i) => {
+    if (n.kind === "list") return walk(n.items, symbol);
+    if (n.kind !== "atom" || n.value !== ":mode") return;
+    const v = items[i + 1];
+    const atoms = v?.kind === "atom" ? [v] : v?.kind === "list" && v.bracket === "[]" ? v.items.filter((x) => x.kind === "atom") : [];
+    for (const a of atoms) {
+      const sym = /^-?\d+$/.test(a.value) ? symbol(Number(a.value)) : null;
+      if (sym) edits.push({ ...nodeSpan(a, starts), sym });
+    }
+  });
+  const forms = (nodes) => nodes.forEach((n) => {
+    if (n.kind !== "list" || n.bracket !== "()") return;
+    const head = n.items[0]?.value;
+    if (head === "def") return forms(n.items.slice(2)); // a section's channel forms
+    const symbol = symbolOf(head);
+    if (symbol) walk(n.items.slice(1), symbol);
+  });
+  forms(parse(text));
+  return edits.sort((a, b) => b.from - a.from).reduce((t, e) => t.slice(0, e.from) + e.sym + t.slice(e.to), text);
 }
 
 function planRows(s, from, to, loopOf = () => null) {
@@ -845,7 +883,7 @@ export function portScore(text, toName, { rows = {}, imports = null, header = tr
       return { error: prev.h === h ? `${prev.k} and ${k} both go to ${h}` : `${prev.k} (to ${prev.h}) and ${k} (to ${h}) are one channel of the ${to.system}` };
     seen.set(key, { k, h });
   }
-  const out = new Porter(text, from, to, map, imports, names, plan.s).run(header);
+  const out = new Porter(plan.text, from, to, map, imports, names, plan.s).run(header);
   return to.name === "md" ? fitBank(out, imports) : out;
 }
 

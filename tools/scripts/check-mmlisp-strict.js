@@ -651,7 +651,7 @@ async function main() {
     {
       label: "a + / * a held word's reader refuses is said where it is written",
       src: "(pcm1 kick c :pcm-start [0 16] :pcm-start+ 8)\n(fm1 c :shuffle [[1 2]] :shuffle+ 1)\n(def-pcm kick :file \"kick.wav\")",
-      expected: ["E_UNSUPPORTED_TARGET", "E_UNKNOWN_KEYWORD"],
+      expected: ["E_UNSUPPORTED_TARGET", "E_UNSUPPORTED_TARGET"],
     },
     {
       label: "a + / * on a held vector is on the vector, not on the value before it",
@@ -681,6 +681,40 @@ async function main() {
       label: "the FDS's :lfo-wave is a table, so it takes no macro",
       src: "(def-score :target fc)\n(fds-wave (macro :lfo-wave [0 1 2]) c)",
       expected: ["E_MACRO_TARGET"],
+    },
+    // :mode is the part's mode word, written as any word: a number or one of
+    // the part's symbols, + * $slot a curve and a macro of either.
+    {
+      label: ":mode takes a number as its symbol's value",
+      src: "(noise :len 8 :mode 5 c :mode 0 c)",
+      sameAs: "(noise :len 8 :mode white1 c :mode periodic0 c)",
+      expected: [],
+    },
+    {
+      label: ":mode is written every way a word is",
+      src: "(def-val m 4 0..7)\n(noise :len 8 :mode+ 1 c :mode* 0.5 c :mode $m c :mode (linear 0..7 :len 2) c :mode none c (macro :mode [5 white0 periodic3]) c)",
+      expected: [],
+    },
+    {
+      label: "an SSG square's and fm8's :mode take numbers and macros",
+      src: "(def-score :target x68k)\n(fm8 :len 8 :mode 1 c :mode+ -1 c (macro :mode [tone noise 1]) c)",
+      expected: [],
+    },
+    {
+      label: "the 2A03's :mode is $400E's bit",
+      src: "(def-score :target fc)\n(noise :len 8 :mode 1 c :mode 0 c)",
+      sameAs: "(def-score :target fc)\n(noise :len 8 :mode periodic c :mode white c)",
+      expected: [],
+    },
+    {
+      label: "a :mode symbol the part has not, inline and in a macro",
+      src: "(noise :mode bogus c (macro :mode [white0 bogus]) c (macro :mode bogus) c)",
+      expected: ["E_NOISE_MODE_INVALID", "E_MACRO_VALUE_INVALID", "E_MACRO_VALUE_INVALID"],
+    },
+    {
+      label: "a sample track's :mode is its symbol or 0-2, chosen when the score compiles",
+      src: "(def-val m 1 0..2)\n(def-pcm k :file \"/k.wav\")\n(pcm1 k :mode 1 c :mode $m c :mode+ 1 c)",
+      expected: ["E_PCM_MODE_INVALID", "E_PCM_MODE_INVALID"],
     },
     // Velocity sensitivity (:vel1–:vel4): 0–15, an operator word as any.
     {

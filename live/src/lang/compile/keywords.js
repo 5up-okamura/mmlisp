@@ -24,6 +24,27 @@ export const isPartList = (t, machine) => {
   const l = wordOf(t)?.list;
   return typeof l === "string" && !!machine?.parts?.some((p) => p[l]);
 };
+// A track's `:mode`: its channel's own modes (x68k fm8's), else its part's
+// (chips/parts.js) — each symbol the [word, value] it writes, every symbol
+// one word — and what a symbol it has not is.
+export function modesOf(trackState) {
+  const own = trackState.target?.channels?.[trackState.head];
+  const from = own?.modes ? own : trackState.part;
+  return { modes: from?.modes ?? {}, error: from?.modeError ?? null };
+}
+// The word a track's `:mode` writes: its modes' one word, or null (none).
+export const modeWordOf = (trackState) => Object.values(modesOf(trackState).modes)[0]?.[0] ?? null;
+// A `:mode` symbol on a track, read one way inline and in a macro: its
+// modes' value; another machine's symbol the machine reads as one of its
+// own (`as`, said), or has no sound for (`none`); else `error`, the part's.
+export function readMode(trackState, sym) {
+  const { modes, error } = modesOf(trackState);
+  if (Object.hasOwn(modes, sym)) return { word: modes[sym][0], value: modes[sym][1] };
+  const reading = trackState.target?.readsAs?.modes?.[trackState.part?.name]?.[sym];
+  if (reading?.write) return { word: reading.write[0], value: reading.write[1], as: reading.as };
+  if (reading) return { none: reading.none };
+  return { error };
+}
 // What an inline `:word v` writes as a PARAM: every word with no reader of
 // its own but :keyon (it holds no value: inline, a key-on is a note).
 export const takesInline = (t) => !!entryOf(t)?.inline;

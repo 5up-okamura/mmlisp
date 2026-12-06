@@ -50,7 +50,8 @@ track. The compiler injects two init events: the presence of any
 `fm3-1..fm3-4` track prepends a tick-0 `FM3_MODE { mode: "op" }` into
 `tracks[0]` (`"csm-op"` when a note-less `fm3-csm` track stands beside them) (and into an effect's first part when the effect has operator
 parts), and every SN76489 noise track (`md`'s `noise`) starts with a tick-0
-`PARAM_SET NOISE_MODE 4` (`white0`) — a part's `init` (`live/src/machine/chips/`).
+`PARAM_SET NOISE_MODE 4` (`white0`), `fc`'s and `gb`'s noise with
+`PARAM_SET NOISE_MODE 0` (`white`) — a part's `init` (`live/src/machine/chips/`).
 
 The PARAM targets `RANGE_START` / `RANGE_END` / `RANGE_LEN` (written
 `:pcm-start` / `:pcm-end` / `:pcm-len`) and `LOOP_START` / `LOOP_END` /
@@ -543,8 +544,8 @@ until `PCM_NOTE_OFF`; a gate note plays once and is silenced at its
 ```
 
 There is no `NOISE_MODE` command: PSG noise mode is a `PARAM_SET` target
-(the compiler auto-emits `PARAM_SET NOISE_MODE 4` = white0 at tick 0 on the
-SN76489 noise track, and inline `:mode` emits further `PARAM_SET NOISE_MODE`). It is
+(the compiler auto-emits the part's start at tick 0 — `PARAM_SET NOISE_MODE 4` = white0 on the
+SN76489 noise track — and inline `:mode` emits further `PARAM_SET` / `PARAM_ADD` / … `NOISE_MODE`, as any word). It is
 persistent player state re-asserted on every noise `NOTE_ON`; a step of the
 `NOTE_ON`-embedded `noise_mode` macro writes it too, and the last one stays.
 
@@ -581,7 +582,7 @@ Playback: attack runs from index 0; the sustain section (up to
 `releaseIndex`, or the whole vector) advances one step per `step` interval,
 looping from `loopIndex` until the gate boundary; release steps then run from
 the gate boundary. `NOISE_MODE` step vectors accept mode symbols at compile
-time (`white0–3` → 4–7, `periodic0–3` → 0–3); `PAN` accepts
+time (the part's: `white0–3` → 4–7, `periodic0–3` → 0–3 on the SN76489); `PAN` accepts
 `left`/`center`/`right` → −1/0/+1.
 
 ### 6.2 Curve — `type: "curve"`
@@ -697,7 +698,7 @@ write.
 | `ENV_DETUNE`      | −1000–1000     | `pc88`, `msx`, `fc`'s 5B: register steps added to that period (+ lower). Inline only (`:env-detune`), a value; `none` is 0. |
 | `ENV_RATE`        | 0–8000         | `pc88`, `msx`, `fc`'s 5B: the envelope's period (regs 0x0B–0x0C) as one cycle's Hz of the writing track's shape then, a triangle's (shapes 10, 14) halved; 0 the writing track's pitch from its next note. Song-wide as `NOISE_RATE`. |
 | `WAVE`            | index          | `msx` / `pce` / `gb` / `fc`: a wave channel's wave, an entry of `metadata.waves` (§2.3, 32 or 64 steps), written whole to the channel's wave memory (a 64-step wave on a 32-step chip every other step, a 32-step one on the FDS each step twice). A track naming a def-wave emits it; a folded `:wave` expression is an entry of its own, named `<channel>@<line>:<column>`. One with a `$slot` carries `expr` instead of `value`: a tree of `{n}` (a number), `{data}` (32 or 64 steps; one shorter than the longest held step for step), `{val}` (a slot's name) and `{op: "+"\|"-"\|"*"\|"/", args}`, taken step by step (`live/src/ir/ranges.js` waveEval); the player writes it at once and again in every frame a slot it reads has moved, rounded and kept in −128..127. |
-| `NOISE_MODE`      | 0–7            | SN76489 noise control (FB bit + NF bits); `fc`'s and `gb`'s noise read the FB bit alone, 4 white, 0 periodic. Persistent noise-channel state via `PARAM_SET` (inline `:mode` / `md`'s tick-0 default), re-asserted on each `NOTE_ON`; a NOTE_ON macro's step writes it too, and the last one stays. |
+| `NOISE_MODE`      | 0–7            | SN76489 noise control (FB bit + NF bits); `fc`'s noise $400E's mode bit and `gb`'s NR43's width bit, 0 white, 1 periodic (above 1, the nearest the chip has). Persistent noise-channel state via `PARAM_SET` (inline `:mode` / `md`'s tick-0 default), re-asserted on each `NOTE_ON`; a NOTE_ON macro's step writes it too, and the last one stays. |
 | `FM_TL1`–`FM_TL4` | 0–127          | 0x40+op. PARAM_SET also updates the voiced (timbre) TL base. |
 | `FM_AR1`–`FM_AR4` | 0–31           | 0x50+op bits 4–0 (shared byte with KS).                      |
 | `FM_DR1`–`FM_DR4` | 0–31           | 0x60+op bits 4–0 (shared byte with AMEN).                    |

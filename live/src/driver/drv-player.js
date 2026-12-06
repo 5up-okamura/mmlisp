@@ -1787,7 +1787,7 @@ export class DrvPlayer {
       // The channel's mode, which every noise note re-asserts. A macro's step
       // is written as it steps, through a rest and a level of 0 as a timbre
       // word's macro runs, and stays as any channel word's (language.md §10).
-      this._noiseMode = value & 0x07;
+      this._noiseMode = value < 0 ? 0 : value > 7 ? 7 : value;
       if (force || this._psg[3].sounding) this._writeNoiseCfg();
       return;
     }
@@ -3055,6 +3055,7 @@ export class DrvPlayer {
     if (target === TARGET_ID.MASTER) return this._masterSong;
     if (target === TARGET_ID.LFO_RATE) return this._lfoRate ?? 0;
     if (target === TARGET_ID.NOISE_RATE) return this._noiseRate;
+    if (target === TARGET_ID.NOISE_MODE) return this._noiseMode;
     if (VAL_TARGET_IDS.has(target)) return this._valSong[target - TARGET_ID.VAL0];
     {
       const op = this._fm3OpFor(ch);

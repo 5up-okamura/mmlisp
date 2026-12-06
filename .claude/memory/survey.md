@@ -31,7 +31,7 @@ The table the code does not have (probed by compiling each form; Y = accepted, N
 | :gate / :gate-ratio / :gate-cut, :len | Y | Y | Y | N | Y (the gate's on the kind it holds) | Y | N | N |
 | :snap, :lfo-sync, :env-semi / :env-detune, :prog / :bank / :bend-range | Y | Y (:snap: list of lists) | Y | Y | Y | Y | Y | snap none (0) and its class list, lfo-sync on / off, env-semi / -detune none (0) |
 | PCM points (:pcm-* :loop-*) | length | Y | Y, needs :from | N | N | N | N | none |
-| :mode | N (number refused) | Y | N | Y (numbers and symbols) | accidental on md noise | accidental | N | the part's symbols only |
+| :mode | Y (the chip's number) | Y | Y | Y | Y | Y | Y | the part's symbols; a sample track's shot/loop/gate or 0-2, compile-time only |
 | :lfo-wave | Y | Y (FDS: its table, a list of tables) | Y | Y (FDS: N, a table) | Y | Y | Y | saw square triangle noise |
 | :tempo | Y | Y | Y | N | only while holding a vector | N | N | N |
 | :seed, :shuffle-base | Y | Y | N | N | only while holding a vector | N | N | N |
@@ -57,15 +57,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 ### found 2026-12-05 — the MIDI plan reads :snap and :bend-range at a note's on [unbuilt]
 
 - midi-plan.js takes a note's mask at its on (`lineAt(snap, n.on)`) and scales its bends by the range then: a `:snap` or `:bend-range` moved under a sounding note (an inline write, a sweep, a macro's later step) does not move that note's bend, where the chip players move the sounding note at once (language.md §5.3).
-
-### lang-words 19 — :mode is symbol-only inline, numeric in a macro, and :mode+ falls through [history]
-
-- Where: live/src/lang/compile/track.js:560-598;  live/src/lang/compile/macros.js:326-332
-- Rule: A word's value is a number or one of its symbols, with + / * / $slot / curve by the plain rule.
-- Exception: `:mode 5`, `:mode $x`, a curve are refused (E_NOISE_MODE_INVALID / E_PARAM_VALUE). `(macro :mode [5 white0])` takes numbers. `:mode+ 1`, `:mode* 0.5`, `:mode+ $x` miss the case label, reach the default and emit PARAM_ADD NOISE_MODE on md's noise; on pc88 sqr1 the same is E_TARGET naming the SN76489. On a sample track :mode is a different, compile-time thing (shot / loop / gate).
-- Evidence: Compiled. language.md §5 lists :mode as 'symbol'; nothing documents :mode+.
-- Proposal: :mode is the part's mode word: symbols from part.modes fed to the common reader, numbers and operators by the plain rule; or the case also takes :mode+ / :mode* and refuses them. The sample-track meaning stays (pcm.md: ':mode is sticky').
-- Check: Reproduced, and on gb too (`(noise :mode+ 1)` emits PARAM_ADD NOISE_MODE). `:mode none` is E_NOISE_MODE_INVALID. On x68k fm8 `:mode+` is E_TARGET naming the SN76489. language.md:361 documents 'symbol' for the inline form; nothing documents the macro's numbers or `:mode+`.
 
 ### lang-words 20 — A word's symbols live in five places [copy]
 

@@ -107,9 +107,12 @@ export const fcNoise = {
   kind: "noise",
   level: LEVEL,
   words: words("NOISE_MODE"),
-  // The loop as NOISE_MODE's FB bit (chips/sn76489.js): 4 white, 0 periodic.
-  modes: { white: ["NOISE_MODE", 0b1_00], periodic: ["NOISE_MODE", 0b0_00] },
-  modeError: { code: "E_PARAM_VALUE", message: "the 2A03's noise :mode is white or periodic" },
+  // NOISE_MODE is $400E's mode bit: 0 the long sequence (white), 1 the
+  // 93-step loop (periodic).
+  modes: { white: ["NOISE_MODE", 0], periodic: ["NOISE_MODE", 1] },
+  modeError: { code: "E_PARAM_VALUE", message: "the 2A03's noise :mode is white or periodic (0 or 1)" },
+  // (The player's state starts as the SN76489's white: this one's is 0.)
+  init: [{ target: "NOISE_MODE", value: 0 }],
   rateNote: true,
   noteOfHz: noiseNoteOfHz,
 };
@@ -346,8 +349,8 @@ function apuEncoder() {
   const noisePeriod = (hz) => 15 - Math.max(0, Math.min(15, Math.round(69 + 12 * Math.log2(hz / 440)) - NOISE_NOTE_BASE));
   return {
     lanes: [view(0, pulsePeriod), view(1, pulsePeriod), view(2, triPeriod), view(3, noisePeriod)],
-    // NOISE_MODE: its FB bit (4) white, else the 93-step loop.
-    noise: (mode, when) => take({ kind: "mode", ch: 3, v: mode & 0b1_00 ? 0 : 0x80 }, when),
+    // NOISE_MODE: $400E's mode bit (above 1, the nearest the chip has).
+    noise: (mode, when) => take({ kind: "mode", ch: 3, v: mode >= 0.5 ? 0x80 : 0 }, when),
     flush(horizon) {
       const due = queue.filter((op) => op.t <= horizon + 1e-9).sort((a, b) => a.t - b.t);
       if (!due.length) return [];

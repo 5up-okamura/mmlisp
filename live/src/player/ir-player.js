@@ -2382,6 +2382,7 @@ export class IRPlayer {
       case "LFO_AMD": return this._opmLfo.amd ?? 0;
       case "LFO_WAVE": return this._opmLfo.wave ?? 0;
       case "LFO_SYNC": return regs.lfoSync ? 1 : 0;
+      case "FM_NOISE": return regs.noise ?? 0;
       default: return 0;
     }
   }
@@ -2466,7 +2467,8 @@ export class IRPlayer {
         break;
       // fm8's :mode on the OPM: its fourth operator the noise, or a sine.
       case "FM_NOISE":
-        this._fmWrites(this._fmEnc.noise?.(Math.round(value) === 1) ?? [], when);
+        regs.noise = Math.round(value) >= 1 ? 1 : 0;
+        this._fmWrites(this._fmEnc.noise?.(regs.noise === 1) ?? [], when);
         break;
       default:
         break;

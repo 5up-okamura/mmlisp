@@ -360,7 +360,7 @@ keywords at the form's first tick.
 | `:tempo`   | number > 0 or curve       | Global: `TEMPO_SET` / `TEMPO_SWEEP` at this tick (0 or less: `E_TEMPO_INVALID`). `:tempo+` / `:tempo*` is on the tempo the song plays there: after every write before it — an earlier track's at the same tick too — and where a sweep has got to |
 | `:pan`     | `left`/`center`/`right`, −1/0/1, curve, `none` | Stereo: FM's bits, or the part's own where it pans (§19) |
 | `:snap`    | `[pitch classes]` or the mask they make, `none` | The scale every pitch write snaps onto (§5.3) |
-| `:mode`    | symbol                    | `pcm1`–`pcm3`: `shot`/`loop`/`gate` (anything else `E_PCM_MODE_INVALID`); `noise`: `white0`–`white3`/`periodic0`–`periodic3`; on other targets, the part's own — the SSG's `tone`/`noise`/`both`/`env`, `x68k` fm8's `tone`/`noise` (§19) (all sticky) |
+| `:mode`    | number or symbol, curve, `none` | The part's mode word, its numbers the chip's (§10's table): `noise`: `white0`–`white3`/`periodic0`–`periodic3`; on other targets, the part's own — the SSG's `tone`/`noise`/`both`/`env`, `x68k` fm8's `tone`/`noise`, `fc`'s and `gb`'s noise `white`/`periodic` (§19) (all sticky). `pcm1`–`pcm3`: `shot`/`loop`/`gate` or 0–2, chosen when the score compiles: a `$value`, a `+` / `*` or a curve there is `E_PCM_MODE_INVALID` |
 | `:noise-rate` | 1–31 (`md`: 1–1023) or curve | The chip's one noise period, song-wide like `:lfo-rate`: the SSG's (`pc88`, `msx`, `fc`'s 5B), the OPM's (`x68k`) (§19); on `md` the SN76489's tone 3 period, which the noise takes in `white3` / `periodic3` (§5) |
 | `:lfo-sync` | `on` / `off` (1 / 0)    | The track's key-ons start the song's LFO over (below; sticky, `off` at the start) |
 | `:csm-rate`| Hz, curve or `none`       | Timer A rate (`fm3-csm` only, §15); `none` stops it until the next value; `:csm-rate+` / `:csm-rate*` is on the rate running, a sweep where it has got to |
@@ -416,7 +416,9 @@ cannot set).
 On the `noise` channel, `:mode` sets the noise mode as **persistent channel
 state**: it emits `PARAM_SET NOISE_MODE`, and every noise note re-asserts the
 current mode. The channel starts in `white0`; `:mode white2` changes it and the
-new mode holds across notes until the next `:mode`. A `:mode` macro (§10)
+new mode holds across notes until the next `:mode`. It is written as any
+word: a number is the chip's 3 bits (§10's table: `:mode 5` is `white1`), and
+`:mode+ 1`, a `$value` and a curve move it. A `:mode` macro (§10)
 steps it through the note, and its last step is the channel's mode from there,
 as any channel word's macro leaves it. An
 unknown symbol is rejected with `E_NOISE_MODE_INVALID`.
@@ -1702,7 +1704,7 @@ would leave it; write the word inline to set it again.
 | `:vol`     | `VOL`        | 0–31         |                                        |
 | `:master`  | `MASTER`     | 0–31         | Song-wide (§5): a macro moves it while its note sounds (*Song words* below) |
 | `:pan`     | `PAN`        | −1–1         | Symbols `left center right`. A chip with a left and a right bit (the OPN, the OPM) snaps it to −1 / 0 / +1; `pce` takes it whole (§19) |
-| `:mode`    | `NOISE_MODE` | 0–7          | Symbols `white0`–`white3` (4–7), `periodic0`–`periodic3` (0–3); on an SSG sqr track (`pc88`, `msx`, `fc`'s 5B) `SSG_MIX`, symbols `tone noise both env`; on `fc`'s and `gb`'s noise `white` (4) and `periodic` (0) (§19) |
+| `:mode`    | `NOISE_MODE` | 0–7          | The part's mode word, its numbers the chip's: the SN76489's noise bits, `white0`–`white3` (4–7), `periodic0`–`periodic3` (0–3); `fc`'s noise $400E's mode bit and `gb`'s NR43's width bit, `white` (0) and `periodic` (1); on an SSG sqr track (`pc88`, `msx`, `fc`'s 5B) `SSG_MIX`, `tone noise both env` (0–3, the language's: the chip's mixer bits and its envelope bit are two registers); on `x68k` fm8 `FM_NOISE`, `tone` (0) and `noise` (1), the noise enable bit (§19) |
 | `:env`     | `SSG_ENV`    | −1–15        | The SSG's hardware envelope a frame (`pc88`, `msx`, `fc`'s 5B): a shape, or `none` for the channel's own level; a step onto the shape the chip runs rides it, another starts it over (§19) |
 | `:duty`    | `DUTY`       | 0–16         | A pulse's duty in sixteenths, on `fc`'s and `gb`'s pulses: the chip takes the nearest it has (2, 4, 8, 12; the VRC6's 1–8) (§19) |
 | `:lfo-rate`| `LFO_RATE`   | 0–8          | Song-wide, as `:master`; so are the OPM's and the wave chips' LFO words (`:lfo-freq` …, §19) |
@@ -2788,7 +2790,7 @@ looping curve (`sin`, `triangle`, `square`, `saw`, `ramp`, `noise`, `pink`,
   `(glide …)` and a `(macro :pitch …)` vibrato are `E_PCM_NO_PITCH` rather
   than silently dropped. (A chip that pitches its own sample voice takes
   them: `pc88`'s ADPCM-B, `x68k`'s PCM8, `msx`'s FM-PAC rhythm, §19.)
-- **`:mode`** is sticky track state like every other parameter — it holds
+- **`:mode`** (`shot` `loop` `gate`, or 0 1 2) is sticky track state like every other parameter — it holds
   until the next `:mode` — and it is the note, not the sample, that decides:
   `shot` (the default) plays the note's range once; `loop` plays the attack,
   cycles the range until KEY-OFF (a `PCM_NOTE_OFF` at the gate; a rest and the
@@ -3202,7 +3204,8 @@ the voice plays whole — its algorithm, its envelope, its other three
 operators still FM — as MXDRV plays a noise, so a hi-hat is a `def-fm`
 with a fast decay on its fourth operator; `:vel` moves it as on any FM
 note (the noise's part follows the operator's attenuation linearly, not
-its 0.75 dB steps). `:mode` is fm8's alone (`E_UNSUPPORTED_TARGET`
+its 0.75 dB steps). `:mode` (0 tone, 1 noise) is written as any word —
+a macro steps it through a note, a hit's noise into a tone. It is fm8's alone (`E_UNSUPPORTED_TARGET`
 elsewhere). `noise` is the same operator played alone, sine-voiced at a
 plain level, for a score written for the PSG's noise: a score has `noise`
 or `fm8` (`E_TARGET`). The period is the song's **`:noise-rate 1–31`**
@@ -3571,7 +3574,7 @@ loaded twice.
 **Noise.** The `noise` track's notes pick its rate: the chip's 60 from c2, the
 slowest (shift 13, divider 7, 6.5 Hz), each semitone the next, b6 the fastest
 (524 kHz); `:pitch` moves of less than a semitone do nothing. **`:mode white |
-periodic`** (sticky, default `white`) is the 15-bit LFSR or the 7-bit one, which
+periodic`** (sticky, default `white`; 0 / 1, NR43's width bit) is the 15-bit LFSR or the 7-bit one, which
 has a pitch of its own; a change under a note starts it over, as a change
 without a trigger can lock the LFSR. The level is a pulse's. The Mega Drive's
 `white0`–`periodic3` have no reading (`E_TARGET`).
@@ -3637,8 +3640,8 @@ frame; the output holds, so no click). `:vel` and `:vol` on `tri` say so
 **Noise.** The `noise` track's notes pick its rate: the chip has 16, and
 c2 is the slowest (its LFSR clocked every 4068 CPU clocks, 440 Hz), each
 semitone the next, d#3 the fastest; `:pitch` moves of less than a semitone
-do nothing. **`:mode white | periodic`** (sticky, default `white`) is the
-long LFSR or its 93-step loop, which has a pitch of its own. The level is
+do nothing. **`:mode white | periodic`** (sticky, default `white`; 0 / 1,
+$400E's mode bit) is the long LFSR or its 93-step loop, which has a pitch of its own. The level is
 the 4-bit volume as a pulse's. The Mega Drive's `white0`–`periodic3` have no
 `fc` sound (`E_TARGET`).
 

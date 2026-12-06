@@ -224,7 +224,10 @@ export function writeParam(target, op, sym, v, push, env, vals, diagnostics, tra
   if (op) {
     const operand = v.kind === "scalar" ? atomNode(v.value) : v.node;
     const expr = { kind: "list", bracket: "()", items: [atomNode(op), atomNode("$" + opSuffix(sym).stem.slice(1)), operand] };
-    const r = evalValue(expr, env, valueCtx(target, vals, diagnostics, trackName, src));
+    // (`$mode` is the word itself whichever word a track's :mode writes.)
+    const ctx = valueCtx(target, vals, diagnostics, trackName, src);
+    const self = opSuffix(sym).stem.slice(1);
+    const r = evalValue(expr, env, { ...ctx, isSelf: (name) => name === self || ctx.isSelf(name) });
     if (!r) return;
     steps = r.steps;
   }

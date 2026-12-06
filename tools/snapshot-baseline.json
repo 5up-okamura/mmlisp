@@ -2440,7 +2440,7 @@
  },
  "tools/tests/fc/apu.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
-  "ir": "5b378f358478ae8f",
+  "ir": "4255414202b8be7e",
   "regs": "03f35146f8fec48e",
   "vgm": "238a41d4d807a84f",
   "mid": "9ed99112089946c3"
@@ -2496,7 +2496,7 @@
  },
  "tools/tests/fc/target.mmlisp": {
   "diagnostics": "c2abed2ca544cbf9",
-  "ir": "709d44f536a2893c"
+  "ir": "ee7d6744eebf93f3"
  },
  "tools/tests/fc/vrc6.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
@@ -2514,14 +2514,14 @@
  },
  "tools/tests/gb/apu.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
-  "ir": "6c08b0283c5f5019",
+  "ir": "e61defcca7d78999",
   "regs": "f4686abd5d40923b",
   "vgm": "85d90cbfe9f74113",
   "mid": "5a271337c2db7f39"
  },
  "tools/tests/gb/wave.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
-  "ir": "07727b9117630e47",
+  "ir": "48be5d015ea9545d",
   "regs": "d30668b6dd438b3e",
   "vgm": "443927efb8ef5fd5",
   "mid": "bb44a0f6eaf35cd2"
