@@ -641,6 +641,23 @@ async function main() {
       src: "(def-val wave 0)(def-val prio 0)(def-val time 0)(def-val step 0)(def-val vel 0)(def-val pcm-voices 0)(fm1 c)",
       expected: ["E_DEFVAL_NAME", "E_DEFVAL_NAME", "E_DEFVAL_NAME", "E_DEFVAL_NAME", "E_DEFVAL_NAME"],
     },
+    // A word's vector is said where it is written, with no note after it:
+    // the channel has the word, each element is one it takes, its + / *.
+    {
+      label: "a vector's element is said where it is written",
+      src: "(fm1 c :pan [left bogus] :pcm-start [0 16] :csm-rate [100 200])",
+      expected: ["E_PARAM_VALUE", "E_UNSUPPORTED_TARGET", "E_UNSUPPORTED_TARGET"],
+    },
+    {
+      label: "a + / * a held word's reader refuses is said where it is written",
+      src: "(pcm1 kick c :pcm-start [0 16] :pcm-start+ 8)\n(fm1 c :shuffle [[1 2]] :shuffle+ 1)\n(def-pcm kick :file \"kick.wav\")",
+      expected: ["E_UNSUPPORTED_TARGET", "E_UNKNOWN_KEYWORD"],
+    },
+    {
+      label: "a + / * on a held vector is on the vector, not on the value before it",
+      src: "(fm1 :seed [1 2] :seed+ 1 c d)\n(fm3-csm :csm-rate [100 200] :csm-rate* 2 c d)",
+      expected: [],
+    },
     // Velocity sensitivity (:vel1–:vel4): 0–15, an operator word as any.
     {
       label: "velocity sensitivity accepted",

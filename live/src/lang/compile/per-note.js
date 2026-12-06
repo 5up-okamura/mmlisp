@@ -15,6 +15,10 @@
 // word by hand would be — nothing the driver reads anew (keyOnElements,
 // startWriting, addWriting). A curve there stays what it is, a sweep in time.
 //
+// Both are one holder (`trackState.held`): a word's terms under its name —
+// a note's own word's (`vel`, `gate` …), whose readings fold to the track's
+// state, or another word's keyword (`:tl1`), whose readings are written.
+//
 // A key-on is `:lfo-sync`'s: a written note, not a tie's or a slur's second
 // half (the value stays as the struck note left it), not a rest, not an echo
 // or delay tap (a tap is the note's copy). The clock is the written stream:
@@ -90,7 +94,7 @@ const WORDS = {
 // The kind of value the gate holds here: "ticks", "cut" or "ratio" — what
 // a `+` / `*` on it must be spelled for (`:gate+`, `:gate-cut+`, `:gate-ratio+`).
 export function gateKind(trackState) {
-  const terms = trackState.perNote?.gate;
+  const terms = trackState.held?.get("gate");
   return terms ? terms[0].kind ?? "ratio" : trackState.defaultGate?.type ?? "ratio";
 }
 
@@ -168,24 +172,27 @@ export function movingValue(node, env, trackState, ctx) {
 // over it (over its value now when it held a number).
 export function startMoving(trackState, word, op, term) {
   if (term === REFUSED) return;
-  const held = (trackState.perNote ??= {});
+  const held = (trackState.held ??= new Map());
   (trackState.perNoteSaid ??= new Set()).delete(word); // a new movement may be refused anew
-  if (!op) held[word] = [{ ...term, op: "set" }];
-  else (held[word] ??= [{ op: "set", ...WORDS[word].now(trackState) }]).push({ ...term, op });
+  if (!op) held.set(word, [{ ...term, op: "set" }]);
+  else {
+    if (!held.has(word)) held.set(word, [{ op: "set", ...WORDS[word].now(trackState) }]);
+    held.get(word).push({ ...term, op });
+  }
 }
 
 /** Does the word move here? */
-export const isMoving = (trackState, word) => !!trackState.perNote?.[word];
+export const isMoving = (trackState, word) => !!trackState.held?.has(word);
 
 // A number written to the word: relative, it is laid over the movement;
 // absolute, it ends it. (A length word's number is in ticks.)
 export function writeNumber(trackState, word, op, value, ctx) {
-  const terms = trackState.perNote?.[word];
+  const terms = trackState.held?.get(word);
   if (!terms) return;
   // Each shift stays a term of its own: the fold holds the value at every
   // step, as the writes are held one by one when nothing moves.
   if (op) terms.push({ op, value, ctx });
-  else delete trackState.perNote[word];
+  else trackState.held.delete(word);
 }
 
 // A term's value at this key-on — a number, or a vector's numbers; its
@@ -249,10 +256,8 @@ function sayer(trackState, word, diagnostics, src, trackName) {
 /** A key-on: every moving word takes its value for this note. */
 export function keyOnWords(trackState, diagnostics, src, trackName) {
   writeKeyOn(trackState);
-  const held = trackState.perNote;
-  if (!held) return;
-  for (const [word, terms] of Object.entries(held)) {
-    if (word === "len") continue; // (read by what takes a length: takeLength)
+  for (const [word, terms] of [...(trackState.held ?? [])]) {
+    if (!WORDS[word] || word === "len") continue; // (`:len` is read by what takes a length: takeLength)
     const say = sayer(trackState, word, diagnostics, src, trackName);
     const v = foldWord(trackState, word, terms, say);
     if (v !== null) WORDS[word].set(trackState, v, say, terms[0]);
@@ -269,12 +274,11 @@ export function keyOnWords(trackState, diagnostics, src, trackName) {
  */
 export function loopOverWords(trackState) {
   // Everything read at a key-on, each with its word's label: a note's own
-  // word's terms, and every other word's.
-  const moving = () => [
-    ...Object.entries(trackState.perNote ?? {}).flatMap(([word, terms]) =>
-      terms.filter((t) => t.node !== undefined || Array.isArray(t.value)).map((t) => [t, t.label ?? WORDS[word].label])),
-    ...[...(trackState.keyOnWrites?.values() ?? [])].flatMap((terms) => terms.map((t) => [t, t.kw])),
-  ];
+  // word's terms that move (a number laid over them is read as it is), and
+  // every other word's.
+  const moving = () => [...(trackState.held ?? [])].flatMap(([word, terms]) => WORDS[word]
+    ? terms.filter((t) => t.node !== undefined || Array.isArray(t.value)).map((t) => [t, t.label ?? WORDS[word].label])
+    : terms.map((t) => [t, t.kw]));
   const before = new Map(moving().map(([t]) => [t, t.reads])), read = new Map();
   return {
     body() {
@@ -306,7 +310,7 @@ export function loopOverWords(trackState) {
 
 /** The length a reader takes: `:len` now, moved on if it moves. */
 export function takeLength(trackState) {
-  const terms = trackState.perNote?.len;
+  const terms = trackState.held?.get("len");
   if (terms) {
     // (Said where the terms were written: a reader has no place of its own.)
     const ctx = terms.findLast((t) => t.ctx)?.ctx;
@@ -360,22 +364,22 @@ const term = (kw, op, kwNode, elems, env, every = false) =>
 
 /** The word holds a vector from here: a note reads its next element. */
 export function startWriting(trackState, stem, kwNode, elems, env) {
-  const held = (trackState.keyOnWrites ??= new Map());
+  const held = (trackState.held ??= new Map());
   held.delete(stem); // written again, it takes its place in the order anew
   held.set(stem, [term(stem, null, kwNode, elems, env)]);
 }
 
 /** Does the word hold a vector here? */
-export const holdsVector = (trackState, stem) => !!trackState.keyOnWrites?.has(stem);
+export const holdsVector = (trackState, stem) => !!trackState.held?.has(stem);
 
 /** A `+` / `*` on a word that holds a vector: arithmetic on what it holds. */
 export function addWriting(trackState, stem, op, kwNode, elems, env, every) {
-  trackState.keyOnWrites.get(stem).push(term(stem + op, op, kwNode, elems, env, every));
+  trackState.held.get(stem).push(term(stem + op, op, kwNode, elems, env, every));
 }
 
 /** A value written to the word itself (not by a key-on's reading) ends its vector. */
 export function endWriting(trackState, stem) {
-  if (!trackState.writingKeyOn) trackState.keyOnWrites?.delete(stem);
+  if (!trackState.writingKeyOn) trackState.held?.delete(stem);
 }
 
 const INT = /^-?\d+$/;
@@ -387,11 +391,12 @@ const INT = /^-?\d+$/;
 // be; any other term (a `*`, a `$slot`, an expression) is written after the
 // value, as it was by hand.
 function writeKeyOn(trackState) {
-  if (!trackState.keyOnWrites?.size) return;
+  const words = [...(trackState.held ?? [])].filter(([stem]) => !WORDS[stem]);
+  if (!words.length) return;
   trackState.writingKeyOn = true;
   try {
     // In the order the vectors were written, as words written by hand are.
-    for (const [stem, terms] of [...trackState.keyOnWrites]) {
+    for (const [stem, terms] of words) {
       const round = Math.max(...terms.filter((t) => !t.every).map((t) => t.elems.length));
       const k = (terms.count = (terms.count ?? -1) + 1) % round;
       let at = null, value = null;

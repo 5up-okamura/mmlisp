@@ -106,7 +106,7 @@ export function emitCsmRateEvent(
   if (rateArgs?.params && typeof rateArgs.params === "object") {
     args.params = { ...rateArgs.params };
   }
-  if (markInline) {
+  if (markInline && !trackState.checking) {
     trackState.hasInlineCsmRate = true;
     trackState.csmRateSet = { tick: trackState.tick, ...args };
     // A value starts Timer A (a rest's stop or `none`'s ends here).

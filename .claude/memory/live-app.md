@@ -246,12 +246,7 @@ measured, for the split. The user picks from that.
 
 **Leads the last session left** (compiler only — nothing here is a survey
 of the players, the importers, the exports or the page):
-- Two mechanisms for one rule: `perNote` (a note's own words, values
-  folded) and `keyOnWrites` (every other word, writes emitted) in
-  `per-note.js` (survey lang-words 1).
 - `W_LOOP_BAKES` watches `(x N …)` and not a counted `(go label N)`.
-- A wrong `+` on a word that holds a vector is said at the next note, and
-  not at all with no note after it.
 - Sizes to start from: app.js 13,754; drv-player.js 3,610; ir-player.js
   3,387; import-mucom.js 3,004; score-port.js 2,609; import-tracker.js
   2,176; import-vgm.js 2,129; export-mmb.js 2,124 (`live/` ≈ 80,000).

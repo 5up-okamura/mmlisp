@@ -103,6 +103,22 @@ export function compileChannelBody(
     }
     compileChannelBody([w.kwNode, element], trackState, events, diagnostics, trackName, typedDefs, loopCounter, vals, w.env);
   };
+  // A word's vector is said where it is written: each element is read by
+  // the word's reader, checking — it says what it would say at a key-on,
+  // and writes and changes nothing. An expression waits for its key-on,
+  // where what it draws is drawn; a `:voice`'s names are said as written.
+  const checkHeld = (kwNode, elems) => {
+    if (opSuffix(atomValue(kwNode)).stem === ":voice") return;
+    const { writeWord, writingKeyOn, checking } = trackState;
+    Object.assign(trackState, { writingKeyOn: true, checking: true });
+    try {
+      for (const e of elems)
+        if (e.kind === "atom" || e.bracket === "[]")
+          compileChannelBody([kwNode, e], trackState, [], diagnostics, trackName, typedDefs, loopCounter, vals, evalEnv);
+    } finally {
+      Object.assign(trackState, { writeWord, writingKeyOn, checking });
+    }
+  };
   const labelsHere = new Map(); // #label id -> its index in these items
   let i = 0;
   while (i < items.length) {
@@ -194,9 +210,11 @@ export function compileChannelBody(
                 pushDiag(diagnostics, "error", "E_VOICE_NAME",
                   `:voice takes the names a track switches by — a def-fm, a def-pcm on a pcm track, a def-wave — not ${describeNodeToken(stray)}`,
                   nodeSrc(stray), trackName);
-              else if (!op) startWriting(trackState, stem, node, elems, evalEnv);
-              else if (held) addWriting(trackState, stem, op, node, elems, evalEnv);
-              else
+              else if (!op || held) {
+                if (op) addWriting(trackState, stem, op, node, elems, evalEnv);
+                else startWriting(trackState, stem, node, elems, evalEnv);
+                checkHeld(node, elems);
+              } else
                 // The value the chip has now is not the compiler's to add to.
                 pushDiag(diagnostics, "error", "E_VECTOR_BASE",
                   `${val} [ … ] is arithmetic on the vector ${stem} holds, and it holds none here: ` +
@@ -207,6 +225,7 @@ export function compileChannelBody(
             }
             if (op && held && known) {
               addWriting(trackState, stem, op, node, [items[i]], evalEnv, true);
+              checkHeld(node, [items[i]]);
               i++;
               continue;
             }
@@ -250,6 +269,8 @@ export function compileChannelBody(
               const { op } = opSuffix(val);
               const by = readConstNumber(items[i], evalEnv, diagnostics, trackName, nodeSrc(node), typedDefs);
               if (by === undefined) break;
+              // (Checking a vector's `+` / `*`: the base is the vector's, at its key-on.)
+              if (op && trackState.checking) break;
               const now = trackState.seeds.lut;
               if (op && now == null) {
                 pushDiag(diagnostics, "error", "E_PARAM_VALUE",
@@ -260,7 +281,7 @@ export function compileChannelBody(
               if (n === null || !Number.isInteger(n) || n < 0 || n > 0xffffffff)
                 pushDiag(diagnostics, "error", "E_PARAM_VALUE",
                   `:seed takes a whole number 0..4294967295, not ${op && n !== null ? `${now} ${op} ${by} = ${n}` : rawVal ?? "that"}`, nodeSrc(node), trackName);
-              else writeTrackSeed(trackState, n);
+              else if (!trackState.checking) writeTrackSeed(trackState, n);
               break;
             }
             case ":len":
@@ -363,6 +384,7 @@ export function compileChannelBody(
                   if (n === null || n < 0 || n >= 100) { bad(rawVal ?? "that"); break; }
                   steps = n === 0 ? null : [n, 100 - n];
                 }
+                if (trackState.checking) break;
                 trackState.shuffleSteps = steps && steps.some((w) => w !== steps[0]) ? steps : null;
               } else {
                 // `+` adds a length to it, `*` scales it by a number.
@@ -371,7 +393,7 @@ export function compileChannelBody(
                   ? compileTimeScalar(items[i], rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs)
                   : resolveLengthNode(items[i], trackState,
                     makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs), evalEnv, val);
-                if (by === null || Number.isNaN(by)) break;
+                if (by === null || Number.isNaN(by) || (op && trackState.checking)) break;
                 const now = trackState.shuffleBase;
                 const b = Math.round(op === "+" ? now + by : op === "*" ? now * by : by);
                 if (!(b > 0)) {
@@ -379,6 +401,7 @@ export function compileChannelBody(
                     `:shuffle-base takes a length above 0, not ${op ? `${now} ${op} ${by} = ${b} ticks` : rawVal ?? "that"}`, nodeSrc(node), trackName);
                   break;
                 }
+                if (trackState.checking) break;
                 trackState.shuffleBase = b;
               }
               trackState.shuffle = trackState.shuffleSteps && trackState.shuffleBase > 0
@@ -419,6 +442,7 @@ export function compileChannelBody(
               if (!op && rawVal === "none") {
                 // No rate: Timer A stops, and stays so — a note does not
                 // start it — until the next :csm-rate value.
+                if (trackState.checking) break;
                 if (!trackState.csmStopped)
                   events.push({ tick: trackState.tick, cmd: "CSM_RATE", args: { run: false }, src: nodeSrc(node) });
                 trackState.hasInlineCsmRate = true;
@@ -429,7 +453,7 @@ export function compileChannelBody(
               if (op) {
                 // On the rate running here, in Hz.
                 const by = compileTimeScalar(valueNode, rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs, true);
-                if (by === null || Number.isNaN(by)) break;
+                if (by === null || Number.isNaN(by) || trackState.checking) break;
                 const now = csmRateNow(trackState, trackState.tick);
                 if (now === null)
                   pushDiag(diagnostics, "error", "E_CSM_RATE_INVALID",
@@ -540,7 +564,7 @@ export function compileChannelBody(
                 if (n === null || Number.isNaN(n)) break;
                 const now = trackState.currentTempo;
                 const bpm = op === "+" ? now + n : now * n;
-                if (bpm > 0) trackState.currentTempo = bpm;
+                if (bpm > 0 && !trackState.checking) trackState.currentTempo = bpm;
                 events.push({ tick: trackState.tick, cmd: "TEMPO_SET", args: { bpm, by: { op, n } }, src: nodeSrc(node) });
                 break;
               }
@@ -560,6 +584,7 @@ export function compileChannelBody(
                 break;
               }
               if (bpm !== null && bpm > 0) {
+                if (trackState.checking) break;
                 // At tick 0 the song's tempo is the last track's leading one
                 // (last writer wins, §5): convert this track's lengths at the
                 // tempo that plays, not at the one it wrote.
@@ -583,7 +608,7 @@ export function compileChannelBody(
                 trackName,
                 evalEnv,
               );
-              if (swept) {
+              if (swept && !trackState.checking) {
                 trackState.currentTempo = swept.toBpm;
                 events.push(swept.event);
               }
@@ -636,7 +661,7 @@ export function compileChannelBody(
               const modeError = own?.modes ? own.modeError : part.modeError;
               const reading = machine.readsAs?.modes?.[part.name]?.[rawVal];
               if (part.kind === "sample") {
-                if (isPcmModeSymbol(rawVal)) trackState.pcmMode = rawVal;
+                if (isPcmModeSymbol(rawVal)) { if (!trackState.checking) trackState.pcmMode = rawVal; }
                 else
                   pushDiag(diagnostics, "error", "E_PCM_MODE_INVALID",
                     "pcm :mode must be shot, loop or gate", nodeSrc(node), trackName);
@@ -755,6 +780,7 @@ export function compileChannelBody(
               const writtenFrom = events.length;
               writeParam(target, op, val, readValue(items[i], evalEnv, valueCtx(target, vals, diagnostics, trackName, nodeSrc(node), typedDefs)), push,
                 evalEnv, vals, diagnostics, trackName, nodeSrc(node));
+              if (trackState.checking) break;
               if (target === "NOTE_PITCH" || target === "NOTE_SEMI")
                 noteUserPitchWrites(trackState, events.slice(writtenFrom));
               if (target === "SSG_ENV")

@@ -46,12 +46,6 @@ A macro's + is :vel's, :pitch's and :semi's; its * is :vel's alone. :keyon is ma
 
 Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros), curves.js beyond compileTimeScalar / requireCurveFrom, notes.js, layers.js (W_SWEEP_SLOTS, W_SONG_WRITE_RACE), voices.js (def-fm keys, :wave expression internals), defs.js, mmlisp-eval.js; the individual chip files' `words` lists (only ssg / sn76489 / huc6280 / midi by grep), targets/ readsAs tables; the player's _word and the driver's _paramSet beyond _songWord; targets.md and driver-decisions.md by grep only; cheatsheet.md, ir.md, mmb.md, driver.md by grep only. Not probed: :wave's forms in detail, gb / msx words, def-se bodies, words inside (delay ...) beyond reading taps.js, def-fm keys versus inline words. Driver-side cost claims (macro additive bit, PARAM_SWEEP record, CSM_RATE slot read) rest on the docs' tables, not on reading mmlispseq.c.
 
-### lang-words 1 — A word holding a vector has two holders, and says a bad element only at a note [copy]
-
-- Where: live/src/lang/compile/per-note.js (WORDS / foldWord, keyOnWrites, writeKeyOn);  live/src/lang/compile/track.js:177-213
-- Rule: A word is one entry (ir/words.js); a vector is the word's value and a reader takes its next element; a refused form is said where it is written.
-- Exception: A note's own words fold terms to state (`perNote`); every other word re-emits writes through trackState.writeWord (`keyOnWrites`) — two registrations, two term lists, two round counts, both gathered again by W_LOOP_BAKES' census. And a word other than a note's own says a bad element only when a note reads it: `(fm1 :pan [left bogus])`, `(fm1 :pcm-start [0 1])`, `:csm-rate [100 200] :csm-rate* 2`, `:pcm-start [0 1] :pcm-start+ 1` compile clean with no note after.
-- Ruled (2026-12-06): one holder, how a read lands is the entry's; a vector's element is checked where it is written, from the entry (on this track, its symbols, its + / *).
 ### found 2026-12-04 — a rest after a rest on an fm3-N track [unclear]
 
 - `(fm3-1 :len 4 c c _ _ _ _)`: MMLispDRV writes a key-off ($28 = 2) at every rest after the first, the preview none (A/B: `extra-in-b` at each). Not audible (the operator is already off); which side is the rule is not settled. Not in ab-gate's corpus as a case.
