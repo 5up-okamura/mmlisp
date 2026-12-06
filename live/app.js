@@ -2886,31 +2886,19 @@ import { channelForms } from './src/lang/score-text.js';
         log(`Audio as Formants: the ${targetProfile(target).system ?? target} has no channels the formants sing on: a 4-op FM or wave1–wave4`, 'err');
         return;
       }
-      let file;
-      try {
-        file = await pickFileWithInput(resynthAudioTypes());
-      } catch (e) {
-        if (e?.name !== 'AbortError') log(`Audio as …: ${e?.message || e}`, 'err');
-        return;
-      }
-      let decoded;
-      try {
-        decoded = await decodeAudioFile(new Uint8Array(await file.arrayBuffer()), file.name);
-      } catch (e) {
-        log(`${file.name}: ${e?.message || e}`, 'err');
-        return;
-      }
+      const rec = await pickAudioRecording();
+      if (!rec) return;
       await initAudio();
       closeAudioSession();
       leEl('logicalModal').append(audioTool); // reconnect the one form
       _audio = {
-        kind, target, name: file.name, data: decoded.data, rate: decoded.sampleRate,
+        kind, target, name: rec.name, data: rec.data, rate: rec.rate,
         fx: [], fxShown: { tab: null, key: null }, from: 0, to: null,
         src: null, dur: 0, analysis: null, result: null, settings: null,
         run: null, chosen: null, prep: null, timer: 0,
       };
       audioTool.dataset.menu = formants ? 'audioFormantsMenu' : 'audioFmVoiceMenu';
-      leEl('audioTitle').textContent = `${formants ? 'Formants' : 'FM Voice'} · ${file.name}`;
+      showAudioTitle(_audio);
       leEl('audioRun').hidden = formants;
       leEl('audioPlayResult').hidden = !formants;
       leEl('audioRows').replaceChildren();
@@ -2920,6 +2908,42 @@ import { channelForms } from './src/lang/score-text.js';
       setTemporaryToolVisible(audioTool, true);
       audioTool.querySelector('.rack-title').focus({ preventScroll: true });
       buildAudioFields(_audio);
+      audioChanged('fx');
+    };
+
+    // A recording picked and decoded, or null (cancelled, or it said why).
+    async function pickAudioRecording() {
+      let file;
+      try {
+        file = await pickFileWithInput(resynthAudioTypes());
+      } catch (e) {
+        if (e?.name !== 'AbortError') log(`Audio as …: ${e?.message || e}`, 'err');
+        return null;
+      }
+      try {
+        const { data, sampleRate } = await decodeAudioFile(new Uint8Array(await file.arrayBuffer()), file.name);
+        return { name: file.name, data, rate: sampleRate };
+      } catch (e) {
+        log(`${file.name}: ${e?.message || e}`, 'err');
+        return null;
+      }
+    }
+
+    const showAudioTitle = (a) => {
+      leEl('audioTitle').textContent = `${a.kind === 'formants' ? 'Formants' : 'FM Voice'} · ${a.name}`;
+    };
+
+    // Another recording in the open session: its effects and settings stay, so
+    // one setting is heard on several; the range is the new one's whole.
+    window.changeAudioFile = async () => {
+      const a = _audio;
+      if (!a) return;
+      const rec = await pickAudioRecording();
+      if (!rec || a !== _audio) return;
+      if (_libraryScorePath === 'audio-as') stopLibraryScorePreview();
+      fmVoiceStop();
+      Object.assign(a, { name: rec.name, data: rec.data, rate: rec.rate, from: 0, to: null, result: null });
+      showAudioTitle(a);
       audioChanged('fx');
     };
 

@@ -944,8 +944,10 @@
         <div class="vec-axis"><span id="audioInfo"></span><span id="audioReadout"></span></div>
         <canvas id="audioCanvas" class="vec-canvas pcm-canvas audio-strip"></canvas>
         <div class="vec-axis pcm-foot"><span id="audioRange"></span>
+          <span><button type="button" class="tb-btn tb-small" id="audioFile" onclick="changeAudioFile()"
+            title="Another recording, the effects and settings kept">File…</button>
           <button type="button" class="tb-btn tb-small" id="audioPlaySource"
-            title="The recording's range, after its effects">▶ Source</button></div>
+            title="The recording's range, after its effects">▶ Source</button></span></div>
         <div class="fx-bar">
           <span class="fx-tabs" id="audioFxTabs"></span>
           <select class="fx-add" id="audioFxAdd" aria-label="Add an effect"

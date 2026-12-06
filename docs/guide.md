@@ -1988,7 +1988,8 @@ the panel's Params, beside the editor, or over it on a phone. The recording
 is read once and kept until the session closes, so a result that does not
 please is set again and heard again, not read again from its file. Its wave
 is a strip whose two handles drag the range that is read, its seconds under
-it; **▶ Source** plays that range. Effects go on the recording before it is
+it; **▶ Source** plays that range, and **File…** reads another recording into
+the session, its effects and settings kept. Effects go on the recording before it is
 read, as tabs under the strip — the same effects, tabs and controls as a
 sample's `:fx` (the sample editor, above): a `hpf` to clear a rumble, a
 `normalize`, a `comp` to even a phrase out. **Insert** puts the result at the
