@@ -58,15 +58,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 
 - midi-plan.js takes a note's mask at its on (`lineAt(snap, n.on)`) and scales its bends by the range then: a `:snap` or `:bend-range` moved under a sounding note (an inline write, a sweep, a macro's later step) does not move that note's bend, where the chip players move the sounding note at once (language.md §5.3).
 
-### lang-words 20 — A word's symbols live in five places [copy]
-
-- Where: live/src/ir/words.js (an entry's `symbols`);  live/src/machine/chips/sn76489.js (NOISE_MODE_MAP, imported at macros.js:13);  parts' `modes`;  live/src/lang/compile/track.js:668 ('on' / 'off');  live/src/lang/compile/macros.js:326-332
-- Rule: A word's symbols are one list, read by the inline reader and the macro reader alike.
-- Exception: A word's own symbols are its entry's, read by writeParam, macros.js tokenValue and taps.js alike; but tokenValue still tests WAVE (def-wave names), the part's modes and NOISE_MODE (the SN76489's map) one by one.
-- Evidence: The code as cited.
-- Proposal: `symbols` on the word's table entry (a part's modes supplying its own); both readers call one lookup.
-- Check: Holds. A sixth: track.js:1350-1353 rewrites a `:mode` macro's target to SSG_MIX by peeking `part.modes.tone[0]`, and a channel's own modes (x68k fm8) come from the target's channel entry (track.js:563-565).
-
 ### lang-words 21 — Three ways to say 'this channel has no such word' [copy]
 
 - Where: live/src/lang/compile/keywords.js:154-171 (targetLacks, trackLacks);  live/src/lang/compile/track.js:171-175, 384, 528, 591 (wrongChannel);  live/src/lang/compile/params.js:262-264

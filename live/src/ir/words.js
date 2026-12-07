@@ -93,7 +93,7 @@ const LANGUAGE_WORDS = [
   // steps; a pulse's duty in sixteenths (the 2A03's encoder takes the
   // nearest of 2 / 4 / 8 / 12).
   { kw: ":noise-rate", word: "NOISE_RATE", min: 1, max: 1023, ...BOTH, song: true },
-  { word: "SSG_MIX", min: 0, max: 3, macro: true, symbols: { tone: 0, noise: 1, both: 2, env: 3 } },
+  { word: "SSG_MIX", min: 0, max: 3, macro: true }, // (its symbols are the SSG part's :mode, chips/ssg.js)
   { kw: ":duty", word: "DUTY", min: 0, max: 16, ...BOTH },
   // The SSG's hardware envelope: a channel's shape (R13; none the 4-bit
   // level), the song's rate in Hz (note: the writing track's notes), and a
