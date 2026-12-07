@@ -30,7 +30,7 @@ import { sampleCurveUnit } from "../../ir/curves.js";
 import { clampForTarget } from "../../ir/words.js";
 import { pushDiag, atomValue } from "./diag.js";
 import { canonicalTarget, opSuffix } from "./keywords.js";
-import { framesToTicks, ticksToFrames, resolveCurveHold, denominatorTicks } from "./length.js";
+import { framesToTicks, ticksToFrames, resolveCurveHold, denominatorTicks, WHOLE_TICKS } from "./length.js";
 import { evalValue, EvalError, isEvalHead, lookupBound } from "../mmlisp-eval.js";
 
 // The words, each its label, its value now as the term a `+` / `*` lays
@@ -108,9 +108,11 @@ export function setOctave(trackState, oct, say) {
 
 // A curve's value `elapsed` ticks after its start, on the track's tempo: a
 // one-shot holds its end, a loop goes round. The same reading as a sweep's
-// (ir-player-words _sweepAt), on the compile's clock.
-function sampler(trackState) {
-  return (spec, elapsed) => {
+// (ir-player-words _sweepAt), on the compile's clock. One with no :from
+// starts at the word's value where it was written (`at.from`, §5.1), when it
+// is the word's whole value (`whole`: not arithmetic's operand).
+function sampler(trackState, at) {
+  return (spec, elapsed, whole) => {
     const bpm = trackState.currentTempo;
     if (spec.stages) throw new EvalError("E_EVAL_TYPE", "a macro's stages run within a note: write them in a (macro …)");
     if (spec.dyn) throw new EvalError("E_EVAL_TYPE", "a curve with $ ends is read on the driver; a note's word is read when the score compiles");
@@ -121,7 +123,12 @@ function sampler(trackState) {
       const k = f < n ? f : li != null && n > li ? li + ((f - li) % (n - li)) : n - 1;
       return Number(spec.steps[k] ?? spec.steps.findLast((v) => v != null) ?? 0);
     }
-    if (spec.from === undefined) throw new EvalError("E_CURVE_FROM", "a curve a note reads needs its :from");
+    if (spec.from === undefined) {
+      if (at.probe) return 0; // (the reading says)
+      if (!whole) throw new EvalError("E_CURVE_FROM", "arithmetic on a curve needs its :from");
+      if (at.from?.value == null) throw new EvalError("E_CURVE_FROM", `a curve ${at.from?.why ?? "a note reads"} needs its :from`);
+      spec = { ...spec, from: at.from.value };
+    }
     const s = resolveCurveHold({ ...spec }, bpm);
     const wait = s.waitTicks ?? (s.waitFrames != null ? framesToTicks(s.waitFrames, bpm) : 0);
     if (elapsed < wait) return Number(s.from);
@@ -132,13 +139,29 @@ function sampler(trackState) {
   };
 }
 
-// The reading context of a term at a moment.
-function momentCtx(trackState, base, origin, probe) {
-  return {
-    ...base,
-    vectors: true,
-    at: { tick: trackState.tick, origin, probe, moved: false, sample: sampler(trackState) },
+// The reading context of a term at a moment: `term`'s, which gives a curve
+// with no :from its start (curveFrom), and the depth its whole value is read
+// at (a vector's elements one in).
+function momentCtx(trackState, base, origin, probe, term = null) {
+  const at = {
+    tick: trackState.tick, origin, probe, moved: false,
+    from: term?.from, whole: term?.node?.kind === "list" && term.node.bracket === "[]" ? 1 : 0,
   };
+  at.sample = sampler(trackState, at);
+  return { ...base, vectors: true, at };
+}
+
+// Where a curve with no :from written to the word starts: its value now, in
+// the curve's terms (a length's a note denominator) — or why there is none:
+// a `+` / `*` term's curve is laid over that value, and a gate curve of
+// another kind than the gate holds has no value of its kind to start at.
+function curveFrom(trackState, word, op, term) {
+  if (op) return { why: `in ${WORDS[word].label}${op}` };
+  const now = WORDS[word].now(trackState);
+  if (word === "gate" && (now.kind ?? null) !== (term.kind ?? null))
+    return { why: `in ${term.label} on a gate that holds ${now.kind ? "a length" : "a ratio"}` };
+  if (!WORDS[word].ticks?.([term])) return { value: now.value };
+  return now.value > 0 ? { value: WHOLE_TICKS / now.value } : { why: `in ${term.label ?? WORDS[word].label} after a length of 0` };
 }
 
 // A value that would move and is refused: its diagnostic is said.
@@ -174,6 +197,7 @@ export function startMoving(trackState, word, op, term) {
   if (term === REFUSED) return;
   const held = (trackState.held ??= new Map());
   (trackState.perNoteSaid ??= new Set()).delete(word); // a new movement may be refused anew
+  term = { ...term, from: curveFrom(trackState, word, op, term) };
   if (!op) held.set(word, [{ ...term, op: "set" }]);
   else {
     if (!held.has(word)) held.set(word, [{ op: "set", ...WORDS[word].now(trackState) }]);
@@ -202,7 +226,7 @@ function readTerm(trackState, term) {
     if (Array.isArray(term.value)) term.reads++; // a written vector: read as one
     return term.value;
   }
-  const ctx = momentCtx(trackState, term.said ? { ...term.ctx, diagnostics: [] } : term.ctx, term.origin, false);
+  const ctx = momentCtx(trackState, term.said ? { ...term.ctx, diagnostics: [] } : term.ctx, term.origin, false, term);
   term.said = true;
   const r = evalValue(term.node, term.env, ctx);
   term.reads++;

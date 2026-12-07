@@ -600,7 +600,8 @@ it moves **from note to note**.
   notes go round the result: `:vel [15 9] :vel+ -2` holds `[13 7]`,
   `:vel [15 9 12] :vel+ [-3]` holds `[12 9 12]` — the first of each round
   softer — and a longer `+` makes the round longer. `v+`, `>` and `o+1` are such
-  a number; `:vel+ (linear 0..-4 :len 1)` moves relative to the value now.
+  a number; `:vel+ (linear 0..-4 :len 1)` moves relative to the value now,
+  and `:vel (linear :to 4 :len 1)` — no `:from` — from the value now (§11).
   A `+` written between notes changes what the next note reads; the round
   is counted from where the word's vector was written. A number written absolute — `:vel 10`, `:oct 5` —
   ends the movement, as `:gate` and `:gate-cut` end a moving `:gate-ratio`.
@@ -1954,10 +1955,15 @@ absolute count; an integer parameter (`:phase`, `:duty`, `:skew`, `:octaves`,
 An omitted **`:from`** means one thing: *start where the parameter is now.*
 That is only knowable where the curve runs against a live value — an inline
 sweep (`:tl1 (linear :to 60 :len 2)`, `:vol`, a PSG level, `:pitch`) reads the
-parameter when it starts, and `:tempo` starts from the tempo in force. A macro
+parameter when it starts, `:tempo` and `:csm-rate` start from the value in
+force, and a note's word (`:vel`, `:oct`, the gate, `:len`, §5.4) from its
+value where the curve is written — a length's as the note denominator
+nearest it, as the curve's values are read. A macro
 curve is baked per note, a `(delay …)` envelope and a PCM range point are laid
 out at compile time, and arithmetic on a curve shifts its start — so those
-need the `:from` written (`E_CURVE_FROM`). The one macro curve that may leave
+need the `:from` written (`E_CURVE_FROM`), as does a curve in a note word's
+`+` / `*` (it is laid over the value now, not started at it) and a gate curve
+of another kind than the gate holds (`:gate` while it holds a ratio). The one macro curve that may leave
 it out is a release's (§10): the driver reads where the macro is at the
 key-off.
 

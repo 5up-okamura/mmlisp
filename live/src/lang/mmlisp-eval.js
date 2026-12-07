@@ -89,7 +89,8 @@ function curveAt(spec, frame, ctx) {
   // start at the note: refused (per-note.js noteMomentCtx).
   if (frame?.origin === undefined && at.literalCurve) throw new EvalError("E_EVAL_TYPE", at.literalCurve);
   const origin = frame?.origin ?? at.origin;
-  return at.sample(spec, Math.max(0, at.tick - origin));
+  // (The word's whole value — not an operand — at the term's own depth.)
+  return at.sample(spec, Math.max(0, at.tick - origin), ctx.depth === (at.whole ?? 0));
 }
 // ── Affine arithmetic (scalar ⊕ signal stays symbolic) ─────────────────────
 // A running accumulator is either a scalar (spec === null → value = k) or an

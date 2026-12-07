@@ -472,6 +472,23 @@ async function main() {
       expected: [],
     },
     {
+      label: "a note's word's curve with no :from starts at its value where it is written",
+      src: "(fm1 :len 8 :vel 12 c :vel (linear :to 4 :len 2) c c :oct 3 :oct [(linear :to 6 :len 2) 2] c c :gate-ratio 0.5 :gate-ratio (linear :to 1 :len 2) c c)",
+      sameAs: "(fm1 :len 8 :vel 12 c :vel (linear 12..4 :len 2) c c :oct 3 :oct [(linear 3..6 :len 2) 2] c c :gate-ratio 0.5 :gate-ratio (linear 0.5..1 :len 2) c c)",
+      expected: [],
+    },
+    {
+      label: "a :len curve with no :from starts at the note denominator nearest the length now",
+      src: "(fm1 :len 4. :len (linear :to 16 :len 2) c c c)",
+      sameAs: "(fm1 :len 4. :len (linear 3..16 :len 2) c c c)",
+      expected: [],
+    },
+    {
+      label: "a note word's curve with no :from where it has no value now to start at",
+      src: "(fm1 :len 8 :vel+ (linear :to -8 :len 2) c :vel (+ 2 (linear :to 9 :len 2)) c :gate (linear :to 32 :len 2) c)",
+      expected: ["E_CURVE_FROM", "E_CURVE_FROM", "E_CURVE_FROM"],
+    },
+    {
       label: "a :csm-rate curve with no :from sweeps from the rate running",
       src: "(fm3-csm :csm-rate 100 c :csm-rate (linear :to 200 :len 4) c)",
       sameAs: "(fm3-csm :csm-rate 100 c :csm-rate (linear 100..200 :len 4) c)",
