@@ -6,7 +6,7 @@ import { waveSteps } from "../../ir/ranges.js";
 import { wordOf, isPcmPoint } from "../../ir/words.js";
 import { compileTimeScalar, makeEvalCtx, readConstNumber, CURVE_NAMES, parseCurveSpec, buildTempoSweepFromCurve, sweepWait, isConstNumberNode, enterTrackSeeds, writeTrackSeed } from "./curves.js";
 import { pushDiag, nodeSrc, atomValue, parseNumberLike, describeNodeToken, pushUnknownDiag, parseIntLike } from "./diag.js";
-import { opSuffix, targetDiag, canonicalTarget, namedCc, isPitchWord, pcmRejectsPitch, targetLacks, trackLacks, takesInline, takesMacro, isListWord, isPartList, modesOf, modeWordOf, readMode, symbolsOf, macroKeyword, isBodyWord } from "./keywords.js";
+import { opSuffix, targetDiag, canonicalTarget, namedCc, isPitchWord, pcmRejectsPitch, wordLacks, takesInline, takesMacro, isListWord, isPartList, modesOf, modeWordOf, readMode, symbolsOf, macroKeyword, isBodyWord } from "./keywords.js";
 import { isPerNoteLengthAtom, isRestAtom, isNoteAtom, resolveLengthNode, parseGateFamily, gateInvalid, framesToTicks, isOctShiftAtom, isVelShiftAtom, parseRestLength, parsePerNoteLength, parseLengthToken } from "./length.js";
 import { extractMacroStep, macroTargetGroup, clearMacroTarget, parseMacroSpec, macroOpOk, applyMacroEntryToState } from "./macros.js";
 import { makeShuffle, emitCsmRateEvent, csmRateNow, isPcmModeSymbol, PCM_MODES, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote } from "./notes.js";
@@ -187,11 +187,13 @@ export function compileChannelBody(
       // Inline keyword modifier: :oct N, :len N, :gate N, :vol N, :tl1 30, etc.
       if (val.startsWith(":")) {
         i++;
-        // A keyword that exists, on a channel that has no such thing.
-        const wrongChannel = (kw, channels) =>
-          pushDiag(diagnostics, "error", "E_UNSUPPORTED_TARGET",
-            `${kw} is only for ${channels}, not ${String(trackName).split(":")[0]}`,
-            nodeSrc(node), trackName);
+        // A keyword that exists, on a channel that has no such thing
+        // (keywords.js wordLacks): whether it is, said when so.
+        const lacking = (irTarget) => {
+          const lacks = wordLacks(irTarget, val, trackState);
+          if (lacks) pushDiag(diagnostics, "error", lacks.code, lacks.message, nodeSrc(node), trackName);
+          return !!lacks;
+        };
         if (i < items.length) {
           const rawVal = atomValue(items[i]);
           // A word holds a vector, and a note reads its next element; a `+`
@@ -436,10 +438,7 @@ export function compileChannelBody(
               break;
             }
             case ":csm-rate": {
-              if (!trackState.isCsmTrack) {
-                wrongChannel(val, "fm3-csm");
-                break;
-              }
+              if (lacking("CSM_RATE")) break;
               const valueNode = items[i];
               const { op } = opSuffix(val);
               if (!op && rawVal === "none") {
@@ -622,11 +621,7 @@ export function compileChannelBody(
               // the track names as it would a def-wave; with a $slot, the tree
               // the IR player runs as the slot moves. A bare name is the
               // def-wave itself, as written alone in the body.
-              const { part, target: machine } = trackState;
-              if (!part?.words("WAVE")) {
-                wrongChannel(val, machine.headsOfKind("wave").join(", ") || "a wave channel");
-                break;
-              }
+              if (lacking("WAVE")) break;
               const valueNode = items[i];
               if (valueNode?.kind === "atom" && trackState.waves?.index.has(valueNode.value)) {
                 emitWave(trackState, events, nodeSrc(node), valueNode.value, diagnostics, trackName);
@@ -688,11 +683,7 @@ export function compileChannelBody(
                 break;
               }
               if (!word) {
-                const { error } = modesOf(trackState);
-                if (error) pushDiag(diagnostics, "error", error.code, error.message, src, trackName);
-                else
-                  wrongChannel(val, machine.channelNames.filter((h) =>
-                    machine.partOf(h).kind === "sample" || Object.keys(machine.channels[h].modes ?? machine.partOf(h).modes ?? {}).length).join(", "));
+                lacking("NOISE_MODE");
                 break;
               }
               const v = readValue(items[i], evalEnv, valueCtx(word, vals, diagnostics, trackName, src, typedDefs));
@@ -748,14 +739,9 @@ export function compileChannelBody(
                 )
               )
                 break;
-              const lacks = !valDef && targetLacks(target, val, trackState.target);
+              const lacks = !valDef && wordLacks(target, val, trackState);
               if (lacks) {
-                targetDiag(diagnostics, "error", lacks, nodeSrc(node), trackName);
-                break;
-              }
-              const chLacks = !valDef && trackLacks(target, val, trackState);
-              if (chLacks) {
-                pushDiag(diagnostics, "error", "E_UNSUPPORTED_TARGET", chLacks, nodeSrc(node), trackName);
+                pushDiag(diagnostics, "error", lacks.code, lacks.message, nodeSrc(node), trackName);
                 break;
               }
               if (!valDef && !takesInline(target)) {
@@ -1353,10 +1339,9 @@ export function compileChannelBody(
         // :time, an echo's :len.
         const oneCount = (spacing) => {
           // A tap's :pan is the channel's, so the channel must have one.
-          const lacks = tap.spec.words.pan &&
-            (targetLacks("PAN", ":pan", trackState.target) ?? trackLacks("PAN", ":pan", trackState));
+          const lacks = tap.spec.words.pan && wordLacks("PAN", ":pan", trackState);
           if (lacks) {
-            pushDiag(diagnostics, "error", "E_UNSUPPORTED_TARGET", `(delay …): ${lacks}`, nodeSrc(node), trackName);
+            pushDiag(diagnostics, "error", lacks.code, `(delay …): ${lacks.message}`, nodeSrc(node), trackName);
             return false;
           }
           const r = resolveTaps(tap.spec, spacing, 15);
@@ -1462,6 +1447,13 @@ export function compileChannelBody(
                 // A `:mode` macro steps the track's mode word (the SSG's
                 // mixer, fm8's noise: keywords.js modeWordOf).
                 if (target === "NOISE_MODE") target = modeWordOf(trackState) ?? target;
+                // A sample track's is its notes' shot / loop / gate, chosen
+                // when the score compiles: no macro steps it.
+                if (target === "NOISE_MODE" && trackState.part?.kind === "sample") {
+                  pushDiag(diagnostics, "error", "E_PCM_MODE_INVALID",
+                    `a sample track's :mode is chosen when the score compiles: write :mode shot, loop or gate at the note`, nodeSrc(rest[j]), trackName);
+                  continue;
+                }
                 // A keyword that names no target is a typo, as it is inline
                 // (E_UNKNOWN_KEYWORD) — never a macro that silently drops.
                 if (!valDef && (!takesMacro(target) || isPartList(target, trackState.target))) {
@@ -1475,14 +1467,9 @@ export function compileChannelBody(
                 // A song word's macro moves the song's value while its note
                 // sounds; the track's next note without it puts the song's
                 // back (language.md §10).
-                const lacks = !valDef && targetLacks(target, groupSym, trackState.target);
+                const lacks = !valDef && wordLacks(target, groupSym, trackState);
                 if (lacks) {
-                  targetDiag(diagnostics, "error", lacks, nodeSrc(rest[j]), trackName);
-                  continue;
-                }
-                const chLacks = !valDef && trackLacks(target, groupSym, trackState);
-                if (chLacks) {
-                  pushDiag(diagnostics, "error", "E_UNSUPPORTED_TARGET", chLacks, nodeSrc(rest[j]), trackName);
+                  pushDiag(diagnostics, "error", lacks.code, lacks.message, nodeSrc(rest[j]), trackName);
                   continue;
                 }
                 if (isClear) {

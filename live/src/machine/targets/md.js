@@ -21,11 +21,13 @@ export default {
   chips: { opn: ym2612, psg: sn76489 },
   // Score channel → its chip, part and voice (the index in the part's unit:
   // the FM channel, the PSG channel, the soft-mix slot). Names on one voice
-  // with one part are one channel's views (FM3's tracks).
+  // with one part are one channel's views (FM3's tracks). A channel's
+  // `words` are the write targets it takes beyond its part's (fm3-csm's
+  // :csm-rate, Timer A's rate).
   channels: {
     fm1: fm(0), fm2: fm(1), fm3: fm(2),
     "fm3-1": fm(2), "fm3-2": fm(2), "fm3-3": fm(2), "fm3-4": fm(2),
-    "fm3-csm": fm(2), "fm3-csm-rate": fm(2),
+    "fm3-csm": { ...fm(2), words: ["CSM_RATE"] }, "fm3-csm-rate": fm(2),
     fm4: fm(3), fm5: fm(4), fm6: fm(5),
     sqr1: psg(snSqr, 0), sqr2: psg(snSqr, 1), sqr3: psg(snSqr, 2), noise: psg(snNoise, 3),
     pcm1: dac(0), pcm2: dac(1), pcm3: dac(2),

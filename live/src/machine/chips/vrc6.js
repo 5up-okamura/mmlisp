@@ -46,8 +46,7 @@ export const vrc6Pulse = {
   kind: "tone",
   level: { scale: "linear", steps: 16 }, // the 4-bit volume, 15 loud .. 0 off
   words: words("DUTY"),
-  modes: {},
-  modeError: { code: "E_PARAM_VALUE", message: "a VRC6 pulse has no :mode; its shape is :duty" },
+  hints: { NOISE_MODE: "its shape is :duty" },
   // After the PC Engine's lanes (targets.js toneLaneOf): 12, 13.
   toneLane: (c) => 12 + c.voice,
 };
@@ -59,8 +58,6 @@ export const vrc6Saw = {
   kind: "tone",
   level: { scale: "linear", steps: 64 }, // the rate: 63 loud .. 0 off, over 42 wrapping
   words: () => false,
-  modes: {},
-  modeError: { code: "E_PARAM_VALUE", message: "the VRC6's saw has no :mode" },
   toneLane: () => 14,
 };
 

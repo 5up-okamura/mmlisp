@@ -3018,7 +3018,13 @@ voice's range points, `:pan` where the chip pans (the OPN's and the OPM's FM, th
 DAC — fm6's, §16 — the ADPCM-B, the ROM rhythm, the HuC6280, the Game Boy). A part's word on another part's channel — `:tl1` on `sqr1`, `:pan`
 on a PSG track, `:mode white0` on `fm1` — is `E_UNSUPPORTED_TARGET`, inline
 and in a macro, on every target; a word only other
-targets' parts have is `E_TARGET` (`:duty` on `md`). The rest of the
+targets' parts have is `E_TARGET` (`:duty` on `md`). A few words are one
+channel's rather than a part's — `:csm-rate` is `fm3-csm`'s, and `:mode`
+is the word of a channel with modes (the noise, the SSG's squares, fm8, a
+sample voice) — and are said the same way: `:csm-rate` on `fm1` is
+`E_UNSUPPORTED_TARGET`, on `x68k` `E_TARGET`. The diagnostic names who has
+the word, and what the channel has instead where it has something
+(`:mode` on a pulse: its shape is `:duty`). The rest of the
 language — notes, lengths, flow, `:vel`, `:vol`, `:pitch`, `:snap`, the
 song-wide `:tempo` / `:master` / `:lfo-rate`, the curves and macros — is
 every channel's on every target. A channel name only another target has is

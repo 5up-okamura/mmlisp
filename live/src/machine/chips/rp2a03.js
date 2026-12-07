@@ -81,8 +81,7 @@ export const fcPulse = {
   kind: "tone",
   level: LEVEL,
   words: words("DUTY"),
-  modes: {},
-  modeError: { code: "E_PARAM_VALUE", message: "a 2A03 pulse has no :mode; its shape is :duty" },
+  hints: { NOISE_MODE: "its shape is :duty" },
 };
 
 // No level: a note sounds at the one the chip has, a rest (or :vel / :vol
@@ -96,8 +95,6 @@ export const fcTriangle = {
   level: LEVEL,
   noLevel: true,
   words: () => false,
-  modes: {},
-  modeError: { code: "E_PARAM_VALUE", message: "the 2A03's triangle has no :mode" },
 };
 
 export const fcNoise = {

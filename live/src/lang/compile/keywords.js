@@ -6,7 +6,7 @@ import { pushDiag } from "./diag.js";
 import { FM_CHANNEL_WORDS, opWords, FM_OP_WORDS } from "../../ir/fm-words.js";
 import { WORDS, wordOf, isSongWord } from "../../ir/words.js";
 import { NAMED_CC } from "../../machine/chips/midi.js";
-import { partsWithWord } from "../../machine/targets.js";
+import { partsWithWord, wordOwners } from "../../machine/targets.js";
 
 // A target a score writes: the table's (ir/words.js), but a MIDI
 // controller a word of the language writes, which is that word's (namedCc).
@@ -116,26 +116,37 @@ export function pcmRejectsPitch(trackState, what, diagnostics, src, trackName, i
 export function targetDiag(diagnostics, severity, message, src, track) {
   pushDiag(diagnostics, severity, severity === "error" ? "E_TARGET" : "W_TARGET", message, src, track);
 }
-// A write target this machine's chips do not have: why, or null. A word is
-// a part's when one claims it (chips/parts.js); the rest are on every target.
+// Who takes a word, as a diagnostic names them: the parts by label, the
+// channels that take it alone by name (machine/targets.js wordOwners).
+const possessive = (s) => `${s}${s.endsWith("s") ? "'" : "'s"}`;
+const ownersText = ({ labels, heads }) =>
+  [labels.length && possessive(`the ${labels.join(" / ")}`), heads.length && possessive(heads.join(" / "))].filter(Boolean).join(" and ");
+// A write target no channel of this machine takes: why, or null. A word is
+// a part's when one claims it (chips/parts.js), or a channel's own (fm3-csm's
+// :csm-rate); the rest are on every target.
 export function targetLacks(irTarget, sym, target) {
   if (target.hasWord(irTarget)) return null;
-  const owners = [...new Set(partsWithWord(irTarget).map((p) => p.label))];
-  if (!owners.length) return null;
+  const owners = wordOwners(irTarget);
+  if (!owners) return null;
   const hint = target.hints?.[irTarget];
-  return `${sym} is the ${owners.join(" / ")}'s; the ${target.system} has none${hint ? ` — ${hint}` : ""}`;
+  return `${sym} is ${ownersText(owners)}; the ${target.system} has none${hint ? ` — ${hint}` : ""}`;
 }
-// A part's word on a channel of another part (`:tl1` on sqr1): the channel
-// has no such thing, on every target. A song-wide word is any track's. The
-// owners named are this target's where it has any, else every target's.
-export function trackLacks(irTarget, sym, trackState) {
+// A word a track's channel lacks, said one way for every word, inline or a
+// macro's: the machine has none (E_TARGET), or another of its channels has
+// it (E_UNSUPPORTED_TARGET: `:tl1` on sqr1) — {code, message}, or null. A
+// song-wide word is any track's.
+export function wordLacks(irTarget, sym, trackState) {
   const { part, head, target } = trackState;
-  if (!part || isSongWord(irTarget) || part.words(irTarget)) return null;
-  const all = partsWithWord(irTarget);
-  if (!all.length) return null;
-  const here = all.filter((p) => target.parts.includes(p));
-  const owners = [...new Set((here.length ? here : all).map((p) => p.label))];
-  return `${sym} is the ${owners.join(" / ")}'s; ${head} (${part.label}) has no such thing`;
+  const none = targetLacks(irTarget, sym, target);
+  if (none) return { code: "E_TARGET", message: none };
+  if (!part || isSongWord(irTarget) || target.channelHas(head, irTarget)) return null;
+  const owners = wordOwners(irTarget, target);
+  if (!owners) return null;
+  const hint = part.hints?.[irTarget];
+  return {
+    code: "E_UNSUPPORTED_TARGET",
+    message: `${sym} is ${ownersText(owners)}; ${head} (${part.label}) has no such thing${hint ? ` — ${hint}` : ""}`,
+  };
 }
 
 // A MIDI controller a word of the language writes (chips/midi.js NAMED_CC):

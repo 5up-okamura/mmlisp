@@ -36,8 +36,7 @@ export const mmc5Pulse = {
   kind: "tone",
   level: { scale: "linear", steps: 16 }, // the 4-bit volume, 15 loud .. 0 off
   words: words("DUTY"),
-  modes: {},
-  modeError: { code: "E_PARAM_VALUE", message: "an MMC5 pulse has no :mode; its shape is :duty" },
+  hints: { NOISE_MODE: "its shape is :duty" },
   // After the VRC6's lanes (targets.js toneLaneOf): 15, 16.
   toneLane: (c) => 15 + c.voice,
 };

@@ -25,7 +25,6 @@ export default {
   },
   hints: {
     FM_FMS: "on the PC Engine only wave1 takes the LFO (:fms 0-3), wave2 its source",
-    NOISE_MODE: "the noise is noise5 / noise6, its rate the note's pitch",
     NOISE_RATE: "the noise is noise5 / noise6, its rate the note's pitch",
   },
 };

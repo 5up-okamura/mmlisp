@@ -45,8 +45,7 @@ export const opmNoise = {
   level: { stepDb: 2, steps: 16 },
   words: NO_WORDS,
   songWords: words("NOISE_RATE"),
-  modes: {},
-  modeError: { code: "E_PARAM_VALUE", message: "the OPM's noise has no :mode; its period is the song's :noise-rate 1-31 (fm8's :mode noise plays it with a voice)" },
+  hints: { NOISE_MODE: "its period is the song's :noise-rate 1-31" },
   shareHint: (other) => `the noise is fm8's fourth operator; move ${other} to another channel`,
 };
 

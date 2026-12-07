@@ -85,8 +85,7 @@ export const gbPulse = {
   kind: "tone",
   level: LEVEL,
   words: words("DUTY", "PAN"),
-  modes: {},
-  modeError: { code: "E_PARAM_VALUE", message: "a Game Boy pulse has no :mode; its shape is :duty" },
+  hints: { NOISE_MODE: "its shape is :duty" },
 };
 
 export const gbWave = {
@@ -96,8 +95,7 @@ export const gbWave = {
   bass: true, // the Game Boy's bass channel: a conversion's bass part goes here
   level: WAVE_LEVEL,
   words: words("WAVE", "PAN"),
-  modes: {},
-  modeError: { code: "E_PARAM_VALUE", message: "the Game Boy's wave has no :mode; its sound is its def-wave" },
+  hints: { NOISE_MODE: "its sound is its def-wave" },
 };
 
 export const gbNoise = {

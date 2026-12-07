@@ -31,7 +31,7 @@ export default {
   channels: {
     fm1: fm(0), fm2: fm(1), fm3: fm(2),
     "fm3-1": fm(2), "fm3-2": fm(2), "fm3-3": fm(2), "fm3-4": fm(2),
-    "fm3-csm": fm(2), "fm3-csm-rate": fm(2),
+    "fm3-csm": { ...fm(2), words: ["CSM_RATE"] }, "fm3-csm-rate": fm(2),
     fm4: fm(3), fm5: fm(4), fm6: fm(5),
     sqr1: on(ssgTone, 0), sqr2: on(ssgTone, 1), sqr3: on(ssgTone, 2),
     noise: on(ssgNoise, 2), // sqr3 with its mixer on noise
@@ -47,5 +47,4 @@ export default {
     { key: "sb2", label: "Sound Board II", heads: ["fm4", "fm5", "fm6", "pcm1", "rhythm1", "rhythm2", "rhythm3", "rhythm4", "rhythm5", "rhythm6"], on: true },
   ],
   readsAs: { modes: { "ssg-noise": NOISE_MODES } },
-  hints: { NOISE_MODE: "the noise is :noise-rate 1-31, song-wide" },
 };

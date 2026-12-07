@@ -41,8 +41,7 @@ export const n163Wave = {
   kind: "wave",
   level: { scale: "linear", steps: 16 }, // the 4-bit volume, 15 loud .. 0 off
   words: words("WAVE"),
-  modes: {},
-  modeError: { code: "E_PARAM_VALUE", message: "an N163 channel has no :mode; its sound is its def-wave" },
+  hints: { NOISE_MODE: "its sound is its def-wave" },
   // After the 5B's lanes (targets.js toneLaneOf): 21-28.
   toneLane: (c) => 21 + c.voice,
   // Six channels or more halve every wave: said once a score.

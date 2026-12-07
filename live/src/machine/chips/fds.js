@@ -50,8 +50,7 @@ export const fdsWave = {
   // waveforms (mmlisp2ir.js).
   lfoTable: true,
   waveLen: 64, // its memory: a 64-step def-wave whole, a 32-step one each step twice
-  modes: {},
-  modeError: { code: "E_PARAM_VALUE", message: "the FDS has no :mode; its sound is its def-wave" },
+  hints: { NOISE_MODE: "its sound is its def-wave" },
 };
 
 // The FDS as the IR player's wave lane (chips/k051649.js's shape): lane 0 is

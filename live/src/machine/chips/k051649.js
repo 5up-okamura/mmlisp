@@ -28,8 +28,7 @@ export const sccWave = {
   kind: "wave",
   level: { scale: "linear", steps: 16 }, // the 4-bit volume, 15 loud .. 0 off
   words: words("WAVE"),
-  modes: {},
-  modeError: { code: "E_PARAM_VALUE", message: "an SCC channel has no :mode; its sound is its def-wave" },
+  hints: { NOISE_MODE: "its sound is its def-wave" },
   // Channels 4 and 5 share the fourth wave memory.
   waveRam: (ch) => sccWaveRam(ch),
 };

@@ -732,6 +732,44 @@ async function main() {
       src: "(sqr1 :vel1 8 c)",
       expected: ["E_UNSUPPORTED_TARGET"],
     },
+    // A word a channel lacks is said one way (keywords.js wordLacks): the
+    // machine has none, or another of its channels has it — a part's word,
+    // a channel's own (:csm-rate), :mode — inline and in a macro alike.
+    {
+      label: "a word the machine has on another channel",
+      src: "(fm1 :csm-rate 400 c)\n(fm3-csm-rate :csm-rate 400 c)\n(fm1 :mode white0 c (macro :mode [0 1]) c)",
+      expected: ["E_UNSUPPORTED_TARGET", "E_UNSUPPORTED_TARGET", "E_UNSUPPORTED_TARGET", "E_UNSUPPORTED_TARGET"],
+    },
+    {
+      label: "a word no channel of the machine has, inline and in a macro",
+      src: "(fm1 :wave saw c (macro :wave [saw]) c)",
+      expected: ["E_TARGET", "E_TARGET"],
+    },
+    {
+      label: "a channel's own word on a machine without that channel",
+      src: "(def-score :target x68k)\n(fm1 :csm-rate 400 c)",
+      expected: ["E_TARGET"],
+    },
+    {
+      label: ":mode where the machine's modes are other channels'",
+      src: "(def-score :target msx)\n(fm1 (macro :mode [0 1]) c :mode noise c)\n(sqr1 (macro :mode [0 1]) c)",
+      expected: ["E_UNSUPPORTED_TARGET", "E_UNSUPPORTED_TARGET"],
+    },
+    {
+      label: ":mode on x68k: fm8's and the samples', not fm1's",
+      src: "(def-score :target x68k)\n(fm1 (macro :mode [0 1]) c)\n(fm8 (macro :mode [0 1]) c)",
+      expected: ["E_UNSUPPORTED_TARGET"],
+    },
+    {
+      label: ":mode on a channel with no modes",
+      src: "(def-score :target fc)\n(sqr1 :mode 1 c)\n(tri (macro :mode [0 1]) c)",
+      expected: ["E_UNSUPPORTED_TARGET", "E_UNSUPPORTED_TARGET"],
+    },
+    {
+      label: "a sample track's :mode takes no macro",
+      src: "(def-pcm k :file \"/k.wav\")\n(pcm1 k (macro :mode [0 1]) c)",
+      expected: ["E_PCM_MODE_INVALID"],
+    },
     // Targets (language.md §19): what pc88's chips have, and what they do not.
     {
       label: "pc88 score accepted",

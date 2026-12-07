@@ -34,6 +34,8 @@
 //   modes     a track's `:mode` symbols → [IR target, value]; a `sample`
 //             part's modes are the language's shot/loop/gate instead
 //   modeError { code, message } for a `:mode` symbol it does not have
+//   hints     word → what a channel of the part has instead, said when a
+//             track of it writes a word it lacks (`:mode` on a pulse: :duty)
 //   init      PARAM_SETs every track of the part starts with
 //   points    false: the part's notes have no :pcm-start/:loop-* range
 //   pitch     true: a sample part whose chip pitches the voice while it

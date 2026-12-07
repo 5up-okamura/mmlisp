@@ -14,7 +14,7 @@ import { lookupBound, evalValue } from "../mmlisp-eval.js";
 // the exporter turns them into the engine's byte offsets at the image's rate
 // (driver.md §5). Events go out through `push(cmd, args)`.
 export function writePcmPoint(target, keyword, op, valueNode, trackState, push, diagnostics, src, trackName, env = null) {
-  // A sample part's word, so it reaches here on a sample track (trackLacks).
+  // A sample part's word, so it reaches here on a sample track (keywords.js wordLacks).
   const t = trackState.target;
   if (trackState.part.points === false) {
     const takers = t.channelNames.filter((h) => t.partOf(h).kind === "sample" && t.partOf(h).points !== false);

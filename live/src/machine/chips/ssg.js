@@ -31,8 +31,7 @@ export const ssgNoise = {
   level: SSG_LEVEL,
   words: words("SSG_ENV", "ENV_SEMI", "ENV_DETUNE"),
   songWords: SONG_WORDS,
-  modes: {},
-  modeError: { code: "E_PARAM_VALUE", message: "the SSG's noise has no :mode; its period is the song's :noise-rate 1-31" },
+  hints: { NOISE_MODE: "its period is the song's :noise-rate 1-31" },
   // It is a tone channel's mixer on noise: the two names are one channel.
   shareHint: (other) => `give ${other} :mode both, or move its part`,
 };

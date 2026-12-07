@@ -27,13 +27,12 @@ export const midiChannel = {
   // Velocity is the language's :vel, its 2 dB steps read as a GM level.
   level: { scale: "linear", steps: 128 },
   words: words({ test: ownCC }, "PRESSURE", "PROG", "BANK", "BEND_RANGE", "PAN"),
-  modes: {},
-  modeError: { code: "E_PARAM_VALUE", message: "a MIDI channel has no :mode; its sound is its :prog" },
   // A voice named for an instrument (gm-*, a role, a ROM voice's name) is a
   // program here: a channel naming it writes its PROG (mmlisp2ir emitVoice),
   // and the names are built in, as the OPLL's ROM voices are.
   programOf,
   programNames: [...GM_PROGRAMS, ...Object.keys(NAMED_VOICES)],
+  hints: { NOISE_MODE: "its sound is its :prog" },
 };
 
 export const midiDrums = {

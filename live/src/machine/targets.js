@@ -69,7 +69,22 @@ function profile(def) {
     // What a conversion may fill on it (targets/*.js `options`: a
     // cartridge, a board, a driver's voices), each with the channels it adds.
     options: (def.options ?? []).map((o) => ({ ...o, heads: o.heads ?? heads.filter((h) => def.channels[h].chip === o.chip) })),
-    hasWord: (word) => parts.some((p) => p.words(word) || p.songWords?.(word)),
+    /** Whether the machine has `word`: a channel of it takes it. */
+    hasWord(word) {
+      return heads.some((h) => this.channelHas(h, word));
+    },
+    /**
+     * Whether channel `head` takes `word`: its part's (a song word too), or
+     * its entry's own (`words`: fm3-csm's :csm-rate). `:mode` (NOISE_MODE)
+     * is a channel's with modes, its entry's or its part's, or a sample
+     * part's (shot / loop / gate).
+     */
+    channelHas(head, word) {
+      const c = def.channels[head];
+      if (!c) return false;
+      if (word === "NOISE_MODE") return c.part.kind === "sample" || Object.keys(c.modes ?? c.part.modes ?? {}).length > 0;
+      return !!(c.part.words(word) || c.part.songWords?.(word) || c.words?.includes(word));
+    },
     /**
      * The oscilloscope lane `head` sounds on, in the synths' layout
      * (synth-*.js SCOPE_LANES): FM channel n at n, the PSG's channel n at
@@ -198,6 +213,28 @@ export function targetsWith(heads) {
 // Every part some target has: a word one of them claims is a target's own,
 // and a target without it does not have the word.
 const ALL_PARTS = [...new Set(Object.values(TARGETS).flatMap((t) => t.parts))];
+
+/**
+ * Who takes `word` on `target`, else on any target: the parts every channel
+ * of which takes it, by label, and the channels that take it alone (fm8's
+ * :mode, fm3-csm's :csm-rate); null when no channel does — the portable
+ * core's, every channel's.
+ */
+const ownersCache = new Map();
+export function wordOwners(word, target = null) {
+  if (!target && ownersCache.has(word)) return ownersCache.get(word);
+  const labels = new Set(), heads = new Set();
+  for (const t of target ? [target] : Object.values(TARGETS))
+    for (const h of t.channelNames) {
+      if (!t.channelHas(h, word)) continue;
+      const p = t.partOf(h);
+      if (t.headsOf(p.name).every((x) => t.channelHas(x, word))) labels.add(p.label);
+      else heads.add(h);
+    }
+  const owners = labels.size || heads.size ? { labels: [...labels], heads: [...heads] } : null;
+  if (!target) ownersCache.set(word, owners);
+  return owners;
+}
 
 /** The parts that claim `word`, or [] when it is the portable core's. */
 export function partsWithWord(word) {

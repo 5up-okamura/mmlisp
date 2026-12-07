@@ -51,7 +51,6 @@ export default {
   ],
   readsAs: { modes: { "ssg-noise": NOISE_MODES } },
   hints: {
-    NOISE_MODE: "the noise is :noise-rate 1-31, song-wide",
     FM_ALG: "the FM-PAC's op1 always modulates op2",
     FM_TL2: "the FM-PAC's op2 is its channel's level, :vel and :vol",
   },

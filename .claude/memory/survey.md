@@ -58,15 +58,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 
 - midi-plan.js takes a note's mask at its on (`lineAt(snap, n.on)`) and scales its bends by the range then: a `:snap` or `:bend-range` moved under a sounding note (an inline write, a sweep, a macro's later step) does not move that note's bend, where the chip players move the sounding note at once (language.md §5.3).
 
-### lang-words 21 — Three ways to say 'this channel has no such word' [copy]
-
-- Where: live/src/lang/compile/keywords.js:154-171 (targetLacks, trackLacks);  live/src/lang/compile/track.js:171-175, 384, 528, 591 (wrongChannel);  live/src/lang/compile/params.js:262-264
-- Rule: A word is a part's; a channel of another part lacks it (parts.js `words`).
-- Exception: :csm-rate is gated by a track flag, :wave by part.words('WAVE') but with its own message, :mode by its own chain; writeVelSens tests the channel name 'fm3-csm-rate' literally.
-- Evidence: The code as cited; WAVE is already a part word.
-- Proposal: One owner, trackLacks: :wave through it as any part word; :csm-rate a word of the fm3-csm channel's entry; the name test becomes that channel's word list.
-- Check: Reproduced: `:csm-rate` on fm1 and `:wave` on fm1 use wrongChannel's wording, `:tl1` on sqr1 trackLacks', `:vel1` on fm3-csm-rate the literal test at params.js:263.
-
 ### lang-words 22 — :csm-rate reads its value its own way [history]
 
 - Where: live/src/lang/compile/track.js (case ":csm-rate");  live/src/lang/compile/notes.js (emitCsmRateEvent, csmRateNow)
@@ -225,9 +216,9 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 
 - Where: live/src/lang/compile/track.js:521-556
 - Rule: `:w+ e` is `:w (+ $w e)` (§5.1), and wave arithmetic exists (`(+ a b)` on waves, a $slot inside it).
-- Exception: `:wave+` / `:wave*` are E_UNKNOWN_KEYWORD and a number is E_WAVE_VALUE; the channel check is its own (`wrongChannel`) though WAVE is a part word.
+- Exception: `:wave+` / `:wave*` are E_UNKNOWN_KEYWORD and a number is E_WAVE_VALUE.
 - Evidence: Compiled `(wave1 :wave+ 1 c)` on pce; track.js:544 for the number.
-- Proposal: With the table: WAVE is a word whose value kind is 'wave'; its `+` / `*` either lower to the wave expression on the wave now or are refused by the table's forms, and the channel check is trackLacks.
+- Proposal: With the table: WAVE is a word whose value kind is 'wave'; its `+` / `*` either lower to the wave expression on the wave now or are refused by the table's forms.
 
 ## lang-forms
 
@@ -439,10 +430,10 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 ### lang-forms 26 — There is a second list, outside parts, of the words and macros a PCM track takes [copy]
 
 - Where: live/src/lang/compile/keywords.js:107-131 (PCM_MACRO_TARGETS, PCM_MACRO_ARG_KEYS, pcmRejectsPitch → E_PCM_NO_PITCH), live/src/lang/compile/macros.js:20-40 (E_PCM_MACRO_TARGET), track.js:1293-1304
-- Rule: A word the channel does not have is said by part.words and trackLacks with E_UNSUPPORTED_TARGET.
+- Rule: A word the channel does not have is said by keywords.js wordLacks (E_UNSUPPORTED_TARGET / E_TARGET).
 - Exception: Only PCM has a separate set and 2 separate diagnostic codes. The refusal of (glide …) goes through here too.
 - Evidence: Code. The fact itself (a baked blob does not bend, a soft-mixed voice has no registers) is the chip.
-- Proposal: Make the owner parts.js's sample part (words / macros), and say it in the one place, trackLacks.
+- Proposal: Make the owner parts.js's sample part (words / macros), and say it in the one place, wordLacks.
 - Check: Confirmed that E_PCM_NO_PITCH (:pitch, glide, macro :pitch) and E_UNSUPPORTED_TARGET (:tl1) come from separate paths. `(glide none)` is also E_PCM_NO_PITCH on a PCM track.
 
 ### lang-forms 27 — Voice switching is split into 3 branches + :voice + the lookahead [copy]

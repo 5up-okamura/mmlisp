@@ -65,8 +65,7 @@ export const pceWave = {
   level: LEVEL,
   words: words("WAVE", "PAN", "LFO_SYNC"),
   songWords: SONG_WORDS,
-  modes: {},
-  modeError: { code: "E_PARAM_VALUE", message: "a PC Engine channel has no :mode; its sound is its def-wave, or noise5 / noise6" },
+  hints: { NOISE_MODE: "its sound is its def-wave, or noise5 / noise6" },
   sharePrio: 2, // under noise and DDA on its channel (pcm > noise > wave)
 };
 
@@ -88,8 +87,7 @@ export const pceNoise = {
   level: LEVEL,
   words: words("PAN", "LFO_SYNC"),
   songWords: SONG_WORDS,
-  modes: {},
-  modeError: { code: "E_PARAM_VALUE", message: "the PC Engine's noise has no :mode; its rate is the note, c2 to g4" },
+  hints: { NOISE_MODE: "its rate is the note, c2 to g4" },
   noteOfHz: noiseNoteOfHz,
   toneLane: NOISE_LANE,
   sharePrio: 1,
