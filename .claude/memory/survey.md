@@ -58,13 +58,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 
 - midi-plan.js takes a note's mask at its on (`lineAt(snap, n.on)`) and scales its bends by the range then: a `:snap` or `:bend-range` moved under a sounding note (an inline write, a sweep, a macro's later step) does not move that note's bend, where the chip players move the sounding note at once (language.md §5.3).
 
-### lang-words 22 — :csm-rate reads its value its own way [history]
-
-- Where: live/src/lang/compile/track.js (case ":csm-rate");  live/src/lang/compile/notes.js (emitCsmRateEvent, csmRateNow)
-- Rule: A value is read by readValue; a sweep with no :from starts at the value now.
-- Exception: Its own reader (number, expression, curve with both :from and :to — a from-less curve is E_CSM_RATE_INVALID). Settled 2026-12-04: `none` stops Timer A until the next value (a note does not restart it), `$slot` and bare words are E_CSM_RATE_INVALID, `+` / `*` on csmRateNow.
-- Proposal: Read through readValue (the word table, with lang-forms 13's ask merged here); a from-less sweep starts from csmRateNow.
-
 ### lang-words 23 — A curve needs :from on a note's own words and on PCM points [unbuilt]
 
 - Where: live/src/lang/compile/per-note.js:370;  live/src/lang/compile/params.js:38-39;  live/src/lang/compile/curves.js:131-139

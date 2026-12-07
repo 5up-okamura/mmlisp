@@ -4,7 +4,7 @@
 import { VEL_FINE } from "../../ir/levels.js";
 import { waveSteps } from "../../ir/ranges.js";
 import { wordOf, isPcmPoint } from "../../ir/words.js";
-import { compileTimeScalar, makeEvalCtx, readConstNumber, CURVE_NAMES, parseCurveSpec, buildTempoSweepFromCurve, sweepWait, isConstNumberNode, enterTrackSeeds, writeTrackSeed } from "./curves.js";
+import { compileTimeScalar, makeEvalCtx, readConstNumber, buildTempoSweep, wordSweep, isConstNumberNode, enterTrackSeeds, writeTrackSeed } from "./curves.js";
 import { pushDiag, nodeSrc, atomValue, parseNumberLike, describeNodeToken, pushUnknownDiag, parseIntLike } from "./diag.js";
 import { opSuffix, targetDiag, canonicalTarget, namedCc, isPitchWord, pcmRejectsPitch, wordLacks, takesInline, takesMacro, isListWord, isPartList, modesOf, modeWordOf, readMode, symbolsOf, macroKeyword, isBodyWord } from "./keywords.js";
 import { isPerNoteLengthAtom, isRestAtom, isNoteAtom, resolveLengthNode, parseGateFamily, gateInvalid, framesToTicks, isOctShiftAtom, isVelShiftAtom, parseRestLength, parsePerNoteLength, parseLengthToken } from "./length.js";
@@ -465,94 +465,33 @@ export function compileChannelBody(
                     { hz: op === "+" ? now + by : now * by }, true);
                 break;
               }
-              // A number, or an expression (§7.1: `(hz a3)`, `(* 2 110)`) —
-              // a curve head is the swept form below.
-              const isExpr = valueNode?.kind === "list" && valueNode.bracket === "()" &&
-                !CURVE_NAMES.has(atomValue(valueNode.items?.[0]));
-              const hz = isExpr
-                ? evalScalarValue(valueNode, evalEnv, makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs))
-                : parseNumberLike(rawVal);
-              if (isExpr && hz === null) break; // diagnostic already pushed
-              if (hz !== null) {
-                emitCsmRateEvent(
-                  trackState,
-                  events,
-                  diagnostics,
-                  nodeSrc(node),
-                  trackName,
-                  { hz },
-                  true,
-                );
+              // Read as any value is (readValue): a number — a name, an
+              // expression (§7.1: `(hz a3)`), a noise's one draw — or a curve,
+              // a sweep from the rate running when it has no :from. The rate
+              // is Timer A's period, worked out here: a $value is not one.
+              const v = readValue(valueNode, evalEnv, valueCtx(null, vals, diagnostics, trackName, nodeSrc(node), typedDefs));
+              if (!v) break;
+              if (v.kind === "scalar") {
+                emitCsmRateEvent(trackState, events, diagnostics, nodeSrc(node), trackName, { hz: v.value }, true);
                 break;
               }
-
-              if (
-                valueNode?.kind === "list" &&
-                valueNode.bracket === "()" &&
-                valueNode.items?.length > 0
-              ) {
-                const curveSpec = parseCurveSpec(
-                  valueNode,
-                  diagnostics,
-                  nodeSrc(node),
-                  trackName,
-                  true,
-                  null,
-                  evalEnv,
-                );
-                if (!curveSpec) break;
-
-                const from = parseNumberLike(String(curveSpec.from ?? ""));
-                const to = parseNumberLike(String(curveSpec.to ?? ""));
-                // CSM_RATE's `len` is ticks: an `Nf` / `Nms` length converts at
-                // the tempo in force.
-                const len =
-                  Number.isFinite(Number(curveSpec.frames)) &&
-                  Number(curveSpec.frames) > 0
-                    ? curveSpec.lenFrames
-                      ? framesToTicks(Number(curveSpec.frames), trackState.currentTempo)
-                      : Number(curveSpec.frames)
-                    : null;
-
-                if (
-                  from !== null &&
-                  to !== null &&
-                  Number.isFinite(from) &&
-                  Number.isFinite(to) &&
-                  len !== null &&
-                  len > 0
-                ) {
-                  emitCsmRateEvent(
-                    trackState,
-                    events,
-                    diagnostics,
-                    nodeSrc(node),
-                    trackName,
-                    {
-                      from,
-                      to,
-                      len,
-                      curve: curveSpec.curve,
-                      params: curveSpec.params,
-                      ...sweepWait(curveSpec),
-                    },
-                    true,
-                  );
-                } else {
-                  pushDiag(
-                    diagnostics,
-                    "error",
-                    "E_CSM_RATE_INVALID",
-                    "invalid :csm-rate curve; expected (<curve> :from N :to M :len L)",
-                    nodeSrc(node),
-                    trackName,
-                  );
-                }
-              } else
-                pushDiag(diagnostics, "error", "E_CSM_RATE_INVALID",
-                  `:csm-rate takes Hz, an expression, a curve or none, not ${describeNodeToken(valueNode)}` +
-                    (rawVal?.startsWith("$") ? " — the rate is decided at compile time" : ""),
-                  nodeSrc(node), trackName);
+              if (v.kind === "signal") {
+                // A vector's element checked where it is written: with no
+                // rate yet, the one running at its key-on is not known here.
+                const now = csmRateNow(trackState, trackState.tick);
+                if (trackState.checking && now === null) break;
+                const sweep = wordSweep(v.spec, now,
+                  (frames) => framesToTicks(frames, trackState.currentTempo),
+                  { sym: ":csm-rate", code: "E_CSM_RATE_INVALID",
+                    noNow: ":csm-rate's curve with no :from starts at the rate running, and none is here: write :csm-rate N first" },
+                  diagnostics, nodeSrc(node), trackName);
+                if (sweep) emitCsmRateEvent(trackState, events, diagnostics, nodeSrc(node), trackName, sweep, true);
+                break;
+              }
+              pushDiag(diagnostics, "error", "E_CSM_RATE_INVALID",
+                `:csm-rate takes Hz, an expression, a curve or none, not ${describeNodeToken(valueNode)}` +
+                  (v.kind === "runtime" ? " — the rate is decided at compile time" : ""),
+                nodeSrc(node), trackName);
               break;
             }
             case ":tempo": {
@@ -601,15 +540,7 @@ export function compileChannelBody(
                 break;
               }
 
-              const swept = buildTempoSweepFromCurve(
-                valueNode,
-                trackState.tick,
-                trackState.currentTempo,
-                diagnostics,
-                nodeSrc(node),
-                trackName,
-                evalEnv,
-              );
+              const swept = buildTempoSweep(v.spec, trackState.tick, trackState.currentTempo, diagnostics, nodeSrc(node), trackName);
               if (swept && !trackState.checking) {
                 trackState.currentTempo = swept.toBpm;
                 events.push(swept.event);

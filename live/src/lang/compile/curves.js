@@ -753,82 +753,41 @@ export function sweepWait({ waitTicks, waitFrames, waitKeyOff }) {
   };
 }
 
-// Build a tick-0-or-mid-track TEMPO_SWEEP event from a `(curve …)` value node,
-// shared by inline `:tempo` and score-level `:tempo`. `fallbackFromBpm` is the
-// sweep start when the curve omits `:from` (the current tempo). Returns
-// `{ event, toBpm }` on success, or null (a diagnostic is pushed for a
-// malformed curve; a non-curve node returns null silently for the caller to
-// handle). `src`/`trackName` locate diagnostics.
-export function buildTempoSweepFromCurve(
-  valueNode,
-  tick,
-  fallbackFromBpm,
-  diagnostics,
-  src,
-  trackName,
-  env = null,
-) {
-  if (
-    !(
-      valueNode?.kind === "list" &&
-      valueNode.bracket === "()" &&
-      valueNode.items?.length > 0
-    )
-  ) {
+// A sweep of a word the compiler reads ahead of the driver (`:tempo`,
+// `:csm-rate`): a curve as read (readValue's signal, parseCurveSpec's spec)
+// as { from, to, len, curve, params, wait }, `len` in ticks. A curve with no
+// :from starts at `now`, the word's value here (§5.1). `ticks(frames, from,
+// to)` turns an `Nf` / `Nms` length into ticks as the word's sweep plays
+// them. Null, said with `code`, when it is not a sweep.
+export function wordSweep(spec, now, ticks, { sym, code, noNow }, diagnostics, src, trackName) {
+  const err = (message) => (pushDiag(diagnostics, "error", code, message, src, trackName), null);
+  // Signal arithmetic's steps are a macro's shape (params.js writeParam).
+  if (spec.steps) return err(`signal arithmetic ${sym} is only valid in a (macro …), not an inline sweep`);
+  const given = parseNumberLike(String(spec.from ?? ""));
+  if (given === null && now == null) return err(noNow);
+  const from = given ?? now;
+  const to = parseNumberLike(String(spec.to ?? ""));
+  const frames = Number(spec.frames);
+  const len = Number.isFinite(frames) && frames > 0 ? (spec.lenFrames ? ticks(frames, from, to) : frames) : null;
+  if (Number.isFinite(from) && to !== null && Number.isFinite(to) && len > 0)
+    return { from, to, len, curve: spec.curve, params: spec.params, ...sweepWait(spec) };
+  return err(`invalid ${sym} curve; expected (<curve> :from N :to M :len L), :from the value now when left out`);
+}
+
+// A TEMPO_SWEEP from a curve as read, inline `:tempo`'s: `nowBpm` the tempo
+// here. Its `len` is ticks, which the player and the exporter turn into
+// frames at the sweep's average tempo — so an `Nf` / `Nms` length converts
+// at that tempo, and keeps its frame count. `{ event, toBpm }`, or null, said.
+export function buildTempoSweep(spec, tick, nowBpm, diagnostics, src, trackName) {
+  const sweep = wordSweep(spec, nowBpm,
+    (frames, from, to) => (from > 0 && to > 0 ? framesToTicks(frames, (from + to) / 2) : frames),
+    { sym: ":tempo", code: "E_TEMPO_INVALID" }, diagnostics, src, trackName);
+  if (!sweep) return null;
+  if (!(sweep.from > 0 && sweep.to > 0)) {
+    pushDiag(diagnostics, "error", "E_TEMPO_INVALID", `a :tempo sweep runs between tempos above 0 BPM, not ${sweep.from} to ${sweep.to}`, src, trackName);
     return null;
   }
-  const curveSpec = parseCurveSpec(valueNode, diagnostics, src, trackName, true, null, env);
-  if (!curveSpec) return null;
-
-  const from = parseNumberLike(String(curveSpec.from ?? ""));
-  const to = parseNumberLike(String(curveSpec.to ?? ""));
-  const fromBpm = from ?? fallbackFromBpm;
-  const toBpm = to;
-  // TEMPO_SWEEP's `len` is ticks, which the player and the exporter turn into
-  // frames at the sweep's average tempo — so an `Nf` / `Nms` length converts
-  // to ticks at that same tempo, and keeps its frame count.
-  const len =
-    Number.isFinite(Number(curveSpec.frames)) && Number(curveSpec.frames) > 0
-      ? curveSpec.lenFrames && fromBpm > 0 && toBpm > 0
-        ? framesToTicks(Number(curveSpec.frames), (fromBpm + toBpm) / 2)
-        : Number(curveSpec.frames)
-      : null;
-  if (
-    fromBpm !== null &&
-    Number.isFinite(fromBpm) &&
-    fromBpm > 0 &&
-    toBpm !== null &&
-    Number.isFinite(toBpm) &&
-    toBpm > 0 &&
-    len !== null &&
-    len > 0
-  ) {
-    return {
-      event: {
-        tick,
-        cmd: "TEMPO_SWEEP",
-        args: {
-          from: fromBpm,
-          to: toBpm,
-          len,
-          curve: curveSpec.curve,
-          params: curveSpec.params,
-          ...sweepWait(curveSpec),
-        },
-        src,
-      },
-      toBpm,
-    };
-  }
-  pushDiag(
-    diagnostics,
-    "error",
-    "E_TEMPO_INVALID",
-    "invalid :tempo curve; expected (<curve> :from N :to M :len L)",
-    src,
-    trackName,
-  );
-  return null;
+  return { event: { tick, cmd: "TEMPO_SWEEP", args: sweep, src }, toBpm: sweep.to };
 }
 
 /**

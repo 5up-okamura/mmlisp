@@ -15,7 +15,7 @@ import { opllRomVoices } from "../machine/chips/ym2413.js";
 import { parse } from "./mmlisp-parser.js";
 import { WAVE } from "../ir/ranges.js";
 import { expandLoops, songTempo, FRAME_HZ_NTSC, FRAME_HZ_PAL } from "../ir/timing.js";
-import { resetDrawStreams, enterScoreSeeds, buildTempoSweepFromCurve } from "./compile/curves.js";
+import { resetDrawStreams, enterScoreSeeds, buildTempoSweep, parseCurveSpec } from "./compile/curves.js";
 import { collectDefs, resolveSampleExtends, parseSampleDef, resolveSampleEffects, SE_FORBIDDEN_TARGETS } from "./compile/defs.js";
 import { nodeSrc, atomValue, parseNumberLike, pushDiag, parseIntLike } from "./compile/diag.js";
 import { expandRoots } from "./compile/expand.js";
@@ -207,7 +207,8 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
       } else {
         // Curve form: seed from its :from without emitting diagnostics here —
         // the body compiler re-parses it and reports errors once.
-        const swept = buildTempoSweepFromCurve(valueNode, 0, 120, [], null, null);
+        const spec = valueNode?.kind === "list" && valueNode.bracket === "()" ? parseCurveSpec(valueNode, [], null, null, true) : null;
+        const swept = spec && buildTempoSweep(spec, 0, 120, [], null, null);
         if (swept) scoreInitialBpm = swept.event.args.from;
       }
       break;

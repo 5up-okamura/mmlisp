@@ -2354,9 +2354,10 @@ Clearing CSM on `STOP_TRACK` is a driver duty.
 
 Timer A frequency comes from exactly one source per score:
 
-1. **Inline** `:csm-rate N` (constant Hz, or an expression: `(hz a3)`) or
-   `:csm-rate (ease-out :from A :to B :len L)` (swept Hz) on the `fm3-csm`
-   track, or
+1. **Inline** `:csm-rate N` (constant Hz: a number, a name, an expression
+   such as `(hz a3)`, a `noise` curve's one draw) or
+   `:csm-rate (ease-out :from A :to B :len L)` (swept Hz; with no `:from` it
+   sweeps from the rate running) on the `fm3-csm` track, or
 2. **Companion track** `fm3-csm-rate`, where note tokens convert to Hz at
    compile time. `:oct` range is 0–10 on this track only (values above are
    clamped, `W_CSM_RATE_OCT_CLAMPED`); bare numeric atoms are raw Hz literals
@@ -2365,7 +2366,7 @@ Timer A frequency comes from exactly one source per score:
 Valid rate range: 52–53270 Hz, clamped with `W_CSM_RATE_CLAMPED`. An inline
 `:csm-rate` that is neither a number, a curve nor `none` (a `$slot`: the rate
 is decided at compile time) is `E_CSM_RATE_INVALID`, and so is a `:csm-rate+` /
-`:csm-rate*` before any rate. A score
+`:csm-rate*`, or a curve with no `:from`, before any rate. A score
 with neither source produces no Timer A retrigger (fm3-csm plays silently).
 
 ```lisp

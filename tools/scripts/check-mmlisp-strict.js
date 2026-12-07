@@ -452,13 +452,30 @@ async function main() {
     },
     {
       label: "a :csm-rate it cannot read",
-      src: "(fm3-csm :csm-rate $x c :csm-rate loud c)",
+      src: "(def-val x 3)\n(fm3-csm :csm-rate $x c :csm-rate loud c)",
       expected: ["E_CSM_RATE_INVALID", "E_CSM_RATE_INVALID"],
     },
     {
       label: "a :csm-rate+ before any rate",
-      src: "(fm3-csm :csm-rate+ 10 c)",
+      src: "(fm3-csm :csm-rate+ 10 c :csm-rate (linear :to 200 :len 4) c)",
+      expected: ["E_CSM_RATE_INVALID", "E_CSM_RATE_INVALID"],
+    },
+    {
+      label: "a :csm-rate value is read as any value is: a let's name, a draw, a $value inside",
+      src: "(def-val x 3)\n(fm3-csm (let [r 150] :csm-rate r c) :csm-rate (noise 100..200) c :csm-rate (+ 100 $x) c)",
       expected: ["E_CSM_RATE_INVALID"],
+    },
+    {
+      label: "a let's name for a curve sweeps :tempo and :csm-rate as the curve written there does",
+      src: "(fm1 (let [s (linear 100..200 :len 4)] :tempo s c))\n(fm3-csm :csm-rate 100 c (let [s (linear :to 200 :len 4)] :csm-rate s c))",
+      sameAs: "(fm1 :tempo (linear 100..200 :len 4) c)\n(fm3-csm :csm-rate 100 c :csm-rate (linear :to 200 :len 4) c)",
+      expected: [],
+    },
+    {
+      label: "a :csm-rate curve with no :from sweeps from the rate running",
+      src: "(fm3-csm :csm-rate 100 c :csm-rate (linear :to 200 :len 4) c)",
+      sameAs: "(fm3-csm :csm-rate 100 c :csm-rate (linear 100..200 :len 4) c)",
+      expected: [],
     },
     {
       label: "comments inside a curve form are not elements",
