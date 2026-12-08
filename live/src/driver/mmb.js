@@ -1,4 +1,4 @@
-// MMB v0.4 shared tables and framing helpers.
+// MMB v0.5 shared tables and framing helpers.
 //
 // Single source of truth for the binary container, imported by BOTH the writer
 // (export-mmb.js) and the reference decoder (drv-player.js) so their opcode,
@@ -10,6 +10,7 @@
 // freeze), docs/ir.md (event vocabulary). Ids and layouts here match those
 // documents verbatim, and drv/68k/mmlispseq.c carries the same ids.
 import { FRAME_HZ_NTSC } from "../ir/timing.js";
+import { sampleCurveUnit } from "../ir/curves.js";
 
 // Ticks per quarter note — the musical grid every tick count is in.
 const PPQN = 96;
@@ -17,7 +18,7 @@ const PPQN = 96;
 // ── File header (mmb.md §4) ───────────────────────────────────────────────
 export const MAGIC = [0x4d, 0x4d, 0x42, 0x30]; // "MMB0"
 export const VERSION_MAJOR = 0;
-export const VERSION_MINOR = 4;
+export const VERSION_MINOR = 5;
 export const HEADER_SIZE = 12;
 
 // Header flags (mmb.md §4). WIDE_OFFSETS is reserved and 0. PAL_TIMEBASE says
@@ -48,6 +49,7 @@ export const SECTION_ID = {
   VOICE_TABLE: 0x0006,
   MACRO_TABLE: 0x0007,
   SE_TABLE: 0x0008,
+  CURVE_TABLE: 0x0009,
 };
 export const SECTION_FLAG = { REQUIRED: 1 << 0 };
 
@@ -255,8 +257,8 @@ export function targetWidth(id) {
 }
 
 // ── Curve ids (opcodes.md §8) ─────────────────────────────────────────────
-// The driver carries four easing shapes and four loop waveforms; the exporter
-// lowers the language's full easing vocabulary onto them.
+// The driver computes four easing shapes and four loop waveforms (ids 0-7);
+// any other curve travels as a table of its own (id 8 + n, §8.2).
 export const CURVE_ID = {
   linear: 0,
   "ease-in": 1,
@@ -266,46 +268,31 @@ export const CURVE_ID = {
   triangle: 5,
   square: 6,
   saw: 7,
-  // 8–11 stochastic: macro-only — the exporter samples them into MACRO_TABLE
-  // and a sweep never carries them (opcodes.md §8.1).
-  noise: 8,
-  pink: 9,
-  perlin: 10,
-  brown: 11,
 };
 
-// Lower a language curve name to a driver curve id. The easing families collapse
-// onto their base quad shape (`ease-in-sine` → ease-in, etc.); `ramp` aliases
-// `saw`; `const` is a flat segment (linear). Unknown names fall back to linear.
+// A computed curve's id. `ramp` is `saw`, and a quad easing its base name.
 export function curveId(name) {
-  const n = String(name || "");
-  if (n === "linear") return CURVE_ID.linear;
-  // ease-inout must be tested before ease-in ("ease-inout".startsWith("ease-in")).
-  if (n.startsWith("ease-inout")) return CURVE_ID["ease-inout"];
-  if (n.startsWith("ease-in")) return CURVE_ID["ease-in"];
-  if (n.startsWith("ease-out")) return CURVE_ID["ease-out"];
-  if (n === "ramp") return CURVE_ID.saw;
-  if (n in CURVE_ID) return CURVE_ID[n];
-  return CURVE_ID.linear;
+  const n = String(name || "linear").replace(/-quad$/, "");
+  return n === "ramp" ? CURVE_ID.saw : CURVE_ID[n] ?? CURVE_ID.linear;
 }
 
-// A sweep the driver computes as written (opcodes.md §8): one of its shapes
-// by name, with no :phase or :rate — its stream has no field for either. The
-// preview steps the driver's integers on such a sweep and plays any other as
-// written; the MMB export says the one it lowers to the nearest shape.
+// A sweep the driver computes (opcodes.md §8): one of its shapes by name, and
+// nothing written that moves it — no :phase, :rate, :duty, :skew. Any other
+// curve the driver reads from its table.
 const DRIVER_SWEEP_CURVES = new Set([
   "linear", "ease-in", "ease-in-quad", "ease-out", "ease-out-quad",
   "ease-inout", "ease-inout-quad", "sin", "triangle", "square", "saw", "ramp",
 ]);
-export const sweepAsWritten = (curve, params) =>
-  DRIVER_SWEEP_CURVES.has(curve ?? "linear") && params?.phase == null && params?.rate == null;
+export const curveComputed = (curve, params) =>
+  DRIVER_SWEEP_CURVES.has(curve ?? "linear") && !Object.keys(params ?? {}).length;
 
 // ── Integer curve evaluation (opcodes.md §8, the sweep engine) ────────────
-// The driver evaluates curves integer-only from an 8-bit phase (0..255) to an
-// 8-bit unit (0..255). Seven of the eight shapes are computed (a multiply or a
-// fold); only `sin` needs a table. Both drv-player.js and the C sequencer use
-// THIS definition — gen-c-tables.mjs emits SIN_LUT verbatim, and curveUnit8 is
-// hand-ported to C — so the two cannot disagree.
+// The driver evaluates curves integer-only from an 8-bit phase (0..255) to a
+// unit (256 = the curve's 1). Seven of the eight shapes are computed (a
+// multiply or a fold); `sin` and a curve's table are looked up. Both
+// drv-player.js and the C sequencer use THIS definition — gen-c-tables.mjs
+// emits SIN_LUT verbatim, and curveUnit8 is hand-ported to C — so the two
+// cannot disagree.
 
 // sin loop waveform: (1 - cos(2π·t/256)) / 2, i.e. the ir/curves.js `sin` curve
 // with default params, quantized to 0..255. Starts at 0, peaks 255 at t=128.
@@ -317,9 +304,37 @@ export const SIN_LUT = (() => {
   return lut;
 })();
 
-// curveUnit8(id, t): id = driver curve id (CURVE_ID), t = phase 0..255 → 0..255.
-// Loop shapes (4..7) are periodic over t; easing shapes (0..3) are one-shot.
-export function curveUnit8(id, t) {
+// A curve table (opcodes.md §8.2): the curve's unit at phase i/256, i =
+// 0..255, a byte each on a grid of 1/128 — 64 its 0, 192 its 1 — so an
+// easing's overshoot (back, elastic: −0.37..1.37) fits. Everything written on
+// the curve is in it: :phase, :rate, :duty, :skew, a stochastic curve's
+// :seed, :hold and shape. The sweep's frames and its ends are the sweep's.
+export const CURVE_TABLE_ID0 = 8;
+export const CURVE_TABLE_MAX = 256 - CURVE_TABLE_ID0;
+const TABLE_ZERO = 64;
+const tableCache = new Map();
+export function curveTableKey(curve, params) {
+  const p = params ?? {};
+  return JSON.stringify([curve ?? "linear", ...Object.keys(p).sort().map((k) => [k, p[k]])]);
+}
+export function curveTable(curve, params) {
+  const key = curveTableKey(curve, params);
+  let t = tableCache.get(key);
+  if (!t) {
+    t = new Uint8Array(256);
+    for (let i = 0; i < 256; i++)
+      t[i] = Math.max(0, Math.min(255,
+        TABLE_ZERO + Math.round(sampleCurveUnit(curve ?? "linear", i / 256, params) * 128)));
+    if (tableCache.size >= 1024) tableCache.clear(); // a drag writes a table a value
+    tableCache.set(key, t);
+  }
+  return t;
+}
+
+// curveUnit8(id, t, tables): id = a curve byte, t = phase 0..255 → the unit,
+// 256 = 1. Loop shapes (4..7) are periodic over t; easing shapes (0..3) are
+// one-shot; a table (8 + n, `tables[n]`) is what it holds: −128..382.
+export function curveUnit8(id, t, tables = null) {
   t &= 0xff;
   switch (id) {
     case 0: // linear
@@ -337,18 +352,21 @@ export function curveUnit8(id, t) {
       return SIN_LUT[t];
     case 5: // triangle loop: up then down
       return t < 128 ? t << 1 : (255 - t) << 1;
-    case 6: // square loop: 50% duty (:duty is authoring-side, opcodes.md §8)
+    case 6: // square loop: 50% duty (another :duty is a table)
       return t < 128 ? 0 : 255;
-    default:
-      return t;
+    default: {
+      const table = tables?.[id - CURVE_TABLE_ID0];
+      return table ? (table[t] - TABLE_ZERO) << 1 : t;
+    }
   }
 }
 
-// sweepValue(from, to, unit8): from + trunc((to-from)·unit8 / 256), truncating
-// toward zero (a magnitude multiply, then the sign — mmlispseq.c sweep_value). Result is the
-// interpolated target value before per-target clamping at the register write.
-export function sweepValue(from, to, unit8) {
-  const p = (to - from) * (unit8 & 0xff);
+// sweepValue(from, to, unit): from + trunc((to-from)·unit / 256), truncating
+// toward zero (a magnitude multiply, then the sign — mmlispseq.c sweep_value).
+// A table's unit may lie outside 0..256, and the value with it outside
+// from..to: the per-target clamp at the register write bounds it.
+export function sweepValue(from, to, unit) {
+  const p = (to - from) * unit;
   return from + (p < 0 ? -((-p) >> 8) : p >> 8);
 }
 
@@ -361,14 +379,18 @@ export function sweepStep(len, loop) {
   return n <= 1 ? 0 : Math.min(0xffff, Math.floor(65536 / (n - 1)));
 }
 
-// The value a sweep slot writes on its `frame`-th frame (0 = the frame the
-// PARAM_SWEEP runs): the phase accumulates `sweepStep` per frame, and a
-// one-shot writes `to` exactly from its last frame on. The preview samples
-// sweeps through this so it steps the same integers as the driver.
-export function sweepFrameValue(id, from, to, len, loop, frame) {
+// A sweep's value on its `frame`-th frame as written (0 = the frame the
+// sweep starts), stepped as the driver steps it: the phase accumulates
+// `sweepStep` per frame into the curve — computed, or its table — and a
+// one-shot writes `to` exactly from its last frame on. Every player of a
+// sweep, the preview on any machine, reads it here.
+export function sweepFrameAsWritten(curve, params, from, to, len, loop, frame) {
   if (!loop && frame >= len - 1) return to;
-  const phase16 = (frame * sweepStep(len, loop)) & 0xffff;
-  return sweepValue(from, to, curveUnit8(id, phase16 >> 8));
+  const t = ((frame * sweepStep(len, loop)) & 0xffff) >> 8;
+  const unit = curveComputed(curve, params)
+    ? curveUnit8(curveId(curve), t)
+    : curveUnit8(CURVE_TABLE_ID0, t, [curveTable(curve, params)]);
+  return sweepValue(Math.round(from), Math.round(to), unit);
 }
 
 // ── PCM levels (driver.md §14.1) ──────────────────────────────────────────

@@ -431,50 +431,58 @@ byte holds 0..7.
 
 ## 8. Curve ID Table (PARAM_SWEEP / TEMPO_SWEEP / CSM_RATE)
 
-The driver evaluates a small curve set; the exporter lowers the language's full
-easing vocabulary onto it (output-side minimalism — the driver carries four
-easing shapes, not thirty). The mapping is `curveId()` in `live/src/driver/mmb.js`:
-each `ease-in-*` / `ease-out-*` / `ease-inout-*` family name collapses onto its
-base quad shape, `ramp` aliases `saw`, and an unknown
-name falls back to linear. A sweep written on a shape the driver has not, or
-with a `:phase` or `:rate` (the stream has no field for either), is the
-driver's nearest shape: the export says so (`W_MMB_CURVE_LOWERED`), since the
-preview and a VGM play the curve as written.
+A sweep's curve byte names a shape the driver computes (ids 0–7) or a table
+of the score's own (8 + n, §8.2). `curveComputed()` in
+`live/src/driver/mmb.js` decides: one of the shapes below by name, with
+nothing written on it (no `:phase`, `:rate`, `:duty`, `:skew`), is computed;
+any other curve — the wider easings, the stochastic curves, a shape with a
+param — is its table. Either way the driver plays the curve as written.
 
 | Id  | Curve      | Notes                                                     |
 | --- | ---------- | --------------------------------------------------------- |
 | 0   | linear     |                                                           |
-| 1   | ease-in    | quad; all `ease-in-*` family names lower to this          |
-| 2   | ease-out   | quad; all `ease-out-*` family names lower to this         |
-| 3   | ease-inout | quad; all `ease-inout-*` family names lower to this       |
+| 1   | ease-in    | quad (`ease-in-quad` too)                                 |
+| 2   | ease-out   | quad (`ease-out-quad` too)                                |
+| 3   | ease-inout | quad (`ease-inout-quad` too)                              |
 | 4   | sin        | loop waveform                                             |
 | 5   | triangle   | loop waveform                                             |
-| 6   | square     | loop waveform (fixed 50% duty; `:duty` is authoring-side) |
+| 6   | square     | loop waveform, 50% duty                                   |
 | 7   | saw        | loop waveform (`ramp` is an alias)                        |
-| 8–11 | noise, pink, perlin, brown | stochastic; macro-only — never reaches a sweep (§8.1) |
-| 12–255 | —       | reserved                                                  |
+| 8–255 | table    | CURVE_TABLE's entry id − 8 (§8.2)                          |
 
-Curve shapes are **computed**, not tabulated. `curveUnit8(id, t)` in
-`live/src/driver/mmb.js` maps an 8-bit phase to an 8-bit unit with a multiply or a
-fold; `sin` is the one shape that needs a table (`SIN_LUT`, 256 u8 entries,
-emitted to C as `MML_SIN_LUT` by `drv/tools/gen-c-tables.mjs`). The reference
-driver imports `curveUnit8` directly, and `curve_unit8()` in
-`drv/68k/mmlispseq.c` is a hand-port of it, so the two agree by construction
-and the `c-gate` diff keeps them that way.
+The computed shapes are a multiply or a fold. `curveUnit8(id, t, tables)` in
+`live/src/driver/mmb.js` maps an 8-bit phase to a unit (256 = 1); `sin` is
+looked up (`SIN_LUT`, 256 u8 entries, emitted to C as `MML_SIN_LUT` by
+`drv/tools/gen-c-tables.mjs`). The reference driver imports `curveUnit8`
+directly, and `curve_unit8()` in `drv/68k/mmlispseq.c` is a hand-port of it,
+so the two agree by construction and the `c-gate` diff keeps them that way.
 
 Interpolation is `sweepValue(from, to, unit)` = `from + trunc((to − from) ×
-unit / 256)`, truncating toward zero. This is a fidelity reduction relative to
-the live player, which eases in floating point at 60 Hz; the A/B acceptance
-band covers it (driver.md §12.5).
+unit / 256)`, truncating toward zero; a value past from..to (a table's unit
+outside 0..256) is bounded by the target's clamp at the register write. The
+preview steps every sweep through the same integers (`sweepFrameAsWritten`),
+on every machine.
 
-### 8.1 Stochastic curves are macro-only
+### 8.1 Stochastic curves
 
-The driver carries no random source, so it cannot evaluate `noise` / `pink` /
-`perlin` / `brown` from a curve id: both curve evaluators end in `default:
-return t`, and ids 8–11 would run as a linear ramp (a saw, looping). The
-compiler therefore rejects a stochastic curve on an inline PARAM_SWEEP,
-TEMPO_SWEEP or CSM_RATE (`E_CURVE_MACRO_ONLY`, language.md §11), and these ids
-never reach a sweep.
+`noise` / `pink` / `perlin` / `brown` reach the driver as tables like any
+other curve it does not compute: their `:seed`, `:hold` and shape params are
+sampled in, so the driver plays the sequence the preview plays with no random
+source of its own. A `:rate` from a slot (`:rate $x`) moves a curve as it
+plays, which no table holds: the table is the curve at `:rate 1`, and the
+export says so (`W_MMB_CURVE_LOWERED`).
+
+### 8.2 CURVE_TABLE (section 0x0009)
+
+`count u16`, then `count` × 256 bytes. Entry `n` is curve byte `8 + n`; at
+most 248. Byte `i` is the curve's unit at phase `i/256`, on a grid of 1/128
+with 64 its 0 and 192 its 1 — `unit = (byte − 64) × 2` — so an easing's
+overshoot (`back`, `elastic`: −0.37..1.37) fits. Everything written on the
+curve is in its table (`:phase`, a constant `:rate`, `:duty`, `:skew`,
+`:seed`, `:hold`); the sweep's `from`, `to`, length and loop are the
+stream's. The exporter writes one table a content (`curveTable()`), so two
+sweeps on the same curve as written share it. A curve's 256 points cover its
+one pass: a sweep longer than 256 frames holds each point for more than one.
 
 In a **macro** the curve names are exact: the exporter samples them
 through `sampleCurveUnit()` (`live/src/ir/curves.js`, seeded LUTs) and MACRO_TABLE

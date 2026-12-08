@@ -9,7 +9,7 @@ import { pitchToMidi } from "../ir/pitch.js";
 import { isPcmPoint } from "../ir/words.js";
 import { levelOffset, levelSteps, levelGain, VOL_UNITY } from "../ir/levels.js";
 import { KEY_ORDER_EPS_SECS } from "../ir/timing.js";
-import { curveId, curveUnit8, sweepValue, sweepStep } from "../driver/mmb.js";
+import { sweepFrameAsWritten } from "../driver/mmb.js";
 import { engineImage } from "../driver/engine-images.js";
 import { ROM_SOUND_SEC } from "../machine/chips/rhythm-rom.js";
 import { PCM8_RATE, PCM8_VOICES } from "../machine/chips/msm6258.js";
@@ -814,19 +814,17 @@ export const sampleMethods = {
   },
 
   // A swept point, stepped the way the driver steps it: integer from/to
-  // in bytes, the curve lowered to the driver's eight shapes, one value a
-  // frame (mmlispseq.c process_sweep, drv-player _processSweep). The worklet's
+  // in bytes, one value a frame (mmlispseq.c process_sweep, drv-player _processSweep). The worklet's
   // voice model sends a RETARGET only when the rounded block moves.
   _schedulePcmLoopSweep(voice, ev, when) {
     const a = ev.args ?? {};
     const target = (a.target ?? "").toUpperCase();
     const df = this._curveFields(a, when);
     const from = this._pcmLoopBytes(df.from), to = this._pcmLoopBytes(df.to);
-    const len = this._sweepLen(a, when), loop = !!a.loop, id = curveId(a.curve);
-    const step16 = sweepStep(len, loop);
+    const len = this._sweepLen(a, when), loop = !!a.loop;
     this._runSweep(this._slotKey(ev, target), SWEEP, {
       loop, baseFrames: len, startWhen: when, startFrame: this._eventFrame(when),
-      valueAt: (f) => (!loop && f >= len - 1 ? to : sweepValue(from, to, curveUnit8(id, ((f * step16) & 0xffff) >> 8))),
+      valueAt: (f) => Math.round(sweepFrameAsWritten(a.curve, a.params, from, to, len, loop, f)),
       // After its frame's dispatch: a sweep that starts with a note moves
       // that note's loop, not the one before it.
       timeOf: (f) => when + f / 60 + PCM_SWEEP_AFTER,

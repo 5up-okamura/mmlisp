@@ -182,7 +182,8 @@ on the beat).
 
 `(name A..B :len L …)` — `linear`, `ease-in` / `ease-out` / `ease-inout` (and
 `-sine -cubic -expo -back -bounce …`), the loop waves `sin triangle square saw
-ramp`, and the random `noise pink perlin brown` (not inline sweeps; `noise` there is one draw). Options: `:rate`,
+ramp`, and the random `noise pink perlin brown` (a `noise` with no `:len` is
+one draw); every one sweeps inline as written, MMLispDRV too. Options: `:rate`,
 `:phase`, `:mode loop|shot`, `:wait`, `:duty` (square), `:seed`. A param takes
 a number, a `let` name or an expression (`:to (* 2 top)`); `:from :to :len
 :rate` also a bare `$slot`, never an expression with a `$`.

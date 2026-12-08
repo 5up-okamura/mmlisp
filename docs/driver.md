@@ -34,7 +34,7 @@ Design principles (working agreements applied to the driver):
   unpacking, no allocation.
 - **The engine stays dumb.** All computation that can happen at compile time
   does: BPM → tick increments, note names → MIDI numbers, Hz → Timer A
-  periods, easing vocabulary → integer curves, PCM pitch → per-note baked
+  periods, a curve → an integer shape or a sampled table, PCM pitch → per-note baked
   samples. Everything else happens on the 68000, including all runtime
   computation the score needs (health → volume, speed → pitch, §6.5).
 - **Determinism.** Frame-by-frame register output is a pure function of

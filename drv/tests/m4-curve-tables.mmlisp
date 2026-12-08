@@ -1,0 +1,38 @@
+; Curve tables gate (opcodes.md §8.2): a sweep on a curve the driver does
+; not compute plays the curve as written, from a table of its own in the
+; score's CURVE_TABLE. Each kind of sweep reads one:
+;   - an easing past 0..1 (ease-out-back on a TL, ease-in-elastic on the
+;     tempo): the value leaves from..to, and the target's clamp bounds it
+;   - a stochastic curve (pink on a pitch, brown with :hold on a PCM loop
+;     point, perlin in an effect), its :seed and :hold baked in
+;   - a driver shape with something written on it (square :duty 64,
+;     sin :phase 64, triangle :rate 2) — the table, not the computed shape
+;   - a CSM rate glide on ease-inout-sine, and one on ease-out-elastic
+;     past Timer A's range, which the write bounds
+; Two sweeps on the same curve as written share one table.
+(def-score :pcm-voices 1)
+(def-pcm voice :file "pcmbank.wav" :loop-start 200ms :loop-len 100ms)
+(def-fm pad :alg 4 :fb 3
+  :ar1 31 :rr1 6 :tl1 30 :ar2 31 :rr2 6 :tl2 4
+  :ar3 31 :rr3 6 :tl3 30 :ar4 31 :rr4 6 :tl4 4)
+(def-fm buzz :alg 7 :fb 0
+  :ar1 31 :tl1 20 :ml1 3 :ar2 31 :tl2 18 :ml2 5
+  :ar3 31 :tl3 22 :ml3 7 :ar4 31 :tl4 8 :ml4 2)
+
+(def-se zing (fm2 pad :oct 6 :len 4 :pitch (perlin -200..200 :len 1/2 :seed 3) c))
+
+(fm1 :tempo 120 pad :oct 4 :len 2
+  :tl2 (ease-out-back 60..0 :len 1) c
+  :pitch (pink -300..300 :len 2 :seed 7) c c
+  :tempo (ease-in-elastic 120..90 :len 2) c c
+  :tl2 (ease-out-back 60..0 :len 1) c)
+(fm2 pad :oct 3 :len 4
+  :tl2 (sin 0..40 :len 1/2 :phase 64) c c c c
+  :tl2 (triangle 0..40 :len 1 :rate 2) c c c c)
+(sqr1 :oct 5 :len 4
+  :vol (square 4..15 :len 1/4 :duty 64) c c c c c c c c)
+(fm3-csm buzz :oct 3 :len 2 :vel 13 :csm-rate 220
+  c :csm-rate (ease-inout-sine 220..660 :len 2) c c
+  :csm-rate (ease-out-elastic 60..8000 :len 2) c)
+(pcm1 voice :mode loop :oct 4 :len 2 :vel 15
+  :loop-start (brown :from 100ms :to 800ms :len 2 :hold 1/8 :seed 5) c c)

@@ -6,8 +6,7 @@
 // `this` is the player.
 import { toSlotValue, WAVE } from "../ir/ranges.js";
 import { VOL_UNITY } from "../ir/levels.js";
-import { sampleSweepPhase, sampleCurveUnit } from "../ir/curves.js";
-import { curveId, sweepFrameValue, sweepAsWritten } from "../driver/mmb.js";
+import { sweepFrameAsWritten } from "../driver/mmb.js";
 import { isSongWord } from "../ir/words.js";
 import { SLOT_FREEING, SWEEP, SONG } from "./ir-player-shared.js";
 
@@ -65,20 +64,19 @@ export const wordMethods = {
   },
 
   // A sweep counted in a word's own units (the SSG's noise period and
-  // envelope rate, a pulse's duty, a wave chip's LFO): the driver's integer
-  // steps, the word written where it moves.
+  // envelope rate, a pulse's duty, a wave chip's LFO): whole steps, the word
+  // written where it moves.
   // `scale`: the steps a whole value's fraction (ENV_RATE's Hz).
   _sweepUnits(ev, when, start, write, scale = 1) {
     const a = ev.args ?? {};
     const df = this._curveFields(a, when);
     const from = Math.round(Number(df.from ?? start) * scale), to = Math.round(Number(df.to ?? from / scale) * scale);
-    const len = this._sweepLen(a, when), loop = !!a.loop, id = curveId(a.curve);
+    const len = this._sweepLen(a, when), loop = !!a.loop;
     const target = String(a.target ?? "").toUpperCase();
     let last = null;
-    // The driver's integer steps; the word is written where it moves.
     this._runSweep(this._slotKey(ev, target), isSongWord(target) ? SONG : SWEEP, {
       loop, baseFrames: len, startWhen: when, startFrame: this._eventFrame(when),
-      valueAt: (f) => sweepFrameValue(id, from, to, len, loop, f) / scale,
+      valueAt: (f) => Math.round(sweepFrameAsWritten(a.curve, a.params, from, to, len, loop, f)) / scale,
       timeOf: (f) => when + f / 60,
     }, (v, t) => {
       if (v !== last) write(v, t);
@@ -460,18 +458,9 @@ export const wordMethods = {
     this._slots.delete(this._slotKey(ev, String(ev.args?.target ?? "").toUpperCase()));
   },
 
-  // A sweep's value on its `frame`-th frame (0 = the frame it starts). The
-  // curves the driver computes (driver.md §8) step the driver's integers
-  // exactly; the rest (the wider easing families, the stochastic curves, a
-  // :phase/:rate) sample the float curve, which the driver lowers to a
-  // nearest shape.
+  // A sweep's value on its `frame`-th frame (0 = the frame it starts).
   _sweepAt(sw, frame) {
-    if (sweepAsWritten(sw.curve, sw.params))
-      return sweepFrameValue(
-        curveId(sw.curve), Math.round(sw.from), Math.round(sw.to), sw.baseFrames, !!sw.loop, frame,
-      );
-    const phase = sampleSweepPhase(frame, sw.baseFrames, !!sw.loop, 0);
-    return sw.from + (sw.to - sw.from) * sampleCurveUnit(sw.curve, phase, sw.params);
+    return sweepFrameAsWritten(sw.curve, sw.params, sw.from, sw.to, sw.baseFrames, !!sw.loop, frame);
   },
 
   _sweepFrameTime(sw, k) {

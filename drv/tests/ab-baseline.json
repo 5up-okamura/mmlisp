@@ -24,10 +24,10 @@
     "digest": "811c9dc5"
   },
   "m2-csm.mmlisp": {
-    "ok": false,
-    "mismatches": 29,
+    "ok": true,
+    "mismatches": 0,
     "compileErrors": 0,
-    "digest": "766bbadc"
+    "digest": "811c9dc5"
   },
   "m2-mailbox.mmlisp": {
     "ok": true,
@@ -354,10 +354,10 @@
     "digest": "811c9dc5"
   },
   "m4-csm-glide.mmlisp": {
-    "ok": false,
-    "mismatches": 54,
+    "ok": true,
+    "mismatches": 0,
     "compileErrors": 0,
-    "digest": "bd4b51bf"
+    "digest": "811c9dc5"
   },
   "m4-csm-macro.mmlisp": {
     "ok": true,
@@ -367,9 +367,9 @@
   },
   "m4-csm-ops.mmlisp": {
     "ok": false,
-    "mismatches": 46,
+    "mismatches": 11,
     "compileErrors": 0,
-    "digest": "9287e671"
+    "digest": "6ee74375"
   },
   "m4-csm-rest-inline.mmlisp": {
     "ok": true,
@@ -378,10 +378,16 @@
     "digest": "811c9dc5"
   },
   "m4-csm-rest.mmlisp": {
-    "ok": false,
-    "mismatches": 46,
+    "ok": true,
+    "mismatches": 0,
     "compileErrors": 0,
-    "digest": "9ddac9fc"
+    "digest": "811c9dc5"
+  },
+  "m4-curve-tables.mmlisp": {
+    "ok": true,
+    "mismatches": 0,
+    "compileErrors": 0,
+    "digest": "811c9dc5"
   },
   "m4-delay-prio.mmlisp": {
     "ok": true,

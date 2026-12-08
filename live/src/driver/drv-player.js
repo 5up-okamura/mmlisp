@@ -251,7 +251,7 @@ export class DrvPlayer {
   }
 
   // ── Container loading ────────────────────────────────────────────────────
-  /** Parse an MMB v0.4 byte buffer. Throws on a malformed container. */
+  /** Parse an MMB v0.5 byte buffer. Throws on a malformed container. */
   loadMMB(bytes, sampleBankBytes = null) {
     this._frameHz = FRAME_HZ_NTSC; // replaced by the MMB header's PAL_TIMEBASE
     const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -298,6 +298,12 @@ export class DrvPlayer {
         eventOffset: u16(trackTable, at + 3),
       });
     }
+
+    // CURVE_TABLE (opcodes.md §8.2): the curves a sweep's byte 8 + n names.
+    const curveTables = sections.get(SECTION_ID.CURVE_TABLE);
+    this._curveTables = curveTables
+      ? Array.from({ length: u16(curveTables, 0) }, (_, n) => curveTables.subarray(2 + n * 256, 2 + (n + 1) * 256))
+      : [];
 
     const valInits = [];
     const valTable = sections.get(SECTION_ID.VAL_TABLE);
@@ -1007,7 +1013,7 @@ export class DrvPlayer {
         if (!sw || sw.target !== TARGET_ID.NOTE_PITCH) continue;
         cents = !sw.loop && sw.frame >= sw.len - 1
           ? sw.to
-          : sweepValue(sw.from, sw.to, curveUnit8(sw.curveId, sw.phase16 >> 8));
+          : sweepValue(sw.from, sw.to, curveUnit8(sw.curveId, sw.phase16 >> 8, this._curveTables));
       }
     }
     const base = cents;
@@ -2425,7 +2431,7 @@ export class DrvPlayer {
       this._paramSet(ch, slot.target, slot.to); // exact endpoint
       return true;
     }
-    const unit = curveUnit8(slot.curveId, slot.phase16 >> 8);
+    const unit = curveUnit8(slot.curveId, slot.phase16 >> 8, this._curveTables);
     this._paramSet(ch, slot.target, sweepValue(slot.from, slot.to, unit));
     slot.phase16 = (slot.phase16 + slot.step16) & 0xffff;
     if (!slot.loop) slot.frame++;
@@ -2438,8 +2444,8 @@ export class DrvPlayer {
       this._increment = ts.to;
       return true;
     }
-    const unit = curveUnit8(ts.curveId, ts.phase16 >> 8);
-    this._increment = sweepValue(ts.from, ts.to, unit);
+    const unit = curveUnit8(ts.curveId, ts.phase16 >> 8, this._curveTables);
+    this._increment = Math.max(1, Math.min(0xffff, sweepValue(ts.from, ts.to, unit))); // a curve past its ends
     ts.phase16 = (ts.phase16 + ts.step16) & 0xffff;
     ts.frame++;
     return false;
@@ -2473,6 +2479,7 @@ export class DrvPlayer {
   }
 
   _writeTimerA(period) {
+    period = Math.max(0, Math.min(1023, period)); // a curve past its ends (opcodes.md §8.2)
     this._ym(0, 0x24, (period >> 2) & 0xff);
     this._ym(0, 0x25, period & 0x03);
   }
@@ -2483,7 +2490,7 @@ export class DrvPlayer {
       this._writeTimerA(cs.to);
       return true;
     }
-    const unit = curveUnit8(cs.curveId, cs.phase16 >> 8);
+    const unit = curveUnit8(cs.curveId, cs.phase16 >> 8, this._curveTables);
     this._writeTimerA(sweepValue(cs.from, cs.to, unit));
     cs.phase16 = (cs.phase16 + cs.step16) & 0xffff;
     cs.frame++;

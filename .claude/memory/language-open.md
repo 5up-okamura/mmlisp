@@ -38,8 +38,10 @@
   limit is the stream's byte, and the preview and the other machines play
   any count. The exporter does not split a long loop itself — a `(break)`
   and nested loops' ids would have to be rewritten.
-- **A curve the driver has not is said at export** (`W_MMB_CURVE_LOWERED`),
-  not at compile, for the same reason; the driver gains no shapes.
+- **A curve the driver does not compute travels as a table** (2026-12-09,
+  overturning "the driver gains no shapes": a sweep must sound as written on
+  MMLispDRV too). 256 points, 8-bit, 64 = 0 / 192 = 1 (opcodes.md §8.2). Only
+  a slot-fed `:rate` is still lowered, said at export (`W_MMB_CURVE_LOWERED`).
 - **A forward `(go)` is the language's**, not an error: every reader jumps.
 - **`$time` in the preview counts 60 a second**: its whole frame clock is
   NTSC, PAL being a bake for the driver. Only the wording was wrong.

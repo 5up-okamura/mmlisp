@@ -40,6 +40,7 @@ static void mml_copy(uint8_t *dst, const uint8_t *src, uint16_t n) {
 #define SEC_VOICE_TABLE 0x0006
 #define SEC_MACRO_TABLE 0x0007
 #define SEC_SE_TABLE 0x0008
+#define SEC_CURVE_TABLE 0x0009
 #define TRACK_FLAG_IS_CSM 0x02
 #define TRACK_FLAG_IS_SE 0x08
 
@@ -391,9 +392,11 @@ MML_HOT uint8_t enc_80(const MMLOp *o) {
 
 /* ── Curves and sweeps (driver.md §4 step 3) ───────────────────────────────
  * Integer-only and single-sourced: mmb.js curveUnit8 is THE definition, and
- * both this and the Z80 are hand-ports of it, so the three cannot disagree.
- * Ids 0-3 are one-shot easings, 4-7 periodic loop shapes. */
-static int curve_unit8(int id, int t) {
+ * this is a hand-port of it, so the two cannot disagree. Ids 0-3 are one-shot
+ * easings, 4-7 periodic loop shapes, 8 + n the score's n-th CURVE_TABLE: a
+ * byte a phase step, 64 the curve's 0 and 192 its 1 (opcodes.md §8.2). The
+ * unit is 256 = 1, and a table's lies in -128..382. */
+static int curve_unit8(const MMLSeq *s, int id, int t) {
   t &= 0xff;
   switch (id) {
     /* t is 0..255, so every product fits muls.w (not a __mulsi3 call). */
@@ -404,16 +407,19 @@ static int curve_unit8(int id, int t) {
     case 4: return MML_SIN_LUT[t];
     case 5: return t < 128 ? t << 1 : (255 - t) << 1;             /* triangle */
     case 6: return t < 128 ? 0 : 255;                             /* square   */
-    default: return t;                                            /* linear/saw */
+    case 0: case 7: return t;                                     /* linear/saw */
+    default:
+      id -= 8;
+      return id < (int)s->curve_count ? ((int)s->curve_tables[(uint32_t)id * 256 + t] - 64) << 1 : t;
   }
 }
 /* from + trunc((to-from)*unit/256) — truncating TOWARD ZERO, which is what
  * the Z80's sign-magnitude shift does. */
-static int sweep_value(int from, int to, int unit8) {
+static int sweep_value(int from, int to, int unit) {
   /* muls.w when the span fits 16 bits — every level and most pitch sweeps. */
   int d = to - from;
-  int32_t p = (d >= -32768 && d <= 32767) ? mml_muls((int16_t)d, (int16_t)(unit8 & 0xff))
-                                          : (int32_t)d * (unit8 & 0xff);
+  int32_t p = (d >= -32768 && d <= 32767) ? mml_muls((int16_t)d, (int16_t)unit)
+                                          : (int32_t)d * unit;
   return from + (p < 0 ? -((-p) >> 8) : p >> 8);
 }
 static uint16_t sweep_step(int len, int loop) {
@@ -1195,6 +1201,7 @@ static void set_reg27(MMLSeq *s, uint8_t value) {
   if (breath) recompose_fm3_ops(s);
 }
 static void write_timer_a(MMLSeq *s, int period) {
+  period = clampi(period, 0, 1023); /* a curve past its ends (opcodes.md §8.2) */
   ym(s, 0, 0x24, (uint8_t)((period >> 2) & 0xff));
   ym(s, 0, 0x25, (uint8_t)(period & 0x03));
 }
@@ -2045,7 +2052,7 @@ static void onset_pitch(MMLSeq *s, int ch, int *note, int *cents) {
     if (!sw->active || sw->target != T_NOTE_PITCH) continue;
     *cents = (!sw->loop && sw->frame >= sw->len - 1)
                  ? sw->to
-                 : sweep_value(sw->from, sw->to, curve_unit8(sw->curve_id, sw->phase16 >> 8));
+                 : sweep_value(sw->from, sw->to, curve_unit8(s, sw->curve_id, sw->phase16 >> 8));
   }
   int base = *cents, n0 = *note;
   int mc = macro_ch(ch);
@@ -2598,18 +2605,18 @@ static int process_sweep(MMLSeq *s, int ch, MMLSweep *sl) {
     param_set(s, ch, sl->target, sl->to); /* land exactly on the endpoint */
     return 1;
   }
-  int unit = curve_unit8(sl->curve_id, sl->phase16 >> 8);
+  int unit = curve_unit8(s, sl->curve_id, sl->phase16 >> 8);
   param_set(s, ch, sl->target, sweep_value(sl->from, sl->to, unit));
   sl->phase16 = (uint16_t)(sl->phase16 + sl->step16);
   if (!sl->loop) sl->frame++;
   return 0;
 }
-static int process_global_sweep(MMLGlobalSweep *g, int *out) {
+static int process_global_sweep(const MMLSeq *s, MMLGlobalSweep *g, int *out) {
   if (g->frame >= g->len - 1) {
     *out = g->to;
     return 1;
   }
-  int unit = curve_unit8(g->curve_id, g->phase16 >> 8);
+  int unit = curve_unit8(s, g->curve_id, g->phase16 >> 8);
   *out = sweep_value(g->from, g->to, unit);
   g->phase16 = (uint16_t)(g->phase16 + g->step16);
   g->frame++;
@@ -2913,12 +2920,12 @@ static void run_frame(MMLSeq *s) {
       if (s->macro_live) process_macros(s);
       if (s->tempo_sweep.active) {
         int v;
-        if (process_global_sweep(&s->tempo_sweep, &v)) s->tempo_sweep.active = 0;
-        s->increment = (uint16_t)v;
+        if (process_global_sweep(s, &s->tempo_sweep, &v)) s->tempo_sweep.active = 0;
+        s->increment = (uint16_t)clampi(v, 1, 0xffff); /* a curve past its ends */
       }
       if (s->csm_sweep.active) {
         int v;
-        if (process_global_sweep(&s->csm_sweep, &v)) s->csm_sweep.active = 0;
+        if (process_global_sweep(s, &s->csm_sweep, &v)) s->csm_sweep.active = 0;
         write_timer_a(s, v);
       }
       process_fades(s);
@@ -3068,6 +3075,10 @@ int mml_load(MMLSeq *s, const uint8_t *mmb, uint32_t len) {
     else if (id == SEC_SE_TABLE && size >= 1) {
       s->se_count = mmb[off];
       s->se_table = mmb + off + 1;
+    }
+    else if (id == SEC_CURVE_TABLE && size >= 2) {
+      s->curve_count = rd16(mmb, off);
+      s->curve_tables = mmb + off + 2;
     }
   }
   if (!track_table || !s->stream || track_table_len < 2) return -3;

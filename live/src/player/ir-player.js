@@ -19,12 +19,11 @@ import { settleWrites } from "../machine/chips/settle.js";
 import { toSlotValue, snapNote, WAVE, waveEval, waveSlots, waveSteps } from "../ir/ranges.js";
 import { midiToHz, pitchToMidi } from "../ir/pitch.js";
 import { velK, velKRole, VEL_K_AUTO, levelSteps, levelGain, VOL_UNITY } from "../ir/levels.js";
-import { sampleCurveUnit } from "../ir/curves.js";
 import { isSongWord } from "../ir/words.js";
 import { buildChannelRegState, fmCarrierOpsForAlg } from "../machine/chips/opn-regs.js";
 import { KEY_OFF_LEAD_SECS, KEY_ORDER_EPS_SECS, HOLD_FRAMES, expandLoops, trackFlow, tempoMap } from "../ir/timing.js";
 import { toneLaneOf, targetProfile, notYet } from "../machine/targets.js";
-import { curveId, sweepFrameValue, bpmToTickIncrement, tickIncrementToBpm } from "../driver/mmb.js";
+import { sweepFrameAsWritten, bpmToTickIncrement, tickIncrementToBpm } from "../driver/mmb.js";
 import { FM_OPS, FM_OP_REGS, fmInitVoice, fmOpWord, fmChannelWord } from "../ir/fm-words.js";
 import { FM_CHANNELS, CORE_OF_KIND, PSG_LANES, FM_LFO_ROUTE, TIMED_CMDS, KEYED, FM3_KEYS, LFO_TARGETS, WAVE_LFO_WORDS, HAND_PARAMS, writesVol, handWordOf, LFO_RESET_GAP, OP_MACRO_MAP, songOrEffectIr, drvBpm, PLAYHEAD_SKIP_CMDS, lcm, NO_FM, SWEEP, MACRO, SONG, FM3_TL } from "./ir-player-shared.js";
 import { workMethods } from "./ir-player-work.js";
@@ -1778,13 +1777,12 @@ export class IRPlayer {
     const f = bpmToTickIncrement(from), t = bpmToTickIncrement(to);
     const len = Math.max(1, Math.min(0xffff, Math.max(1, Math.round(
       (Number(args?.len ?? 1) * 60 * 60) / (Math.max(1, (from + to) / 2) * this._ppqn)))));
-    const id = curveId(args?.curve ?? "linear");
     const f0 = this._eventFrame(changeWhen);
     const steps = [];
     for (let k = 0; k < len; k++)
       steps.push({
         when: this._frameOrigin + (f0 + 1 + k) / 60,
-        bpm: tickIncrementToBpm(sweepFrameValue(id, f, t, len, false, k)),
+        bpm: tickIncrementToBpm(Math.max(1, Math.min(0xffff, sweepFrameAsWritten(args?.curve, args?.params, f, t, len, false, k)))),
       });
     this._tempoSweep = { steps };
   }
@@ -2102,11 +2100,8 @@ export class IRPlayer {
       const nextWhen = when + (next.tick - ev.tick) * this._secsPerTick;
       runFrames = Math.max(1, this._eventFrame(nextWhen) - this._eventFrame(when));
     }
-    for (let frame = 0; frame < runFrames; frame++) {
-      const phase = frames <= 1 ? 1 : frame / (frames - 1);
-      const unit = sampleCurveUnit(curve, phase, ev.args?.params);
-      this._fmWrites(this._fmEnc.timerA(Math.round(taFrom + (taTo - taFrom) * unit)), when + frame / 60);
-    }
+    for (let frame = 0; frame < runFrames; frame++)
+      this._fmWrites(this._fmEnc.timerA(Math.max(0, Math.min(1023, sweepFrameAsWritten(curve, ev.args?.params, taFrom, taTo, frames, false, frame)))), when + frame / 60);
   }
 
   _expandLoops(events) {

@@ -220,8 +220,8 @@ export function readValue(node, env, ctx) {
     )
       return { kind: "symbol", value: v };
   }
-  // A `noise` curve in a word written inline is one draw (§11.1): an inline
-  // sweep could not carry random values, and a number is what the word reads.
+  // A `noise` curve with no :len in a word written inline is one draw
+  // (§11.1): a number is what the word reads there.
   const r = evalValue(node, env, { ...ctx, draws: true });
   if (r?.kind === "runtime") r.node = node;
   return r;

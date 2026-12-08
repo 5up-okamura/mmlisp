@@ -5,7 +5,7 @@
 import { expandLoops, songTempo, tempoMap } from "../../ir/timing.js";
 import { pushDiag } from "./diag.js";
 import { isSongWord } from "../../ir/words.js";
-import { WHOLE_TICKS, PPQN, shiftPitch } from "./length.js";
+import { WHOLE_TICKS, PPQN, shiftPitch, resolveCurveHold } from "./length.js";
 import { pitchToMidi } from "../../ir/pitch.js";
 import { velMacroPeak, scaleMacroValues, INLINE_SWEEP_CMDS } from "./macros.js";
 
@@ -646,6 +646,13 @@ function keyOffTick(events, i, end) {
     else if (TIMED.has(e.cmd)) break;
   }
   return stop;
+}
+
+// An inline sweep's stochastic :hold written in the other unit than its :len
+// (frames against ticks): its share of the length at the tempo where the sweep
+// is written, as a macro's is at its note's (length.js resolveCurveHold).
+export function resolveSweepHolds(events, bpmAt) {
+  for (const ev of events) if (ev.args?.holdLen) resolveCurveHold(ev.args, bpmAt(ev.tick));
 }
 
 /** @param ticksOf (frames, tick) => ticks: an `Nf` / `Nms` wait at the tempo there */

@@ -773,7 +773,11 @@ export function wordSweep(spec, now, ticks, { sym, code, noNow }, diagnostics, s
   {
     // `fromNow`: the start is the value where the sweep is written (placeSweepWaits).
     const wait = sweepWait(spec);
-    return { from, to, len, curve: spec.curve, params: spec.params, ...wait, ...(given === null && Object.keys(wait).length && { fromNow: true }) };
+    // A :hold in the other unit than :len, as its share of the length (length.js
+    // resolveCurveHold, which a hold in :len's unit went through as it was read).
+    const h = spec.holdLen;
+    const params = h ? { ...(spec.params ?? {}), hold: (h.frames ? ticks(h.n, from, to) : h.n) / len } : spec.params;
+    return { from, to, len, curve: spec.curve, params, ...wait, ...(given === null && Object.keys(wait).length && { fromNow: true }) };
   }
   return err(`invalid ${sym} curve; expected (<curve> :from N :to M :len L), :from the value now when left out`);
 }

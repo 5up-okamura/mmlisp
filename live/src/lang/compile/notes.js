@@ -133,6 +133,7 @@ export function csmRateNow(trackState, tick) {
   const clock = trackState.fmClock;
   const from = csmTimerPeriod(r.from, clock), to = csmTimerPeriod(r.to, clock);
   const u = Math.max(0, Math.min(1, (tick - r.tick) / r.len));
+  if (u >= 1) return r.to; // the sweep ends on its `to`, whatever the curve's last value
   return Math.round(csmTimerHz(from + (to - from) * sampleCurveUnit(r.curve ?? "linear", u, r.params), clock) * 100) / 100;
 }
 

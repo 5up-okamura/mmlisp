@@ -66,15 +66,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 - Evidence: `(fm3-csm :len 4 :csm-rate 100 :csm-rate (linear :to 200 :len 4 :wait key-off) c :csm-rate+ 0 c c)` writes 200 at the second note, where the sweep only starts (100). `:wait 6f` there: 200, the sweep a fifth short of it. `:csm-rate (linear :from 100 :to 200 :len 4 :wait 8) :csm-rate 300 c c :csm-rate+ 0 c` writes 300 after the sweep ended on 200. A wait in ticks with no write inside it is followed.
 - Proposal: read the rate now in a pass over the track's events after placeSweepWaits, as resolvePcmPointNow reads a sample point's (params.js): `+` `*` and a missing `:from` filled there. A waiting `:csm-rate` sweep's missing `:from` is then the rate when it starts, and its E_CURVE_FROM goes.
 
-### lang-words 25 — Inline, `noise` is one draw and pink / perlin / brown are errors [driver-load]
-
-- Where: live/src/lang/compile/params.js:134-137;  live/src/lang/compile/macros.js:540-566
-- Rule: A curve written on a word is a sweep.
-- Exception: `:vol (noise 1..5 ..)` emits PARAM_SET of one draw; `:vol (pink ..)` is E_CURVE_MACRO_ONLY.
-- Evidence: The driver has no random source for a sweep (opcodes.md §8.1); language.md:1831 and 1967-1973 document both halves.
-- Proposal: Keep.
-- Check: Reproduced (noise: one PARAM_SET; pink: E_CURVE_MACRO_ONLY).
-
 ### lang-words 26 — A note's own words take no $slot [driver-load]
 
 - Where: live/src/lang/compile/curves.js:101-122;  live/src/lang/compile/per-note.js:362
@@ -808,15 +799,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: One owner: every `$` goes through resolveValRef (pass `vals` into parseCurveSpec / parseMacroSpec's ctx).
 - Check: All three probes compile clean; inline `:tl1 $nope` is E_VAL_UNDEFINED. `(* sig $time)` as a macro depth also compiles clean.
 
-### lang-values 18 — Stochastic curves inline: E_CURVE_MACRO_ONLY at compile, on every target [driver-load]
-
-- Where: live/src/lang/compile/macros.js:540-566
-- Rule: A curve on a word written inline is a sweep (§5.1).
-- Exception: pink / perlin / brown inline are an error because the driver's sweep carries a curve id and no random source. Probe: the same error under `:target pc88`.
-- Evidence: language.md §11 'The stochastic curves do not sweep inline'; opcodes.md §8.1 cited in the comment. Meets the 2026-12-03 ruling in language-open.md: 'A curve the driver has not is said at export (W_MMB_CURVE_LOWERED), not at compile … the driver gains no shapes'.
-- Proposal: Apply that ruling here too: the preview plays it (the comment says so), the MMB export says it — or have the exporter lower an inline stochastic sweep to the baked table a macro uses. Owner's call; flagged as meeting the ruling.
-- Check: Same error on md and pc88 (probe). language.md:1827-1834 gives the driver reason; it meets the 'said at export' ruling as stated.
-
 ### lang-values 19 — `noise` is the one curve that is also a number [convenience]
 
 - Where: live/src/lang/mmlisp-eval.js:378 (isDraw), 86-87, 403-404, 481, 509, 765, 822, 898
@@ -824,15 +806,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Exception: Where a number goes, `(noise a..b)` is one draw; pink/perlin/brown there are E_EVAL_TYPE. Nine call sites test isDraw.
 - Evidence: language.md §11.1 'A draw'; language-open.md 'Randomness is chosen, not rolled each play' and 'Draw streams are per track' (decided — draws stay).
 - Proposal: Keep the draw. Tidy only: the nine `isDraw … drawNoise` sites are one rule ('a position that takes a number draws') — one coercion at evalValue's exit instead of per builtin.
-
-### lang-values 20 — An inline sweep's :wait is ignored with a warning [unbuilt]
-
-- Where: live/src/lang/compile/macros.js:568-587 (W_SWEEP_WAIT)
-- Rule: `:wait` delays a curve (§11 common params).
-- Exception: On an inline sweep it does nothing.
-- Evidence: Comment: 'both players start it there whatever its :wait says'. A length :wait is the sweep emitted that many ticks later — compile-time only.
-- Proposal: Build the length case in the compiler (emit at tick + wait), and make `:wait key-off` there an error — or make the whole thing an error. A warning that drops the word is the worst of the three.
-- Check: Documented as designed at language.md:1883-1886 ('an inline sweep starts where it is written'), with no reason why it could not be emitted later.
 
 ### lang-values 21 — A value that does not read: warning-and-default in four places, error elsewhere [history]
 
@@ -1400,7 +1373,7 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 ### driver 8 — The two-sweeps limit is said by the compiler, on every target [history]
 
 - Where: live/src/lang/compile/layers.js:51-73 (W_SWEEP_SLOTS), called at live/src/lang/mmlisp2ir.js:779;  live/src/driver/drv-player.js:2040-2045
-- Rule: A limit of the driver is said at export; the preview and the other machines play as written (ruling: loop count 255, W_MMB_CURVE_LOWERED — language-open.md, Flow).
+- Rule: A limit of the driver is said at export; the preview and the other machines play as written (ruling: loop count 255 — language-open.md, Flow).
 - Exception: A third concurrent sweep on a channel warns at compile ('the channel runs two, so one is cut off') on any target. The preview has no slot cap, so it is not cut there.
 - Evidence: `(def-score :target pc88) (fm1 :tl1 (linear …) :tl2 (linear …) :tl3 (linear …) c1)` gives W_SWEEP_SLOTS; no sweep-slot cap exists under live/src/player/. The limit itself is the driver's state (driver.md §4.3, 2 slots a channel).
 - Proposal: Keep the limit (driver-load). Move the warning into encodeMmb as W_MMB_SWEEP_SLOTS so it is one place and md-only. lang/ is outside this area — confirm with its survey.
@@ -1543,11 +1516,11 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 
 ### driver 26 — Format exceptions that stay [driver-load]
 
-- Where: live/src/driver/export-mmb.js:783-788 (fm3-csm-rate rests as TIE), :922-944 (GATE eighths vs NOTE_ON_EX), :1695-1702 (hold sentinel), :445-455 (W_MMB_CURVE_LOWERED), :522-548 (W_MMB_DYN_BAKED), :992-1001 (loop count)
+- Where: live/src/driver/export-mmb.js:783-788 (fm3-csm-rate rests as TIE), :922-944 (GATE eighths vs NOTE_ON_EX), :1695-1702 (hold sentinel), :522-548 (W_MMB_DYN_BAKED), :992-1001 (loop count)
 - Rule: The stream carries the IR as written.
-- Exception: The rate track's rests are TIEs; a gate that is an exact eighth is sticky state and any other rides the note; a macro value of −32768 / −128 is moved one step off the hold sentinel; a curve the driver lacks is lowered; a slot-fed macro param is baked; a count over 255 is refused.
+- Exception: The rate track's rests are TIEs; a gate that is an exact eighth is sticky state and any other rides the note; a macro value of −32768 / −128 is moved one step off the hold sentinel; a slot-fed macro param is baked; a count over 255 is refused.
 - Evidence: In order: driver.md §9 (a REST would key CH3 off under the formant track — the chip's shared channel); opcodes.md §4 (NOTE_ON stays a two-field read, bytes only where a value changes); mmb.md §15 with gate m4-macro-floor; the last three are rulings in language-open.md ('said at export', 'Macro-curve $slot params stay baked on MMB', 'A count past 255 is the MMB export's error') — already decided, not re-proposed.
-- Proposal: Keep all six.
+- Proposal: Keep all five.
 
 ### driver 27 — Docs and comments that no longer say what the code does [history]
 

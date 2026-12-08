@@ -1,4 +1,4 @@
-# MMB v0.4 Container Format
+# MMB v0.5 Container Format
 
 This document, with `docs/opcodes.md` (opcodes and targets) and
 `docs/driver.md` (the driver), defines what the exporter writes and the
@@ -46,7 +46,7 @@ accepts its own version and nothing else.
 | ------ | ---- | ------------- | ------------------------------------ |
 | 0x00   | 4    | magic         | `"MMB0"` (0x4D 0x4D 0x42 0x30)       |
 | 0x04   | 1    | version_major | 0                                    |
-| 0x05   | 1    | version_minor | 4                                    |
+| 0x05   | 1    | version_minor | 5                                    |
 | 0x06   | 2    | flags         | u16, see below                       |
 | 0x08   | 2    | section_count | u16                                  |
 | 0x0A   | 2    | header_size   | u16, = 12                              |
@@ -87,6 +87,7 @@ Section ids:
 | 0x0006 | VOICE_TABLE | optional (§11)                      |
 | 0x0007 | MACRO_TABLE | optional (§15)                      |
 | 0x0008 | SE_TABLE    | optional (§16); the score's sound effects (def-se) |
+| 0x0009 | CURVE_TABLE | optional (§17); the sweeps' curves the driver does not compute |
 
 Directory order is fixed: ascending id. A loader skips unknown section ids
 unless the entry's REQUIRED flag is set, in which case the load fails (§13).
@@ -543,3 +544,16 @@ flagged `isSe` (§6) and on the channel it takes from the song. The compiler
 lays them out after the song's tracks, in def-se order (imports first), so a
 bundle whose songs carry the same effects file numbers them alike. `prio` is
 the def-se's `:prio`, the default the host may override.
+
+## 17. CURVE_TABLE Section (0x0009)
+
+The curves the score's sweeps read from a table rather than compute
+(opcodes.md §8.2): a PARAM_SWEEP, TEMPO_SWEEP or CSM_RATE curve byte of
+`8 + n` names entry `n`.
+
+```
+count   : u16 (at most 248)
+entries : count × 256 bytes — the curve's unit at phase i/256, 64 = 0, 192 = 1
+```
+
+One entry a content: two sweeps on the same curve as written share it.

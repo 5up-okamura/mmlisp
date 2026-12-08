@@ -282,8 +282,8 @@ async function main() {
       src: "(def-fm kik init-fm :tl1 20)(fm1 :len 8 :pan [left right] (x 2 c c) (x 2 c c c) :voice [kik nope] c)",
       expected: ["W_LOOP_BAKES", "E_VOICE_NAME"],
     },
-    // `noise` is one draw wherever a number goes (language.md §11.1); the
-    // other stochastic curves still sweep nowhere inline.
+    // `noise` with no :len is one draw wherever a number goes (language.md
+    // §11.1); with one, and the other stochastic curves, it sweeps inline.
     {
       label: "noise draws where a number goes",
       src: "(def-fm vv init-fm :tl1 (noise 10..20)) (fm1 vv :vol (noise 20..30) :tl2 (+ 4 (noise 0..5)) " +
@@ -291,9 +291,9 @@ async function main() {
       expected: [],
     },
     {
-      label: "pink, perlin and brown sweep nowhere inline",
-      src: "(fm1 :vol (pink 20..30) c :tl1 (brown 0..9) c)",
-      expected: ["E_CURVE_MACRO_ONLY", "E_CURVE_MACRO_ONLY"],
+      label: "a stochastic curve sweeps inline; a noise with a :len is one",
+      src: "(fm1 :vol (pink 20..30 :len 2 :hold 6f) c :tl1 (noise 0..9 :len 1) c :tempo (perlin 100..140 :len 1 :hold 6f) c)\n(fm3-csm :csm-rate (brown 100..200 :len 1) c)",
+      expected: [],
     },
     // A seed from the nearest place written (language.md §11.1).
     {

@@ -376,7 +376,9 @@ const BUILTINS = new Map();
 // order, so two draws differ and the same score always draws the same. The
 // streams are the compile's (ctx.drawStreams, one Map per compileScore); the
 // other stochastic curves are movement, and stay curves.
-const isDraw = (v) => isSignal(v) && v.curve === "noise";
+// A `noise` with a :len is movement like the others: the draw is the one
+// written with none.
+const isDraw = (v) => isSignal(v) && v.curve === "noise" && !(v.frames > 0);
 // A curve's :seed put there by the track or the score, not written on the
 // curve (curves.js seedOf): its table is that seed's, but a draw comes from
 // the track's own stream. A symbol key: copied with the params, never in the IR.

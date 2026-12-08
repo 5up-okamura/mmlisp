@@ -325,6 +325,8 @@ typedef struct {
   uint16_t macro_count;
   const uint8_t *se_table;    /* SE_TABLE entries {prio, first track, parts} (mmb.md §16) */
   uint8_t se_count;
+  const uint8_t *curve_tables; /* CURVE_TABLE: curve_count x 256 unit bytes (opcodes.md §8.2) */
+  uint16_t curve_count;
   /* SAMPLE_BANK (mmb.md §10) — a separate ROM bank, not an MMB section. Only
    * the entry table is the sequencer's business; the blob belongs to the Z80. */
   const uint8_t *sample_entries;

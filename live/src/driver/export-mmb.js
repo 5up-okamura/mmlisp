@@ -1,6 +1,6 @@
 import { bankedEngineImage } from "./engine-banked-images.js";
 // ---------------------------------------------------------------------------
-// MMB v0.4 export
+// MMB v0.5 export
 //
 // Lowers compiled IR (docs/ir.md) into the MMB binary container (docs/mmb.md,
 // docs/opcodes.md) the 68000 sequencer reads in place. Follows the
@@ -37,7 +37,10 @@ import {
   targetWidth,
   curveId,
   CURVE_ID,
-  sweepAsWritten,
+  curveComputed,
+  curveTable,
+  CURVE_TABLE_ID0,
+  CURVE_TABLE_MAX,
   resolveChannelId,
   encodeDuration,
   bpmToTickIncrement,
@@ -327,7 +330,7 @@ function midiNote(pitch) {
 }
 
 /**
- * Encode compiled IR into an MMB v0.4 byte stream.
+ * Encode compiled IR into an MMB v0.5 byte stream.
  *
  * @param {object} ir - compiled IR (compileMMLisp().ir)
  * @param {{ compilerVersion?: string,
@@ -443,19 +446,27 @@ export function encodeMmb(ir, opts = {}) {
       ? Math.max(0, Math.min(PCM_LOOP_MAX, Math.round(Number(v ?? 0) * rateHz)))
       : Math.round(clampForTarget(target, Number(v ?? 0)));
 
-  // A sweep's curve as the stream's id — and, where the driver has not the
-  // curve as written (mmb.js sweepAsWritten), said once a curve: the preview
-  // and the VGM play it as written, the driver its nearest shape.
+  // A sweep's curve as the stream's byte (opcodes.md §8): a computed shape's
+  // id, else 8 + its table's index in CURVE_TABLE, a table a content. A
+  // slot-fed :rate moves the curve as it plays, which no table holds: the
+  // table is the curve at :rate 1, said once a curve.
+  const curveTables = new Map();
   const lowered = new Set();
   const sweepCurve = (a, trackLabel) => {
-    const key = `${a.curve}${a.params?.phase != null ? " :phase" : ""}${a.params?.rate != null || a.dyn?.rate != null ? " :rate" : ""}`;
-    if (!(sweepAsWritten(a.curve, a.params) && a.dyn?.rate == null) && !lowered.has(key)) {
-      lowered.add(key);
-      const shape = Object.keys(CURVE_ID).find((k) => CURVE_ID[k] === curveId(a.curve));
+    if (curveComputed(a.curve, a.params)) return curveId(a.curve);
+    if (a.dyn?.rate != null && !lowered.has(a.curve)) {
+      lowered.add(a.curve);
       diag("warning", "W_MMB_CURVE_LOWERED",
-        `a sweep on ${key}: the driver plays ${shape}${key.includes(" :") ? ", without the :phase / :rate" : ""}`, trackLabel);
+        `a sweep on ${a.curve} with a :rate from a slot: the driver plays it at :rate 1`, trackLabel);
     }
-    return curveId(a.curve);
+    const table = curveTable(a.curve, a.params);
+    const key = table.join(",");
+    if (!curveTables.has(key)) {
+      if (curveTables.size >= CURVE_TABLE_MAX)
+        throw new RangeError(`the score's sweeps have more than ${CURVE_TABLE_MAX} curves of their own`);
+      curveTables.set(key, { index: curveTables.size, table });
+    }
+    return CURVE_TABLE_ID0 + curveTables.get(key).index;
   };
 
   // Resolve a dynamic-value source name to a slot id (0xFF = $time).
@@ -1615,6 +1626,14 @@ export function encodeMmb(ir, opts = {}) {
       flags: 0,
       payload: buildMacroTable(macroRegistry),
     });
+  }
+
+  // CURVE_TABLE (opcodes.md §8.2): count u16, then count × 256 unit bytes.
+  if (curveTables.size > 0) {
+    const ct = new Writer();
+    ct.u16(curveTables.size);
+    for (const { table } of curveTables.values()) ct.raw(table);
+    sections.push({ id: SECTION_ID.CURVE_TABLE, flags: 0, payload: ct.bytes });
   }
 
   // ── Assemble file: header + directory (ascending id) + sections ─────────

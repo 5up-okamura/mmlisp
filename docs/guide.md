@@ -1282,12 +1282,12 @@ a reload once the wav actually sits next to the score.
 
 ## 20. Stochastic Curves
 
-The curve system includes `noise`, `pink`, `perlin`, and `brown`. They are
-**macro-only**: a macro bakes their values into the table the driver plays,
-while an inline sweep (`:tl1 (brown …)`, `:tempo`, `:csm-rate`) would reach
-the driver as a bare curve id it cannot evaluate, so it is an error
-(`E_CURVE_MACRO_ONLY`). A macro restarts at each key-on, so the movement lives
-inside each note — a long note wanders furthest.
+The curve system includes `noise`, `pink`, `perlin`, and `brown`. Their home
+is a **macro**: it bakes their values into the table the driver plays, and
+restarts at each key-on, so the movement lives inside each note — a long note
+wanders furthest. An inline sweep (`:tl1 (brown 0..40 :len 2)`, `:tempo`,
+`:csm-rate`) takes them too and runs on across the notes, on MMLispDRV as in
+the preview: the export samples the curve into a table the driver reads.
 
 They are **deterministic** — the same source always bakes the same sequence.
 Add `:seed N` to pick a different (statistically independent) sequence; the

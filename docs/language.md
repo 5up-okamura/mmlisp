@@ -1880,7 +1880,7 @@ off a step after the release's last step (its last tap, where it ends on one). W
 
 Curve forms appear in macros, inline parameter sweeps, `:tempo`, `:csm-rate`,
 `(delay …)` and a note's words (`:vel` `:oct` `:gate-ratio`, read at each note,
-§5.4) — but a stochastic curve sweeps nowhere inline (below):
+§5.4):
 
 ```text
 (curve-name :from A :to B :len L …optional-params)
@@ -1906,14 +1906,14 @@ Combining it with an explicit `:from`/`:to`, or two ranges, is
 | Loop waves  | `sin`, `triangle`, `square`, `saw`, `ramp`                            | yes              |
 | Stochastic  | `noise`, `pink`, `perlin`, `brown`                                    | yes              |
 
-**The stochastic curves do not sweep inline.** A macro samples a curve into
-the table the driver steps, so noise arrives as its values; an inline sweep
-(`:tl1 (brown …)`, `:tempo`, `:csm-rate`) carries only a curve id, and the
-driver has no random source to evaluate one with. `pink`, `perlin` and
-`brown` written there are `E_CURVE_MACRO_ONLY` rather than noise in the
-preview and a straight ramp on the driver; `noise` there is a number — one
-draw (§11.1). `(delay …)` and a note's words take them all: they are read
-at compile time.
+**Every curve sweeps inline as written** (`:tl1 (brown 0..40 :len 2)`,
+`:tempo`, `:csm-rate`), MMLispDRV too: a curve the driver does not compute
+reaches it as a table of 256 points (opcodes.md §8.2), with its `:seed`,
+`:hold`, `:phase`, `:duty` in it. An easing that overshoots (`back`,
+`elastic`) leaves from..to, and the word's range bounds it. A `:rate` from a
+slot is the one thing no table holds: the driver plays such a curve at
+`:rate 1` (`W_MMB_CURVE_LOWERED`). A `noise` written with no `:len` is not a
+movement but a number — one draw (§11.1).
 
 Loop-wave and stochastic curves cycle until key-off; `:mode loop` makes any
 other curve cycle (a looping sustain stage), and `:mode shot` plays a looping
@@ -2066,8 +2066,9 @@ start it with `:seed N`; to try the whole score's draws again, change
 (`(ticks …)`, `(frames …)`), a word written inline (`:vol (noise 20..30)`,
 `:tl1`, a slot), a curve's parameter (`:to (noise 3..9)`), a `def-fm`
 value, an `if` test, a value `for` lists, `round` / `floor` / `min` /
-`max` / `abs` — a `noise` curve is not a movement but one draw from its
-range: `(+ 60 (noise 0..12))` is a number between 60 and 72. A note's word
+`max` / `abs` — a `noise` curve written with no `:len` is not a movement
+but one draw from its range (with one it moves, as a curve does where a
+curve goes): `(+ 60 (noise 0..12))` is a number between 60 and 72. A note's word
 (§5.4) reads a number at every key-on, so there it is one draw a note. Every draw
 advances its stream (above), in the score's order, so written notes draw
 different values and the same score always draws the same. `(for …)` draws on every pass, `(x N …)` plays its one draw N times

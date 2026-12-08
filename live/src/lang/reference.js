@@ -669,7 +669,7 @@ export const REFERENCE = [
     aliases: ['noise', 'pink', 'perlin', 'brown', 'random', ':seed', ':hold', ':jitter', ':beta',
       ':octaves', ':lacunarity', ':persistence', ':leak'], cat: 'curves', section: '§11', tracks: null,
     syntax: '(noise A..B :len L [:seed N] [:hold L])  ·  pink  ·  perlin  ·  brown',
-    summary: 'Random curves: in a macro, a delay or a note\'s word (an inline sweep has no random source on the driver). :seed picks the sequence — the curve\'s, else the track\'s :seed, else (def-score :seed); :hold L keeps each value for the length L. Where a number is needed, noise is one draw from its range.',
+    summary: 'Random curves: in a macro, a delay, a note\'s word or an inline sweep — MMLispDRV plays a sweep\'s sequence from a table. :seed picks the sequence — the curve\'s, else the track\'s :seed, else (def-score :seed); :hold L keeps each value for the length L. With no :len, noise is one draw from its range.',
     insert: '(macro :pitch (perlin -30..30 :len 8))',
     example: '(sqr1 :oct 5 :len 2 (macro :pitch (brown -40..40 :len 16f :seed 7)) c e)',
   },
