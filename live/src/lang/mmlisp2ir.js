@@ -22,9 +22,9 @@ import { expandRoots } from "./compile/expand.js";
 import { resolveImports, dirnamePosix, normalizePathSeparators, overlayDefs, IMPORT_DEF_KINDS, isAbsolutePath, resolveSamplePath } from "./compile/imports.js";
 import { writesVelSens, targetDiag, keywordOf } from "./compile/keywords.js";
 import { isSongWord } from "../ir/words.js";
-import { expandTrackDelays, flattenPriorityLayers, shareChannelLayers, warnSongWrites, warnSharedChannels, convertCountedJumps, validateTrack, resolveTempoSteps } from "./compile/layers.js";
-import { setCompileFrameHz, lengthTokenSeconds, WHOLE_TICKS, isNoteStreamToken, PPQN } from "./compile/length.js";
-import { parseModDef, applyMods, rejectInlineStochasticSweeps, warnInlineSweepWaits } from "./compile/macros.js";
+import { expandTrackDelays, flattenPriorityLayers, shareChannelLayers, warnSongWrites, warnSharedChannels, convertCountedJumps, validateTrack, resolveTempoSteps, placeSweepWaits } from "./compile/layers.js";
+import { setCompileFrameHz, lengthTokenSeconds, WHOLE_TICKS, isNoteStreamToken, PPQN, framesToTicks } from "./compile/length.js";
+import { parseModDef, applyMods, rejectInlineStochasticSweeps } from "./compile/macros.js";
 import { checkPartNotes, trackReach } from "./compile/notes.js";
 import { resolvePcmPointNow } from "./compile/params.js";
 import { noteRangeOf } from "../machine/note-ranges.js";
@@ -210,7 +210,9 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
         // the body compiler re-parses it and reports errors once.
         const spec = valueNode?.kind === "list" && valueNode.bracket === "()" ? parseCurveSpec(valueNode, [], null, null, true) : null;
         const swept = spec && buildTempoSweep(spec, 0, 120, [], null, null);
-        if (swept) scoreInitialBpm = swept.event.args.from;
+        // (one that waits opens the song on the tempo before it)
+        const waits = spec && (spec.waitTicks != null || spec.waitFrames != null || spec.waitKeyOff);
+        if (swept && !waits) scoreInitialBpm = swept.event.args.from;
       }
       break;
     }
@@ -394,6 +396,9 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
   // which a written note is said (notes.js) — not CSM's two tracks, whose
   // note is a ring or a rate.
   const rangeFor = (ts) => (ts.isCsmTrack || ts.isCsmRateTrack ? null : noteRangeOf(target, ts.head, allHeads));
+  // An `Nf` / `Nms` wait in ticks, at the tempo where its sweep is written
+  // (placeSweepWaits).
+  const waitTicksOf = (ts) => (frames, tick) => framesToTicks(frames, (tempoAt && tempoAt(tick, ts.head)) ?? ts.ownTempo);
   const makeTrackState = (head, bpm, initialBpm, tempoAt) => ({
     tick: 0,
     head,
@@ -647,6 +652,7 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
     const { part } = trackState;
     if (part && !partShared.has(part)) partShared.set(part, {});
     checkPartNotes(trackData.events, trackState, sampleDefs, diagnostics, key, partShared.get(part));
+    placeSweepWaits(trackData.events, waitTicksOf(trackState), diagnostics, key);
     resolvePcmPointNow(trackData.events, sampleDefs, diagnostics, key);
   }
 
@@ -774,6 +780,7 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
       if (trackState.isCsmTrack && trackState.hasCsmOn)
         trackData.events.push({ tick: trackState.tick, cmd: "CSM_OFF", args: {}, src: se.src });
       expandTrackDelays(trackData, diagnostics);
+      placeSweepWaits(trackData.events, waitTicksOf(trackState), diagnostics, null);
       tracks.push(trackData);
     }
     seIndex++;
@@ -907,7 +914,6 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
   }
 
   rejectInlineStochasticSweeps(tracks, diagnostics);
-  warnInlineSweepWaits(tracks, diagnostics);
   return { ir, diagnostics, sourceMap: buildSourceMap(tracks), openingBpm: scoreInitialBpm ?? 120 };
 }
 

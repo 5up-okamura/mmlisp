@@ -189,7 +189,9 @@ a number, a `let` name or an expression (`:to (* 2 top)`); `:from :to :len
 
 Where a curve goes: a macro (per note), an inline sweep (`:tl1 (linear 40..0
 :len 2)`, `:vol`, `:pan`), `:tempo`, `(delay …)`, a note's word (`:vel`
-`:oct` `:gate-ratio`, read at each note). A macro curve needs its
+`:oct` `:gate-ratio`, read at each note). An inline sweep's `:wait` is the
+sweep written that much later (`:tl1 (linear :to 60 :len 8 :wait 8) c4` =
+`c8 ~ :tl1 (linear :to 60 :len 8) c8`). A macro curve needs its
 start written (`40..0`, not `:to 0` alone) — but the release's curve, right
 after `#rel` / `(wait key-off)`: without `:from` it falls from where the macro
 is at the key-off. Where a number is needed,

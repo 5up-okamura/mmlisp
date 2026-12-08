@@ -384,14 +384,54 @@ async function main() {
       expected: ["W_SHUFFLE_LOOP", "W_SHUFFLE_LOOP"],
     },
     {
-      label: "inline sweep :wait",
-      src: "(fm1 (x 2 :tl1 (linear 0..60 :len 8 :wait 4) c) (macro :tl1 (linear 0..60 :len 8 :wait 4)) c)",
-      expected: ["W_SWEEP_WAIT"],
+      label: "an inline sweep's :wait is the sweep written that much later: a note cut by a tie",
+      src: "(fm1 :len 4 :tl1 (linear :from 0 :to 60 :len 8 :wait 8) c d)",
+      sameAs: "(fm1 :len 8 c ~ :tl1 (linear :from 0 :to 60 :len 8) c :len 4 d)",
+      expected: [],
     },
     {
-      label: "a :tempo or :csm-rate sweep's :wait",
-      src: "(fm1 :tempo (linear :from 100 :to 200 :len 4 :wait 4) c)\n(fm3-csm :csm-rate (linear :from 100 :to 200 :len 4 :wait key-off) c)",
+      label: "an inline sweep's :wait that ends on a note's start, and one inside a rest",
+      src: "(fm1 :len 4 :tl1 (linear :from 0 :to 60 :len 8 :wait 4) c :tl2 (linear :from 0 :to 60 :len 8 :wait 8) _ d)",
+      sameAs: "(fm1 :len 4 c :tl1 (linear :from 0 :to 60 :len 8) :len 8 _ :tl2 (linear :from 0 :to 60 :len 8) _ :len 4 d)",
+      expected: [],
+    },
+    {
+      label: "an inline sweep's :wait key-off is its note's key-off",
+      src: "(fm1 :len 4 :gate-ratio 0.5 :tl1 (linear :from 0 :to 60 :len 8 :wait key-off) c d)",
+      sameAs: "(fm1 :gate-ratio 0.5 :len 8 c ~ :tl1 (linear :from 0 :to 60 :len 8) c :len 4 d)",
+      expected: [],
+    },
+    {
+      label: "a :tempo sweep's :wait, from the tempo where it is written",
+      src: "(fm1 :len 4 :tempo (linear :to 60 :len 4 :wait 8) c d)",
+      sameAs: "(fm1 :len 8 c ~ :tempo (linear :from 120 :to 60 :len 4) c :len 4 d)",
+      expected: [],
+    },
+    {
+      label: "a sample point's sweep waits inside a note, past its key-off's tie",
+      src: "(def-pcm p :file \"/p.wav\" :loop-start 9ms :loop-end 30ms)\n(pcm1 p :mode loop :len 4 :loop-start (linear :to 20ms :len 8 :wait 8) c c)",
+      sameAs: "(def-pcm p :file \"/p.wav\" :loop-start 9ms :loop-end 30ms)\n(pcm1 p :mode loop :len 8 c ~ :loop-start (linear :from 9ms :to 20ms :len 8) c :len 4 c)",
+      expected: [],
+    },
+    {
+      label: "an inline sweep's :wait that outruns its loop's body or its track, or has no key-off, never starts",
+      src: "(fm1 (x 2 :tl1 (linear 0..60 :len 8 :wait 4) c) (macro :tl1 (linear 0..60 :len 8 :wait 4)) c)\n(fm2 :tempo (linear :from 100 :to 200 :len 4 :wait 4) c)\n(fm3 :tl1 (linear 0..60 :len 8 :wait key-off) _)",
+      expected: ["W_SWEEP_WAIT", "W_SWEEP_WAIT", "W_SWEEP_WAIT"],
+    },
+    {
+      label: "an inline sweep's :wait does not cross a label or a (break): the track's flow may turn there",
+      src: "(fm1 :len 4 :tl1 (linear 0..60 :len 8 :wait 8) #a c d (go a))\n(fm2 :len 4 (x 2 c :tl1 (linear 0..60 :len 8 :wait 8) (break) d))\n(fm3 :len 4 #a :tl1 (linear 0..60 :len 8 :wait 8) c (x 2 :tl1 (linear 0..60 :len 8 :wait 8) c (break) d) (go a))",
       expected: ["W_SWEEP_WAIT", "W_SWEEP_WAIT"],
+    },
+    {
+      label: "a :csm-rate sweep waits for its note's key-off",
+      src: "(fm3-csm :csm-rate 100 :csm-rate (linear :to 200 :len 4 :wait key-off) c)",
+      expected: [],
+    },
+    {
+      label: "a waiting sweep of a word the compiler reads, written again inside the wait, needs its :from",
+      src: "(fm1 :len 4 :tempo (linear :to 60 :len 4 :wait 8) :tempo 100 c d)",
+      expected: ["E_CURVE_FROM"],
     },
     {
       // Written out under the layers, it is the first pass's label.

@@ -58,14 +58,13 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 
 - midi-plan.js takes a note's mask at its on (`lineAt(snap, n.on)`) and scales its bends by the range then: a `:snap` or `:bend-range` moved under a sounding note (an inline write, a sweep, a macro's later step) does not move that note's bend, where the chip players move the sounding note at once (language.md §5.3).
 
-### lang-words 24 — An inline sweep ignores :wait [driver-load]
+### found 2026-12-08 — :csm-rate's value now does not follow a waiting sweep [unbuilt]
 
-- Where: live/src/lang/compile/macros.js:568-587
-- Rule: A curve's parameters mean the same wherever the curve is written.
-- Exception: :wait is honoured in a macro or a stage, ignored inline with W_SWEEP_WAIT.
-- Evidence: The PARAM_SWEEP record is fixed at target, curve, flags, from, to, len (opcodes.md:234); a delayed start would need a field or an event placed mid-note. language.md:1883-1885 documents the warning.
-- Proposal: Keep the limit, but a parameter that does nothing is an error elsewhere in the language: make it E_, not a warning that plays on. Owner's call.
-- Check: Reproduced, with two additions: the PARAM_SWEEP still carries `waitTicks` in the IR (every reader must know to ignore it), and `:tempo (linear … :wait 4)` drops the wait with no W_SWEEP_WAIT at all (buildTempoSweepFromCurve discards it before warnInlineSweepWaits looks, though TEMPO_SWEEP is in INLINE_SWEEP_CMDS, macros.js:547).
+- Where: live/src/lang/compile/notes.js (`csmRateSet`, `csmRateNow`); live/src/lang/compile/layers.js (`placeSweepWaits`)
+- Rule: A word's value now is what the track plays there.
+- Exception: the compiler tracks `:csm-rate` as it reads the track, before a waiting sweep is placed, so a later read (`:csm-rate+`, `*`, a curve with no `:from`) takes the sweep as started where it was written when its wait is `key-off` or in frames, and loses it when the rate is written again inside the wait.
+- Evidence: `(fm3-csm :len 4 :csm-rate 100 :csm-rate (linear :to 200 :len 4 :wait key-off) c :csm-rate+ 0 c c)` writes 200 at the second note, where the sweep only starts (100). `:wait 6f` there: 200, the sweep a fifth short of it. `:csm-rate (linear :from 100 :to 200 :len 4 :wait 8) :csm-rate 300 c c :csm-rate+ 0 c` writes 300 after the sweep ended on 200. A wait in ticks with no write inside it is followed.
+- Proposal: read the rate now in a pass over the track's events after placeSweepWaits, as resolvePcmPointNow reads a sample point's (params.js): `+` `*` and a missing `:from` filled there. A waiting `:csm-rate` sweep's missing `:from` is then the rate when it starts, and its E_CURVE_FROM goes.
 
 ### lang-words 25 — Inline, `noise` is one draw and pink / perlin / brown are errors [driver-load]
 

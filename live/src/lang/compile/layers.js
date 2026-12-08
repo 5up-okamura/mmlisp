@@ -7,7 +7,7 @@ import { pushDiag } from "./diag.js";
 import { isSongWord } from "../../ir/words.js";
 import { WHOLE_TICKS, PPQN, shiftPitch } from "./length.js";
 import { pitchToMidi } from "../../ir/pitch.js";
-import { velMacroPeak, scaleMacroValues } from "./macros.js";
+import { velMacroPeak, scaleMacroValues, INLINE_SWEEP_CMDS } from "./macros.js";
 
 // Where a score's writes outrun what the driver keeps, or two channels race
 // for one song-wide value, say so — the driver would act deterministically,
@@ -582,5 +582,104 @@ export function validateTrack(track, diagnostics) {
         track.scoreChannel,
       );
     }
+  }
+}
+
+// ── An inline sweep's :wait ────────────────────────────────────────────────
+// `:wait` delays a curve wherever it is written (§11). A macro's and a
+// stage's wait is the driver's, a note's word's the sampler's (per-note.js);
+// an inline sweep's is this pass's: the sweep written `wait` later. Its event
+// moves to the tick it starts at, and a note, a tie or a rest sounding there
+// is cut in two at it — a note into itself and a TIE, as `c ~ :word (…) c`
+// is written — since a note's length is one instruction to the driver, which
+// reads nothing inside it. The event leaves here with no wait on it.
+//
+// `:wait key-off` is the key-off of the note the sweep is written at (the
+// next one, written at a rest). A wait that does not end inside what it is
+// written in — a counted loop's body up to its (break), the track up to a
+// label, its jump or its end: where the track's flow may turn — never
+// starts, as a macro's that outlasts its note does not: W_SWEEP_WAIT.
+const TIMED = new Set(["NOTE_ON", "PCM_NOTE_ON", "REST", "TIE"]);
+const WAIT_WALLS = new Set(["LOOP_BEGIN", "LOOP_END", "LOOP_BREAK", "MARKER", "JUMP"]);
+const isNoteOn = (e) => e.cmd === "NOTE_ON" || e.cmd === "PCM_NOTE_ON";
+const stopOf = (e) => e.tick + (e.args?.length ?? 0);
+
+// `ev` put where the track's time reaches `tick`, among events[from, end):
+// before the note, tie or rest that starts there, one sounding there cut.
+function placeAtTick(events, ev, tick, from, end) {
+  ev.tick = tick;
+  for (let k = from; k < end; k++) {
+    const e = events[k];
+    if (!TIMED.has(e.cmd) || stopOf(e) <= tick) continue;
+    if (e.tick >= tick) return void events.splice(k, 0, ev);
+    // Cut: what rode `e` and is due after the cut goes on with its rest.
+    const rest = {
+      tick, cmd: e.cmd === "REST" ? "REST" : "TIE", args: { length: stopOf(e) - tick }, src: e.src,
+      ...(e._edit ? { _edit: e._edit } : {}),
+    };
+    e.args.length = tick - e.tick;
+    // A sample note's gate is its own while it ends inside it (notes.js).
+    if (e.cmd === "PCM_NOTE_ON" && e.args.gate >= e.args.length) delete e.args.gate;
+    let j = k + 1;
+    const later = [];
+    while (j < end && !TIMED.has(events[j].cmd) && !WAIT_WALLS.has(events[j].cmd)) {
+      if (events[j].tick > tick) { later.push(...events.splice(j, 1)); end--; } else j++;
+    }
+    events.splice(j, 0, ev, rest);
+    end += 2;
+    for (const x of later) { placeAtTick(events, x, x.tick, j + 1, end); end++; }
+    return;
+  }
+  events.splice(end, 0, ev);
+}
+
+// Where the note at events[i] keys off: its gate, else its end through its ties.
+function keyOffTick(events, i, end) {
+  const note = events[i];
+  if (note.args.gate === 0) return null; // held: no key-off
+  if (note.args.gate != null) return note.tick + note.args.gate;
+  let stop = stopOf(note);
+  for (let k = i + 1; k < end; k++) {
+    const e = events[k];
+    if (e.cmd === "PCM_NOTE_OFF") return e.tick;
+    if (e.cmd === "TIE") stop = stopOf(e);
+    else if (TIMED.has(e.cmd)) break;
+  }
+  return stop;
+}
+
+/** @param ticksOf (frames, tick) => ticks: an `Nf` / `Nms` wait at the tempo there */
+export function placeSweepWaits(events, ticksOf, diagnostics, trackName) {
+  const waiting = events.filter((e) => INLINE_SWEEP_CMDS.has(e.cmd)
+    && (e.args?.waitTicks != null || e.args?.waitFrames != null || e.args?.waitKeyOff));
+  for (const ev of waiting) {
+    const { waitTicks, waitFrames, waitKeyOff, fromNow } = ev.args;
+    for (const k of ["waitTicks", "waitFrames", "waitKeyOff", "fromNow"]) delete ev.args[k];
+    const i = events.indexOf(ev);
+    events.splice(i, 1);
+    let end = i;
+    while (end < events.length && !WAIT_WALLS.has(events[end].cmd)) end++;
+    let due = null;
+    if (waitKeyOff) {
+      const n = events.findIndex((e, k) => k >= i && k < end && isNoteOn(e));
+      if (n >= 0) due = keyOffTick(events, n, end);
+    } else due = ev.tick + Math.max(0, Math.round(waitTicks ?? ticksOf(waitFrames, ev.tick)));
+    const reach = events.slice(i, end).reduce((t, e) => (TIMED.has(e.cmd) ? Math.max(t, stopOf(e)) : t), ev.tick);
+    if (due === null || due > reach) {
+      pushDiag(diagnostics, "warning", "W_SWEEP_WAIT",
+        due === null
+          ? "the sweep's :wait key-off has no key-off to wait for (no note after it here, or one held), so it never starts"
+          : "the sweep's :wait runs past the end of what it is written in (a loop's body, a (break), a label, the track), so it never starts",
+        ev.src, trackName);
+      continue;
+    }
+    // A word the compiler reads (:tempo, :csm-rate) took its value where the
+    // sweep is written: another write of it inside the wait would be the start.
+    const word = ev.cmd === "TEMPO_SWEEP" ? ["TEMPO_SET", "TEMPO_SWEEP"] : [ev.cmd];
+    if (fromNow && events.slice(i, end).some((e) => e.tick < due && word.includes(e.cmd)))
+      pushDiag(diagnostics, "error", "E_CURVE_FROM",
+        "the curve has no :from and its word is written again inside its :wait: write its :from",
+        ev.src, trackName);
+    placeAtTick(events, ev, due, i, end);
   }
 }

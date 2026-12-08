@@ -743,8 +743,8 @@ export function macroStepFramesForEval(step) {
   return 1;
 }
 
-// A curve's :wait, carried on an inline sweep's event: the sweep starts where
-// it is written, and W_SWEEP_WAIT (warnInlineSweepWaits) says the wait is not.
+// A curve's :wait, carried on an inline sweep's event until placeSweepWaits
+// (layers.js) puts the event where it starts.
 export function sweepWait({ waitTicks, waitFrames, waitKeyOff }) {
   return {
     ...(waitTicks != null && { waitTicks }),
@@ -770,7 +770,11 @@ export function wordSweep(spec, now, ticks, { sym, code, noNow }, diagnostics, s
   const frames = Number(spec.frames);
   const len = Number.isFinite(frames) && frames > 0 ? (spec.lenFrames ? ticks(frames, from, to) : frames) : null;
   if (Number.isFinite(from) && to !== null && Number.isFinite(to) && len > 0)
-    return { from, to, len, curve: spec.curve, params: spec.params, ...sweepWait(spec) };
+  {
+    // `fromNow`: the start is the value where the sweep is written (placeSweepWaits).
+    const wait = sweepWait(spec);
+    return { from, to, len, curve: spec.curve, params: spec.params, ...wait, ...(given === null && Object.keys(wait).length && { fromNow: true }) };
+  }
   return err(`invalid ${sym} curve; expected (<curve> :from N :to M :len L), :from the value now when left out`);
 }
 

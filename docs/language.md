@@ -1950,7 +1950,7 @@ absolute count; an integer parameter (`:phase`, `:duty`, `:skew`, `:octaves`,
 | `:phase` | int 0–255     | `0`     | Start phase offset                          |
 | `:rate`  | number ≥ 0    | `1.0`   | Phase speed multiplier (relative to `:len`); `0` freezes the curve at its start phase; accepts `$slot` |
 | `:mode`  | `loop`/`shot` | per curve | Cycle until key-off, or play once         |
-| `:wait`  | length token or `key-off` | — | Delay before the curve starts — in a `(macro …)` or a stage |
+| `:wait`  | length token or `key-off` | — | Delay before the curve starts |
 
 An omitted **`:from`** means one thing: *start where the parameter is now.*
 That is only knowable where the curve runs against a live value — an inline
@@ -1971,10 +1971,21 @@ wrote: the compiler does not read the sample). The one macro curve that may leav
 it out is a release's (§10): the driver reads where the macro is at the
 key-off.
 
-**`:wait`** delays a curve where it runs per note — in a `(macro …)` or as a
-stage. An inline sweep starts where it is written, so a `:wait` on one does
-nothing and is flagged `W_SWEEP_WAIT`; a `:wait` value that is neither a
-length nor `key-off` is `W_WAIT_INVALID`, and the curve does not wait.
+**`:wait`** delays a curve wherever it is written. In a `(macro …)` or as a
+stage it runs per note. On an inline sweep it is the sweep written that much
+later: `:tl1 (linear :to 60 :len 8 :wait 8) c4` is `c8 ~ :tl1 (linear :to 60
+:len 8) c8` — the note it starts inside is cut by a tie there, a rest in two
+— and `:wait key-off` is the key-off of the note the sweep is written at (the
+next one, written at a rest). Its curve with no `:from` starts at the value
+when it starts; for a word the compiler reads (`:tempo`, `:csm-rate`) that is
+the value where it is written, so one written again inside the wait needs
+its `:from` (`E_CURVE_FROM`). A wait that does not end inside what the sweep
+is written in — a `(x …)` body up to its `(break)`, the track up to a
+`(label …)`, its `(go …)` or its end — or
+a `key-off` with no key-off to wait for (no note, a held one) never starts,
+as a macro's that outlasts its note does not, and is flagged `W_SWEEP_WAIT`.
+A `:wait` value that is neither a length nor `key-off` is `W_WAIT_INVALID`,
+and the curve does not wait.
 
 ### Shape parameters
 

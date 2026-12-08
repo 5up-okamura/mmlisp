@@ -361,7 +361,7 @@ curves, and glide portamento). Args = `target` + the curve-spec fields (§6.2):
 | `frames`     | int     | ticks | no  | Sweep length. **In ticks** despite the name (the player converts ticks → frames at dispatch). |
 | `lenFrames`  | bool    | —     | no  | True when `:len` was written as `Nf` or `Nms` (absolute frames); `frames` is then a frame count (language.md §4). |
 | `loop`       | bool    | —     | yes | True for loop waveforms (`sin`/`triangle`/`square`/`saw`/`ramp`/`noise`/`pink`/`perlin`/`brown`) or `:mode loop`; `:mode shot` clears it. |
-| `waitTicks` / `waitFrames` / `waitKeyOff` | int / int / bool | ticks / frames | no | Pre-delay before the curve. **Ignored on PARAM_SWEEP** (macro-only) — see §11. |
+| `waitTicks` / `waitFrames` / `waitKeyOff` | int / int / bool | ticks / frames | no | Pre-delay before the curve. **A macro curve's only**: a PARAM_SWEEP has none — see §11. |
 | `params`     | object  | —     | no  | Curve shape params (§6.4).                                        |
 | `dyn`        | object  | —     | no  | `{ from?, to?, rate?, len? }` slot refs; `from`/`to`/`rate` resolved at sweep start. **`from`/`to` are slot-fed in MMB too** (PARAM_SWEEP flags bit1/bit2, read live at dispatch — opcodes.md §6); `len` is read at sweep start by the player, by the slot's `:unit`; on MMB `len` bakes to the slot's init (`W_MMB_DYN_SWEEP_BAKED`). |
 | `bounded`    | bool    | —     | no  | Glide only: the sweep lasts `frames` then stops (never extended to the next automation event); the next `PARAM_SET`/`PARAM_SWEEP` on its target still ends it sooner. |
@@ -807,10 +807,11 @@ the SSG's).
 }
 ```
 
-## 11. Sweeps take no pre-delay
+## 11. Sweeps carry no pre-delay
 
 An inline sweep — a PARAM_SWEEP, a TEMPO_SWEEP, a swept CSM_RATE — starts
-at its event: `waitTicks` / `waitFrames` / `waitKeyOff` are honored on a
-NOTE_ON's macro curves only, and a `:wait` written on an inline sweep rides
-its event, is flagged `W_SWEEP_WAIT` and is ignored by both players
+at its event: `waitTicks` / `waitFrames` / `waitKeyOff` are a NOTE_ON's
+macro curves' only. A `:wait` written on an inline sweep is the compiler's:
+the event sits at the tick the sweep starts, and the note, tie or rest it
+starts inside is cut there (a note into itself and a TIE)
 (language.md §11). An `Nf` `:len` and a slot-fed `:len` are honored on both.

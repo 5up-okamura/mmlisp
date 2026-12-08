@@ -558,7 +558,7 @@ export function parseMacroSpec(
 // curves are macro-only, and an inline one is an error rather than a sound
 // that changes on export.
 const STOCHASTIC_CURVE_NAMES = new Set(["noise", "pink", "perlin", "brown"]);
-const INLINE_SWEEP_CMDS = new Set(["PARAM_SWEEP", "TEMPO_SWEEP", "CSM_RATE"]);
+export const INLINE_SWEEP_CMDS = new Set(["PARAM_SWEEP", "TEMPO_SWEEP", "CSM_RATE"]);
 export function rejectInlineStochasticSweeps(tracks, diagnostics) {
   for (const track of tracks) {
     for (const ev of track.events ?? []) {
@@ -579,23 +579,3 @@ export function rejectInlineStochasticSweeps(tracks, diagnostics) {
   }
 }
 
-// `:wait` delays a macro's curve or a stage (§11); an inline sweep starts
-// where it is written, and both players start it there whatever its :wait
-// says. Warned once per written sweep (a repeat copies its events).
-export function warnInlineSweepWaits(tracks, diagnostics) {
-  const seen = new Set();
-  for (const track of tracks) {
-    for (const ev of track.events ?? []) {
-      if (!INLINE_SWEEP_CMDS.has(ev.cmd)) continue;
-      const a = ev.args ?? {};
-      if (a.waitTicks == null && a.waitFrames == null && !a.waitKeyOff) continue;
-      const key = `${ev.src?.file ?? ""}:${ev.src?.line}:${ev.src?.column}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      pushDiag(diagnostics, "warning", "W_SWEEP_WAIT",
-        "an inline sweep starts where it is written: its :wait is ignored " +
-          "(:wait delays a curve in a (macro …) or a stage, language.md §11)",
-        ev.src, track.scoreChannel ?? track.channel);
-    }
-  }
-}

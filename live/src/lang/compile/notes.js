@@ -102,13 +102,15 @@ export function emitCsmRateEvent(
           len: rateArgs.len,
           curve: rateArgs.curve,
           ...sweepWait(rateArgs),
+          ...(rateArgs.fromNow && { fromNow: true }),
         };
   if (rateArgs?.params && typeof rateArgs.params === "object") {
     args.params = { ...rateArgs.params };
   }
   if (markInline && !trackState.checking) {
     trackState.hasInlineCsmRate = true;
-    trackState.csmRateSet = { tick: trackState.tick, ...args };
+    // (a sweep's :wait in ticks starts it that much later, placeSweepWaits)
+    trackState.csmRateSet = { ...args, tick: trackState.tick + (args.waitTicks ?? 0) };
     // A value starts Timer A (a rest's stop or `none`'s ends here).
     trackState.csmStopped = false;
     trackState.csmRateNone = false;
@@ -130,7 +132,7 @@ export function csmRateNow(trackState, tick) {
   if (r.hz !== undefined) return r.hz;
   const clock = trackState.fmClock;
   const from = csmTimerPeriod(r.from, clock), to = csmTimerPeriod(r.to, clock);
-  const u = Math.min(1, (tick - r.tick) / r.len);
+  const u = Math.max(0, Math.min(1, (tick - r.tick) / r.len));
   return Math.round(csmTimerHz(from + (to - from) * sampleCurveUnit(r.curve ?? "linear", u, r.params), clock) * 100) / 100;
 }
 
