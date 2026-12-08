@@ -129,8 +129,8 @@ export function exprHasValRef(node) {
 }
 
 // A curve that is not an inline sweep has no current value to start from —
-// a macro's table is baked per note, a delay's envelope and a PCM point
-// are lengths laid out at compile time — so its :from must be written (§11).
+// a macro's table is baked per note, a delay's envelope is laid out at
+// compile time — so its :from must be written (§11).
 export function requireCurveFrom(spec, diagnostics, trackName, where, src = null) {
   if (spec && !spec.steps && !spec.stages && spec.from === undefined && diagnostics)
     pushDiag(diagnostics, "error", "E_CURVE_FROM",

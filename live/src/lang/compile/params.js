@@ -2,12 +2,79 @@
 // expression), a set, a :snap, a :vel sensitivity, an LFO table, a PCM
 // point.
 
-import { parseCurveSpec, requireCurveFrom, makeEvalCtx } from "./curves.js";
+import { parseCurveSpec, makeEvalCtx } from "./curves.js";
 import { pushDiag, atomValue, parseNumberLike, nodeSrc } from "./diag.js";
 import { targetDiag, canonicalTarget, symbolsOf, isFractional, opSuffix } from "./keywords.js";
 import { wordOf } from "../../ir/words.js";
-import { lengthTokenSeconds } from "./length.js";
+import { lengthTokenSeconds, framesToTicks } from "./length.js";
+import { sampleCurveUnit } from "../../ir/curves.js";
 import { lookupBound, evalValue } from "../mmlisp-eval.js";
+
+// A sample point's curve with no :from starts at the point where the track
+// is (§11), which only the track's whole run of events says: the note that
+// hears the curve start, and the writes before it. So writePcmPoint leaves
+// the :from out and marks the event (`args.now`), and this pass over the
+// track's events fills it in — the driver's voice model (pcm-voices.js start
+// / pointParam) in seconds as heard: the track's own writes (a sweep where
+// it has got to) laid over the def-pcm's points of that note's sample, which
+// are time in the sample and so divide by the note's rate (§16). The note is
+// the one that starts where the curve does, else the one before it, else the
+// first there is. A point that is the sample's end has no value here — the
+// compiler does not read the sample — and is E_CURVE_FROM.
+export function resolvePcmPointNow(events, sampleDefs, diagnostics, trackName) {
+  const isPoint = (ev) => (ev.cmd === "PARAM_SET" || ev.cmd === "PARAM_SWEEP") && /^(?:RANGE|LOOP)_/.test(ev.args?.target ?? "");
+  if (!events.some((ev) => isPoint(ev) && ev.args.now)) return;
+  const notes = events.filter((ev) => ev.cmd === "PCM_NOTE_ON");
+  const hearing = (tick) => notes.find((n) => n.tick === tick) ?? notes.findLast((n) => n.tick < tick) ?? notes[0];
+  const o = {};
+  for (const ev of events) {
+    if (!isPoint(ev)) continue;
+    const { target } = ev.args;
+    const at = (w) => {
+      if (!w.sweep) return w.value;
+      const { tick, from, to, len, curve, params, loop } = w.sweep;
+      const u = (ev.tick - tick) / len;
+      return from + (to - from) * sampleCurveUnit(curve ?? "linear", loop ? u % 1 : Math.min(1, u), params);
+    };
+    const pointNow = () => {
+      const note = hearing(ev.tick);
+      const def = sampleDefs.get(note?.args.sample) ?? {};
+      const heard = (sec) => sec / (note?.args.rate || 1);
+      const ds = heard(def.startSec ?? 0);
+      const rs = o.RANGE_START ? at(o.RANGE_START) : ds;
+      const r = o.rKind ? { kind: o.rKind, bound: at(o[`RANGE_${o.rKind}`]) }
+        : def.endSec != null ? { kind: "LEN", bound: heard(def.endSec) - ds } : null;
+      const re = r ? (r.kind === "END" ? r.bound : rs + r.bound) : null;
+      const ls = o.LOOP_START ? at(o.LOOP_START) : def.loopStartSec != null ? heard(def.loopStartSec) : rs;
+      const l = o.lKind ? { kind: o.lKind, bound: at(o[`LOOP_${o.lKind}`]) }
+        : def.loopEndSec != null ? { kind: "LEN", bound: heard(def.loopEndSec) - (def.loopStartSec != null ? heard(def.loopStartSec) : ds) } : null;
+      const le = l ? (l.kind === "END" ? l.bound : ls + l.bound) : re;
+      const v = {
+        RANGE_START: rs, RANGE_END: re, RANGE_LEN: re === null ? null : re - rs,
+        LOOP_START: ls, LOOP_END: le, LOOP_LEN: le === null ? null : le - ls,
+      }[target];
+      return Number.isFinite(v) ? Math.round(v * 1e9) / 1e9 : null;
+    };
+    const { now } = ev.args;
+    delete ev.args.now;
+    const key = ev.cmd === "PARAM_SET" ? "value" : "from";
+    if (now && ev.args[key] === undefined) {
+      const v = pointNow();
+      if (v === null)
+        pushDiag(diagnostics, "error", "E_CURVE_FROM",
+          `${now.keyword}'s curve with no :from starts at the point now, which is the sample's end here — the compiler does not read the sample: write its :from`,
+          ev.src, trackName);
+      ev.args[key] = v ?? 0;
+    }
+    // The write, kept: an …_END or …_LEN is the bound its pair keeps from then on.
+    o[target] = ev.cmd === "PARAM_SET" ? { value: Number(ev.args.value) } : { sweep: {
+      tick: ev.tick, from: Number(ev.args.from), to: Number(ev.args.to), len: now?.ticks ?? 1,
+      curve: ev.args.curve, params: ev.args.params, loop: ev.args.loop,
+    } };
+    const kind = target.endsWith("_END") ? "END" : target.endsWith("_LEN") ? "LEN" : null;
+    if (kind) o[target.startsWith("RANGE_") ? "rKind" : "lKind"] = kind;
+  }
+}
 
 // A PCM point (`:pcm-start` …) is a length
 // everywhere: the literal, and both ends of a curve. The IR carries SECONDS;
@@ -37,18 +104,21 @@ export function writePcmPoint(target, keyword, op, valueNode, trackState, push, 
   }
   const secOf = (tok) => lengthTokenSeconds(tok, trackState.currentTempo);
   const rangeCurve = parseCurveSpec(valueNode, diagnostics, src, trackName, true, secOf, env);
-  requireCurveFrom(rangeCurve, diagnostics, trackName, "a PCM point", src);
   if (rangeCurve) {
+    // A curve with no :from starts at the point where the track is, which
+    // resolvePcmPointNow fills in; `now` is that pass's, and it takes it off.
+    const frames = Number(rangeCurve.frames);
+    const now = { keyword, ticks: Math.max(1, rangeCurve.lenFrames ? framesToTicks(frames, trackState.currentTempo) : frames) };
     // A part that reads its range at key-on (the ADPCM-B's addresses) has no
     // moving point: the sweep's start is the point.
     if (trackState.part.pointSweeps === false) {
       targetDiag(diagnostics, "warning",
         `${keyword}: the ${trackState.part.label} reads its range at each note's key-on, so a curve is read as its start`,
         src, trackName);
-      push("PARAM_SET", { target, value: rangeCurve.from });
+      push("PARAM_SET", { target, value: rangeCurve.from, now });
       return;
     }
-    push("PARAM_SWEEP", { target, ...rangeCurve });
+    push("PARAM_SWEEP", { target, ...rangeCurve, now });
     return;
   }
   const rawVal = atomValue(valueNode);

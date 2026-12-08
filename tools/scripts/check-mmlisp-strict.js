@@ -489,6 +489,41 @@ async function main() {
       expected: ["E_CURVE_FROM", "E_CURVE_FROM", "E_CURVE_FROM"],
     },
     {
+      label: "a sample point's curve with no :from starts at the point where the track is",
+      src: "(def-pcm pad :file \"/pad.wav\" :loop-start 9ms :loop-end 36ms)\n(pcm1 pad :mode loop c :loop-len (linear :to 5ms :len 4) c :loop-start 12ms c :loop-start (linear :to 20ms :len 4) c :loop-start (linear :to 9ms :len 4) c)",
+      sameAs: "(def-pcm pad :file \"/pad.wav\" :loop-start 9ms :loop-end 36ms)\n(pcm1 pad :mode loop c :loop-len (linear :from 27ms :to 5ms :len 4) c :loop-start 12ms c :loop-start (linear :from 12ms :to 20ms :len 4) c :loop-start (linear :from 16ms :to 9ms :len 4) c)",
+      expected: [],
+    },
+    {
+      label: "a def-pcm's point is the sample's time: a curve starts at it as the note that starts there hears it",
+      src: "(def-pcm pad :file \"/pad.wav\" :loop-start 9ms :loop-end 36ms)\n(pcm1 pad :mode loop c :oct 3 :loop-start (linear :to 20ms :len 4) c :loop-len (linear :to 1ms :len 4) c)",
+      sameAs: "(def-pcm pad :file \"/pad.wav\" :loop-start 9ms :loop-end 36ms)\n(pcm1 pad :mode loop c :oct 3 :loop-start (linear :from 18ms :to 20ms :len 4) c :loop-len (linear :from 54ms :to 1ms :len 4) c)",
+      expected: [],
+    },
+    {
+      label: "a sample point's curve before a rest starts at the point of the note before, and with none before at the first note's",
+      src: "(def-pcm pad :file \"/pad.wav\" :loop-start 9ms :loop-end 36ms)\n(pcm1 pad :mode loop :loop-len (linear :to 1ms :len 4) _ :oct 3 c c :loop-start (linear :to 20ms :len 4) _ :oct 4 c)",
+      sameAs: "(def-pcm pad :file \"/pad.wav\" :loop-start 9ms :loop-end 36ms)\n(pcm1 pad :mode loop :loop-len (linear :from 54ms :to 1ms :len 4) _ :oct 3 c c :loop-start (linear :from 18ms :to 20ms :len 4) _ :oct 4 c)",
+      expected: [],
+    },
+    {
+      label: "a sample point's curve starts where a looping curve has got to",
+      src: "(def-pcm pad :file \"/pad.wav\" :loop-start 9ms :loop-end 36ms)\n(pcm1 pad :mode loop c :loop-start (triangle :from 10ms :to 20ms :len 2) c :loop-start (linear :to 5ms :len 4) c)",
+      sameAs: "(def-pcm pad :file \"/pad.wav\" :loop-start 9ms :loop-end 36ms)\n(pcm1 pad :mode loop c :loop-start (triangle :from 10ms :to 20ms :len 2) c :loop-start (linear :from 15ms :to 5ms :len 4) c)",
+      expected: [],
+    },
+    {
+      label: "a part that reads a point at key-on holds a curve's start, which the next curve starts at",
+      src: "(def-score :target pc88)\n(def-pcm pad :file \"/pad.wav\" :pcm-start 9ms :pcm-end 36ms)\n(pcm1 pad c :pcm-start (linear :to 20ms :len 4) c :pcm-start (linear :to 30ms :len 4) c)",
+      sameAs: "(def-score :target pc88)\n(def-pcm pad :file \"/pad.wav\" :pcm-start 9ms :pcm-end 36ms)\n(pcm1 pad c :pcm-start 9ms c :pcm-start 9ms c)",
+      expected: ["W_TARGET", "W_TARGET"],
+    },
+    {
+      label: "a sample point's curve with no :from where the point is the sample's end",
+      src: "(def-pcm hit :file \"/hit.wav\")\n(pcm1 hit c :pcm-end (linear :to 20ms :len 4) c :pcm-end 50ms :pcm-len (linear :to 5ms :len 4) c)",
+      expected: ["E_CURVE_FROM"],
+    },
+    {
       label: "a :csm-rate curve with no :from sweeps from the rate running",
       src: "(fm3-csm :csm-rate 100 c :csm-rate (linear :to 200 :len 4) c)",
       sameAs: "(fm3-csm :csm-rate 100 c :csm-rate (linear 100..200 :len 4) c)",

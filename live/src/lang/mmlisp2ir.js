@@ -26,6 +26,7 @@ import { expandTrackDelays, flattenPriorityLayers, shareChannelLayers, warnSongW
 import { setCompileFrameHz, lengthTokenSeconds, WHOLE_TICKS, isNoteStreamToken, PPQN } from "./compile/length.js";
 import { parseModDef, applyMods, rejectInlineStochasticSweeps, warnInlineSweepWaits } from "./compile/macros.js";
 import { checkPartNotes, trackReach } from "./compile/notes.js";
+import { resolvePcmPointNow } from "./compile/params.js";
 import { noteRangeOf } from "../machine/note-ranges.js";
 import { compileChannelBody, danglingTie } from "./compile/track.js";
 import { createInitFmKwMap, resolveVoices, resolveWaves } from "./compile/voices.js";
@@ -646,6 +647,7 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
     const { part } = trackState;
     if (part && !partShared.has(part)) partShared.set(part, {});
     checkPartNotes(trackData.events, trackState, sampleDefs, diagnostics, key, partShared.get(part));
+    resolvePcmPointNow(trackData.events, sampleDefs, diagnostics, key);
   }
 
   // Channels that share one wave memory (chips/parts.js `waveRam`: the SCC's

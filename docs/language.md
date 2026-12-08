@@ -1958,12 +1958,16 @@ sweep (`:tl1 (linear :to 60 :len 2)`, `:vol`, a PSG level, `:pitch`) reads the
 parameter when it starts, `:tempo` and `:csm-rate` start from the value in
 force, and a note's word (`:vel`, `:oct`, the gate, `:len`, §5.4) from its
 value where the curve is written — a length's as the note denominator
-nearest it, as the curve's values are read. A macro
-curve is baked per note, a `(delay …)` envelope and a PCM range point are laid
-out at compile time, and arithmetic on a curve shifts its start — so those
-need the `:from` written (`E_CURVE_FROM`), as does a curve in a note word's
-`+` / `*` (it is laid over the value now, not started at it) and a gate curve
-of another kind than the gate holds (`:gate` while it holds a ratio). The one macro curve that may leave
+nearest it, as the curve's values are read — and a sample point (§16) from
+the point where the track is: its own writes over the def-pcm's, as the note
+that starts with the curve hears them (the note before, where none does). A macro
+curve is baked per note, a `(delay …)` envelope is laid out at compile time,
+and arithmetic on a curve shifts its start — so those need the `:from`
+written (`E_CURVE_FROM`), as does a curve in a note word's `+` / `*` (it is
+laid over the value now, not started at it), a gate curve of another kind
+than the gate holds (`:gate` while it holds a ratio), and a point's curve
+where the point is the sample's end (an end neither the def nor the track
+wrote: the compiler does not read the sample). The one macro curve that may leave
 it out is a release's (§10): the driver reads where the macro is at the
 key-off.
 
@@ -2635,7 +2639,11 @@ the third sets `:loop-len` again. A `…-len` holds the length when its start
 moves — which is what the third line relies on. A `…-end` pins the end
 instead, and then moving the start changes the length. A curve's ends are
 lengths too, so write `:from` and `:to` rather than the `A..B` range sugar
-(`8...4` would be unreadable).
+(`8...4` would be unreadable). A curve with no `:from` starts at the point
+where the track is (`:loop-start (linear :to 900ms :len 2)`, §11): what the
+track wrote, or the def's point as the note starting there plays it (the
+note before, where the curve starts on a rest) — but not at an end that is
+the sample's own, which the compiler does not read.
 
 Limits worth knowing:
 

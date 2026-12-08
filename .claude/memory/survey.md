@@ -58,15 +58,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 
 - midi-plan.js takes a note's mask at its on (`lineAt(snap, n.on)`) and scales its bends by the range then: a `:snap` or `:bend-range` moved under a sounding note (an inline write, a sweep, a macro's later step) does not move that note's bend, where the chip players move the sounding note at once (language.md §5.3).
 
-### lang-words 23 — A curve needs :from on a note's own words and on PCM points [unbuilt]
-
-- Where: live/src/lang/compile/per-note.js:370;  live/src/lang/compile/params.js:38-39;  live/src/lang/compile/curves.js:131-139
-- Rule: A curve with no :from starts at the value now (language.md §5.1; check:word-rule holds it on every machine).
-- Exception: `:vel (linear :to 5 ..)`, `:oct`, the gate, `:len` and `:pcm-start (..)` are E_CURVE_FROM.
-- Evidence: curves.js:131-133: 'only an inline sweep starts from the current value'. For a note's own words the compiler holds the value now (per-note.js WORDS.get); for a PCM point the IR player holds it, and the MMB sweep record has a 'from now' flag (opcodes.md:258).
-- Proposal: Own words: fold, :from defaults to WORDS[word].get(trackState). PCM points: check whether the exporter's byte-offset conversion can carry 'from now'; if so fold, else keep as driver-load.
-- Check: Reproduced. For PCM points the limit is documented with a reason (language.md:1876-1878: 'laid out at compile time'), but the code emits a run-time PARAM_SWEEP on the point and opcodes.md's sweep flags bit3 is 'no from', so the stated reason does not hold as written. For a note's own words the docs offer the relative form instead (§5.4: `:vel+ (linear 0..-4 …)` moves from the value now). The sampler's check is per-note.js:97.
-
 ### lang-words 24 — An inline sweep ignores :wait [driver-load]
 
 - Where: live/src/lang/compile/macros.js:568-587
