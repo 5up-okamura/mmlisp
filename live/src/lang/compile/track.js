@@ -9,7 +9,7 @@ import { pushDiag, nodeSrc, atomValue, parseNumberLike, describeNodeToken, pushU
 import { opSuffix, targetDiag, canonicalTarget, namedCc, isPitchWord, pcmRejectsPitch, wordLacks, takesInline, takesMacro, isListWord, isPartList, modesOf, modeWordOf, readMode, symbolsOf, macroKeyword, isBodyWord } from "./keywords.js";
 import { isPerNoteLengthAtom, isRestAtom, isNoteAtom, resolveLengthNode, parseGateFamily, gateInvalid, framesToTicks, isOctShiftAtom, isVelShiftAtom, parseRestLength, parsePerNoteLength, parseLengthToken } from "./length.js";
 import { extractMacroStep, macroTargetGroup, clearMacroTarget, parseMacroSpec, macroOpOk, applyMacroEntryToState } from "./macros.js";
-import { makeShuffle, emitCsmRateEvent, csmRateNow, isPcmModeSymbol, PCM_MODES, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote } from "./notes.js";
+import { makeShuffle, emitCsmRateEvent, isPcmModeSymbol, PCM_MODES, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote } from "./notes.js";
 import { readTapArgs, resolveTaps } from "./taps.js";
 import { warnEnvLevel, readValue, valueCtx, writeSnap, writeLfoTable, writePcmPoint, writeParam, semiAsPitch } from "./params.js";
 import { emitWave, waveExpr, warnWaveLen, waveIndexOf, emitVoice } from "./voices.js";
@@ -456,13 +456,7 @@ export function compileChannelBody(
                 // On the rate running here, in Hz.
                 const by = compileTimeScalar(valueNode, rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs, true);
                 if (by === null || Number.isNaN(by) || trackState.checking) break;
-                const now = csmRateNow(trackState, trackState.tick);
-                if (now === null)
-                  pushDiag(diagnostics, "error", "E_CSM_RATE_INVALID",
-                    `${val} is on the rate running, and none is here: write :csm-rate N first`, nodeSrc(node), trackName);
-                else
-                  emitCsmRateEvent(trackState, events, diagnostics, nodeSrc(node), trackName,
-                    { hz: op === "+" ? now + by : now * by }, true);
+                emitCsmRateEvent(trackState, events, diagnostics, nodeSrc(node), trackName, { by: { op, n: by } }, true);
                 break;
               }
               // Read as any value is (readValue): a number — a name, an
@@ -476,14 +470,9 @@ export function compileChannelBody(
                 break;
               }
               if (v.kind === "signal") {
-                // A vector's element checked where it is written: with no
-                // rate yet, the one running at its key-on is not known here.
-                const now = csmRateNow(trackState, trackState.tick);
-                if (trackState.checking && now === null) break;
-                const sweep = wordSweep(v.spec, now,
+                const sweep = wordSweep(v.spec, undefined,
                   (frames) => framesToTicks(frames, trackState.currentTempo),
-                  { sym: ":csm-rate", code: "E_CSM_RATE_INVALID",
-                    noNow: ":csm-rate's curve with no :from starts at the rate running, and none is here: write :csm-rate N first" },
+                  { sym: ":csm-rate", code: "E_CSM_RATE_INVALID" },
                   diagnostics, nodeSrc(node), trackName);
                 if (sweep) emitCsmRateEvent(trackState, events, diagnostics, nodeSrc(node), trackName, sweep, true);
                 break;

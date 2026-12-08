@@ -1977,10 +1977,8 @@ later: `:tl1 (linear :to 60 :len 8 :wait 8) c4` is `c8 ~ :tl1 (linear :to 60
 :len 8) c8` — the note it starts inside is cut by a tie there, a rest in two
 — and `:wait key-off` is the key-off of the note the sweep is written at (the
 next one, written at a rest). Its curve with no `:from` starts at the value
-when it starts; for a word the compiler reads (`:tempo`, `:csm-rate`) that is
-the value where it is written, so one written again inside the wait needs
-its `:from` (`E_CURVE_FROM`). A wait that does not end inside what the sweep
-is written in — a `(x …)` body up to its `(break)`, the track up to a
+when it starts — after every write before that, one inside the wait too. A
+wait that does not end inside what the sweep is written in — a `(x …)` body up to its `(break)`, the track up to a
 `(label …)`, its `(go …)` or its end — or
 a `key-off` with no key-off to wait for (no note, a held one) never starts,
 as a macro's that outlasts its note does not, and is flagged `W_SWEEP_WAIT`.

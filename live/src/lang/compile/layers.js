@@ -49,21 +49,26 @@ export function warnSharedChannels(tracks, target, diagnostics) {
 }
 
 // `:tempo+` / `:tempo*` (a TEMPO_SET with `by`) is on the tempo the song plays
-// where it lands: after every write before it — at an earlier tick, on an
-// earlier track at the same tick (the last writer wins, §5), the track's own
-// before it — and where a sweep under way has got to. An effect's part is a
-// clock of its own.
+// where it lands, and a sweep with no :from (`fromNow`) starts at it: after
+// every write before it — at an earlier tick, on an earlier track at the same
+// tick (the last writer wins, §5), the track's own before it — and where a
+// sweep under way has got to. An effect's part is a clock of its own.
 export function resolveTempoSteps(tracks, frameHz, diagnostics) {
   const isTempo = (e) => e.cmd === "TEMPO_SET" || e.cmd === "TEMPO_SWEEP";
   for (const group of [tracks.filter((t) => !t.se), ...tracks.filter((t) => t.se).map((t) => [t])]) {
     const steps = group.flatMap((t, k) => t.events.map((e, i) => ({ e, k, i })))
-      .filter(({ e }) => e.cmd === "TEMPO_SET" && e.args?.by)
+      .filter(({ e }) => (e.cmd === "TEMPO_SET" && e.args?.by) || (e.cmd === "TEMPO_SWEEP" && e.args?.fromNow))
       .sort((a, b) => a.e.tick - b.e.tick || a.k - b.k || a.i - b.i);
     const bad = new Set();
     for (const { e, k, i } of steps) {
       const before = group.map((t, kk) => ({ ...t, events: t.events.filter((f, ii) => !isTempo(f) || !bad.has(f) && (f.tick < e.tick ||
         f.tick === e.tick && (kk < k || kk === k && ii < i))) }));
       const now = group[0].se ? tempoMap(before[0].events, frameHz).bpmAt(e.tick) : songTempo(before, frameHz).bpmAt(e.tick, before[k]);
+      if (e.args.fromNow) {
+        delete e.args.fromNow;
+        e.args.from = Math.round(now * 100) / 100;
+        continue;
+      }
       const { op, n } = e.args.by;
       const bpm = op === "+" ? now + n : now * n;
       delete e.args.by;
@@ -660,8 +665,8 @@ export function placeSweepWaits(events, ticksOf, diagnostics, trackName) {
   const waiting = events.filter((e) => INLINE_SWEEP_CMDS.has(e.cmd)
     && (e.args?.waitTicks != null || e.args?.waitFrames != null || e.args?.waitKeyOff));
   for (const ev of waiting) {
-    const { waitTicks, waitFrames, waitKeyOff, fromNow } = ev.args;
-    for (const k of ["waitTicks", "waitFrames", "waitKeyOff", "fromNow"]) delete ev.args[k];
+    const { waitTicks, waitFrames, waitKeyOff } = ev.args;
+    for (const k of ["waitTicks", "waitFrames", "waitKeyOff"]) delete ev.args[k];
     const i = events.indexOf(ev);
     events.splice(i, 1);
     let end = i;
@@ -680,13 +685,6 @@ export function placeSweepWaits(events, ticksOf, diagnostics, trackName) {
         ev.src, trackName);
       continue;
     }
-    // A word the compiler reads (:tempo, :csm-rate) took its value where the
-    // sweep is written: another write of it inside the wait would be the start.
-    const word = ev.cmd === "TEMPO_SWEEP" ? ["TEMPO_SET", "TEMPO_SWEEP"] : [ev.cmd];
-    if (fromNow && events.slice(i, end).some((e) => e.tick < due && word.includes(e.cmd)))
-      pushDiag(diagnostics, "error", "E_CURVE_FROM",
-        "the curve has no :from and its word is written again inside its :wait: write its :from",
-        ev.src, trackName);
     placeAtTick(events, ev, due, i, end);
   }
 }

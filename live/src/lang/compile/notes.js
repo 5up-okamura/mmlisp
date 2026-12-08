@@ -93,11 +93,14 @@ export function emitCsmRateEvent(
   rateArgs,
   markInline = false,
 ) {
+  // `by` (a `+` / `*` on the rate running) and a sweep's `fromNow` are
+  // filled where the track's events are placed (resolveCsmRateNow).
   const args =
-    rateArgs?.hz !== undefined
+    rateArgs?.by ? { by: rateArgs.by }
+    : rateArgs?.hz !== undefined
       ? { hz: clampCsmRateHz(rateArgs.hz, diagnostics, src, trackName) }
       : {
-          from: clampCsmRateHz(rateArgs.from, diagnostics, src, trackName),
+          ...(!rateArgs.fromNow && { from: clampCsmRateHz(rateArgs.from, diagnostics, src, trackName) }),
           to: clampCsmRateHz(rateArgs.to, diagnostics, src, trackName),
           len: rateArgs.len,
           curve: rateArgs.curve,
@@ -109,8 +112,6 @@ export function emitCsmRateEvent(
   }
   if (markInline && !trackState.checking) {
     trackState.hasInlineCsmRate = true;
-    // (a sweep's :wait in ticks starts it that much later, placeSweepWaits)
-    trackState.csmRateSet = { ...args, tick: trackState.tick + (args.waitTicks ?? 0) };
     // A value starts Timer A (a rest's stop or `none`'s ends here).
     trackState.csmStopped = false;
     trackState.csmRateNone = false;
@@ -123,18 +124,45 @@ export function emitCsmRateEvent(
   });
 }
 
-// The rate the track's :csm-rate runs Timer A at, at `tick` (null before
-// one): a sweep where it has got to, swept in Timer A's period as the driver
-// sweeps it.
-export function csmRateNow(trackState, tick) {
-  const r = trackState.csmRateSet;
-  if (!r) return null;
-  if (r.hz !== undefined) return r.hz;
-  const clock = trackState.fmClock;
-  const from = csmTimerPeriod(r.from, clock), to = csmTimerPeriod(r.to, clock);
-  const u = Math.max(0, Math.min(1, (tick - r.tick) / r.len));
-  if (u >= 1) return r.to; // the sweep ends on its `to`, whatever the curve's last value
-  return Math.round(csmTimerHz(from + (to - from) * sampleCurveUnit(r.curve ?? "linear", u, r.params), clock) * 100) / 100;
+// `:csm-rate+` / `:csm-rate*` (a CSM_RATE with `by`) is on the rate the
+// track runs Timer A at where it lands, and a sweep with no :from (`fromNow`)
+// starts at it: after every rate before it in the track's events as placed
+// (a sweep's :wait, placeSweepWaits), a sweep where it has got to — swept in
+// Timer A's period, as the driver sweeps it. With no rate before it, the
+// write is said and left out.
+export function resolveCsmRateNow(events, clock, diagnostics, trackName) {
+  let r = null;
+  const now = (tick) => {
+    if (!r) return null;
+    if (r.hz !== undefined) return r.hz;
+    const from = csmTimerPeriod(r.from, clock), to = csmTimerPeriod(r.to, clock);
+    const u = Math.max(0, Math.min(1, (tick - r.tick) / r.len));
+    if (u >= 1) return r.to; // the sweep ends on its `to`, whatever the curve's last value
+    return Math.round(csmTimerHz(from + (to - from) * sampleCurveUnit(r.curve ?? "linear", u, r.params), clock) * 100) / 100;
+  };
+  const bad = new Set();
+  for (const ev of events) {
+    const a = ev.args;
+    // (a rest's stop, `none` and the note that starts it again keep the rate)
+    if (ev.cmd !== "CSM_RATE" || a?.run !== undefined) continue;
+    if (a.by || a.fromNow) {
+      const v = now(ev.tick);
+      if (v === null) {
+        pushDiag(diagnostics, "error", "E_CSM_RATE_INVALID",
+          a.by ? `:csm-rate${a.by.op} is on the rate running, and none is here: write :csm-rate N first`
+            : ":csm-rate's curve with no :from starts at the rate running, and none is here: write :csm-rate N first",
+          ev.src, trackName);
+        bad.add(ev);
+        continue;
+      }
+      if (a.by) a.hz = clampCsmRateHz(a.by.op === "+" ? v + a.by.n : v * a.by.n, diagnostics, ev.src, trackName);
+      else ev.args = { from: v, ...a };
+      delete ev.args.by;
+      delete ev.args.fromNow;
+    }
+    r = { ...ev.args, tick: ev.tick };
+  }
+  if (bad.size) events.splice(0, events.length, ...events.filter((e) => !bad.has(e)));
 }
 
 // (glide ...) on fm3-csm-rate slides Timer A Hz between notes: emit the swept

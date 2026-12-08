@@ -25,7 +25,7 @@ import { isSongWord } from "../ir/words.js";
 import { expandTrackDelays, flattenPriorityLayers, shareChannelLayers, warnSongWrites, warnSharedChannels, convertCountedJumps, validateTrack, resolveTempoSteps, placeSweepWaits, resolveSweepHolds } from "./compile/layers.js";
 import { setCompileFrameHz, lengthTokenSeconds, WHOLE_TICKS, isNoteStreamToken, PPQN, framesToTicks } from "./compile/length.js";
 import { parseModDef, applyMods } from "./compile/macros.js";
-import { checkPartNotes, trackReach } from "./compile/notes.js";
+import { checkPartNotes, trackReach, resolveCsmRateNow } from "./compile/notes.js";
 import { resolvePcmPointNow } from "./compile/params.js";
 import { noteRangeOf } from "../machine/note-ranges.js";
 import { compileChannelBody, danglingTie } from "./compile/track.js";
@@ -656,6 +656,7 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
     resolveSweepHolds(trackData.events, bpmOf(trackState));
     placeSweepWaits(trackData.events, waitTicksOf(trackState), diagnostics, key);
     resolvePcmPointNow(trackData.events, sampleDefs, diagnostics, key);
+    resolveCsmRateNow(trackData.events, trackState.fmClock, diagnostics, key);
   }
 
   // Channels that share one wave memory (chips/parts.js `waveRam`: the SCC's
@@ -784,6 +785,7 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
       expandTrackDelays(trackData, diagnostics);
       resolveSweepHolds(trackData.events, bpmOf(trackState));
       placeSweepWaits(trackData.events, waitTicksOf(trackState), diagnostics, null);
+      resolveCsmRateNow(trackData.events, trackState.fmClock, diagnostics, null);
       tracks.push(trackData);
     }
     seIndex++;

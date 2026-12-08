@@ -58,14 +58,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 
 - midi-plan.js takes a note's mask at its on (`lineAt(snap, n.on)`) and scales its bends by the range then: a `:snap` or `:bend-range` moved under a sounding note (an inline write, a sweep, a macro's later step) does not move that note's bend, where the chip players move the sounding note at once (language.md §5.3).
 
-### found 2026-12-08 — :csm-rate's value now does not follow a waiting sweep [unbuilt]
-
-- Where: live/src/lang/compile/notes.js (`csmRateSet`, `csmRateNow`); live/src/lang/compile/layers.js (`placeSweepWaits`)
-- Rule: A word's value now is what the track plays there.
-- Exception: the compiler tracks `:csm-rate` as it reads the track, before a waiting sweep is placed, so a later read (`:csm-rate+`, `*`, a curve with no `:from`) takes the sweep as started where it was written when its wait is `key-off` or in frames, and loses it when the rate is written again inside the wait.
-- Evidence: `(fm3-csm :len 4 :csm-rate 100 :csm-rate (linear :to 200 :len 4 :wait key-off) c :csm-rate+ 0 c c)` writes 200 at the second note, where the sweep only starts (100). `:wait 6f` there: 200, the sweep a fifth short of it. `:csm-rate (linear :from 100 :to 200 :len 4 :wait 8) :csm-rate 300 c c :csm-rate+ 0 c` writes 300 after the sweep ended on 200. A wait in ticks with no write inside it is followed.
-- Proposal: read the rate now in a pass over the track's events after placeSweepWaits, as resolvePcmPointNow reads a sample point's (params.js): `+` `*` and a missing `:from` filled there. A waiting `:csm-rate` sweep's missing `:from` is then the rate when it starts, and its E_CURVE_FROM goes.
-
 ### lang-words 26 — A note's own words take no $slot [driver-load]
 
 - Where: live/src/lang/compile/curves.js:101-122;  live/src/lang/compile/per-note.js:362

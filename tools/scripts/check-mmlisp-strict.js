@@ -428,10 +428,49 @@ async function main() {
       src: "(fm3-csm :csm-rate 100 :csm-rate (linear :to 200 :len 4 :wait key-off) c)",
       expected: [],
     },
+    // A word the compiler reads is read where its events are placed: a
+    // waiting sweep starts at the value when it starts, and a `+` after it is
+    // on where it has got to.
     {
-      label: "a waiting sweep of a word the compiler reads, written again inside the wait, needs its :from",
+      label: "a waiting :tempo sweep with no :from starts at the tempo written inside its wait",
       src: "(fm1 :len 4 :tempo (linear :to 60 :len 4 :wait 8) :tempo 100 c d)",
-      expected: ["E_CURVE_FROM"],
+      sameAs: "(fm1 :len 4 :tempo 100 c8 ~ :tempo (linear :from 100 :to 60 :len 4) c8 d)",
+      expected: [],
+    },
+    {
+      label: "a :tempo sweep with no :from starts where a sweep under way has got to, another track's too",
+      src: "(fm1 :len 4 :tempo 150 c c)\n(fm2 :len 4 c :tempo (linear :to 60 :len 4) c)",
+      sameAs: "(fm1 :len 4 :tempo 150 c c)\n(fm2 :len 4 c :tempo (linear :from 150 :to 60 :len 4) c)",
+      expected: [],
+    },
+    {
+      label: ":csm-rate+ after a sweep that waits for the key-off is on the rate before it",
+      src: "(fm3-csm :len 4 :csm-rate 100 :csm-rate (linear :to 200 :len 4 :wait key-off) c :csm-rate+ 0 c c)",
+      sameAs: "(fm3-csm :len 4 :csm-rate 100 :csm-rate (linear :from 100 :to 200 :len 4 :wait key-off) c :csm-rate 100 c c)",
+      expected: [],
+    },
+    {
+      label: "a :csm-rate written inside a sweep's wait is where the sweep starts, and a + after the sweep is on its end",
+      src: "(fm3-csm :len 4 :csm-rate 100 :csm-rate (linear :to 200 :len 4 :wait 8) :csm-rate 300 c c :csm-rate+ 0 c)",
+      sameAs: "(fm3-csm :len 4 :csm-rate 100 :csm-rate (linear :from 300 :to 200 :len 4 :wait 8) :csm-rate 300 c c :csm-rate 200 c)",
+      expected: [],
+    },
+    {
+      label: "a waiting :csm-rate sweep with no :from starts where the sweep under way has got to (Timer A's period)",
+      src: "(fm3-csm :len 4 :csm-rate (linear :from 100 :to 200 :len 1) :csm-rate (linear :to 400 :len 4 :wait 4) c c c)",
+      sameAs: "(fm3-csm :len 4 :csm-rate (linear :from 100 :to 200 :len 1) :csm-rate (linear :from 114.29 :to 400 :len 4 :wait 4) c c c)",
+      expected: [],
+    },
+    {
+      label: "a rest's stop and the note that starts the buzz again keep the rate a + is on",
+      src: "(fm3-csm :len 4 :csm-rate 100 c _ c :csm-rate+ 5 c :csm-rate none c :csm-rate (linear :to 200 :len 4) c)",
+      sameAs: "(fm3-csm :len 4 :csm-rate 100 c _ c :csm-rate 105 c :csm-rate none c :csm-rate (linear :from 105 :to 200 :len 4) c)",
+      expected: [],
+    },
+    {
+      label: ":csm-rate+ and a curve with no :from, with no rate before them",
+      src: "(fm3-csm :len 4 :csm-rate+ 5 c)\n(fm3-csm :len 4 :csm-rate (linear :to 200 :len 4) c)",
+      expected: ["E_CSM_RATE_INVALID", "E_CSM_RATE_INVALID"],
     },
     {
       // Written out under the layers, it is the first pass's label.

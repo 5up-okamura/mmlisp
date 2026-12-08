@@ -756,28 +756,30 @@ export function sweepWait({ waitTicks, waitFrames, waitKeyOff }) {
 // A sweep of a word the compiler reads ahead of the driver (`:tempo`,
 // `:csm-rate`): a curve as read (readValue's signal, parseCurveSpec's spec)
 // as { from, to, len, curve, params, wait }, `len` in ticks. A curve with no
-// :from starts at `now`, the word's value here (§5.1). `ticks(frames, from,
-// to)` turns an `Nf` / `Nms` length into ticks as the word's sweep plays
-// them. Null, said with `code`, when it is not a sweep.
-export function wordSweep(spec, now, ticks, { sym, code, noNow }, diagnostics, src, trackName) {
+// :from starts at the word's value where the sweep starts (§5.1), which is
+// known when its :wait is placed and every write before it is: the sweep is
+// marked `fromNow`, and the word's pass fills its `from` (resolveTempoSteps,
+// resolveCsmRateNow). `now` is the track's reading here, for a length that
+// converts by the sweep's ends, or undefined. `ticks(frames, from, to)` turns
+// an `Nf` / `Nms` length into ticks as the word's sweep plays them. Null,
+// said with `code`, when it is not a sweep.
+export function wordSweep(spec, now, ticks, { sym, code }, diagnostics, src, trackName) {
   const err = (message) => (pushDiag(diagnostics, "error", code, message, src, trackName), null);
   // Signal arithmetic's steps are a macro's shape (params.js writeParam).
   if (spec.steps) return err(`signal arithmetic ${sym} is only valid in a (macro …), not an inline sweep`);
   const given = parseNumberLike(String(spec.from ?? ""));
-  if (given === null && now == null) return err(noNow);
   const from = given ?? now;
   const to = parseNumberLike(String(spec.to ?? ""));
   const frames = Number(spec.frames);
   const len = Number.isFinite(frames) && frames > 0 ? (spec.lenFrames ? ticks(frames, from, to) : frames) : null;
-  if (Number.isFinite(from) && to !== null && Number.isFinite(to) && len > 0)
+  if ((given === null || Number.isFinite(from)) && to !== null && Number.isFinite(to) && len > 0)
   {
-    // `fromNow`: the start is the value where the sweep is written (placeSweepWaits).
     const wait = sweepWait(spec);
     // A :hold in the other unit than :len, as its share of the length (length.js
     // resolveCurveHold, which a hold in :len's unit went through as it was read).
     const h = spec.holdLen;
     const params = h ? { ...(spec.params ?? {}), hold: (h.frames ? ticks(h.n, from, to) : h.n) / len } : spec.params;
-    return { from, to, len, curve: spec.curve, params, ...wait, ...(given === null && Object.keys(wait).length && { fromNow: true }) };
+    return { from, to, len, curve: spec.curve, params, ...wait, ...(given === null && { fromNow: true }) };
   }
   return err(`invalid ${sym} curve; expected (<curve> :from N :to M :len L), :from the value now when left out`);
 }
