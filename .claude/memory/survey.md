@@ -36,7 +36,7 @@ The table the code does not have (probed by compiling each form; Y = accepted, N
 | :tempo | Y | Y | Y | N | only while holding a vector | N | N | N |
 | :seed, :shuffle-base | Y | Y | N | N | only while holding a vector | N | N | N |
 | :shuffle | Y | list of lists | N (ruled) | N | N | N | N | none |
-| :csm-rate | Y | Y | Y, needs :from and :to | N | only while holding a vector | N | silently dropped | `none` silently dropped |
+| :csm-rate | Y | Y | Y, needs :from and :to | N | only while holding a vector | N | N | `none` stops the timer |
 | :wave | name or wave expression | list | N | vector of names only | N | N | inside the expression | wave names |
 | :voice | name | Y, switches only | N | N | N | N | N | voice names |
 
@@ -57,15 +57,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 ### found 2026-12-05 — the MIDI plan reads :snap and :bend-range at a note's on [unbuilt]
 
 - midi-plan.js takes a note's mask at its on (`lineAt(snap, n.on)`) and scales its bends by the range then: a `:snap` or `:bend-range` moved under a sounding note (an inline write, a sweep, a macro's later step) does not move that note's bend, where the chip players move the sounding note at once (language.md §5.3).
-
-### lang-words 26 — A note's own words take no $slot [driver-load]
-
-- Where: live/src/lang/compile/curves.js:101-122;  live/src/lang/compile/per-note.js:362
-- Rule: A word takes a $slot.
-- Exception: `:vel $x`, `:oct $x`, the gate, :len: E_VALUE_COMPILE_TIME / E_LENGTH_INVALID. `:vel none` gets the same code with an unrelated message.
-- Evidence: language.md §5.4: 'each note carries its value, and the driver reads nothing new. A $value is not one'. language-open.md: 'The driver gains no evaluator'.
-- Proposal: Keep. Only the message for `none` could say what it is.
-- Check: Reproduced. `:vel none` says ':vel takes a number, not none' — accurate, not unrelated. The same refusal applies to the compile-time words :seed, :shuffle, :shuffle-base and :tempo (see missed).
 
 ### lang-words 27 — PCM points take no +, *, $slot or macro [driver-load]
 
@@ -154,13 +145,12 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 - Evidence: Compiled all four. language.md §5.4: ':oct rounded'.
 - Proposal: Fold: the literal goes through the same read as the expression (round), or all three refuse.
 
-### lang-words M4 — :tempo is the one song-wide value with no $slot or none [unclear]
+### lang-words M4 — :tempo has no `none` [unclear]
 
-- Where: live/src/lang/compile/track.js:474-520
-- Rule: A song-wide value is a word like any other (`:master $x`, `:master+ 1`, `:master* 0.5`, `:master none` all compile).
-- Exception: `:tempo $x` and `:tempo none` are E_TEMPO_INVALID; `:tempo+` / `:tempo*` are E_UNKNOWN_KEYWORD (except over a held vector, the survey's finding). A value or a curve only.
-- Evidence: Compiled. opcodes.md §6 has TEMPO_SET / TEMPO_SWEEP and no slot or add form, so a `$slot` would need a driver read (driver-load); `+` / `*` of numbers and `none` (stop the sweep) could be the compiler's, which holds currentTempo. Not in language-open.md or driver-decisions.md.
-- Proposal: State the driver half as the reason for `$slot`; decide `:tempo none`. (`:tempo+` / `:tempo*` are built, 2026-12-04: on the tempo the song plays there, resolved by layers.js resolveTempoSteps.)
+- Where: live/src/lang/compile/track.js, the `:tempo` case
+- Rule: A song-wide value is a word like any other (`:master none` stops its sweep).
+- Exception: `:tempo none` is E_TEMPO_INVALID. (`$slot` is ruled, 2026-12-09: a word the compiler reads on takes none, language-open.md; `+` / `*` are built.)
+- Proposal: Decide `:tempo none` (stop the sweep where it has got to: the compiler holds the tempo map).
 
 ### lang-words M5 — :snap is refused on a sample part that pitches, with md's reason [unclear]
 
@@ -302,15 +292,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: Code. The Hz rounding is the chip (Timer A's width), but it is said differently from W_TARGET. Octave 10 is a matter of representing MIDI 127 = g9. language.md 2001 "a tap past MIDI's range is left out".
 - Proposal: Move to "plays at the range's end and is said once". The two CSM warnings go to trackReach, outside MIDI is treated the same, and taps follow the same rule. The behavior changes (an error becomes a warning), so it needs confirming.
 - Check: The behavior is confirmed (E_NOTE_RANGE drops the note and only advances time, a delay's tap disappears, an echo's tap is a rest). It is not history: E_NOTE_RANGE is in language.md §5's table as design, and Hz 52..53270 is the chip (Timer A). Accurately: there are 4 places that answer one fact. Of the same kind: `:vel 20` / `:vel -3` / `v-20` silently round to 0..15, and `:oct` out of range is an error.
-
-### lang-forms 16 — :tempo has no $slot [unclear]
-
-- Where: live/src/lang/compile/track.js:474-520
-- Rule: A song-wide word (:master and the others) takes a value, + *, $slot, a curve.
-- Exception: :tempo is a number and a curve only. `:tempo+ 10` is E_UNKNOWN_KEYWORD, `:tempo $r` is E_TEMPO_INVALID.
-- Evidence: The reason for refusing $ can be read from the code: lengths (Nf, ms) are converted with the compile-time tempo (track.js:491-496, the 2 passes of mmlisp2ir.js:81-97). The reason for refusing a + * literal is in no document.
-- Proposal: Keep the refusal of $ (the compile needs to know the tempo); say the reason in the docs. (`+` / `*` built 2026-12-04.)
-- Check: Confirmed by probe (E_UNKNOWN_KEYWORD / E_TEMPO_INVALID). language.md 360 writes only "number > 0 or curve".
 
 ### lang-forms 17 — (echo) and (delay) make a tap in two ways [history]
 

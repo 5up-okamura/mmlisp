@@ -305,7 +305,22 @@ async function main() {
     {
       label: "a seed is a whole u32",
       src: "(def-score :seed -1) (fm1 :seed 1.5 c :seed $x c)",
-      expected: ["E_SCORE_OPTION", "E_PARAM_VALUE", "E_PARAM_VALUE"],
+      expected: ["E_SCORE_OPTION", "E_PARAM_VALUE", "E_VALUE_COMPILE_TIME"],
+    },
+    {
+      // One refusal (words.js `compiled`): bare, inside an expression, a
+      // vector or a curve's end, a `+`, a let's name for one.
+      label: "a word the compiler reads takes no $slot, however it is written",
+      src: "(def-val x 5)\n(fm1 :len 4 :vel $x :vel+ $x :vel (+ $x 1) :vel [$x 3] :vel (linear :from $x :to 3 :len 1) " +
+        ":oct $x :oct* $x :gate $x :gate-ratio $x :gate-ratio (* $x 0.5) :gate-cut $x :len $x :len [$x 8] " +
+        ":seed $x :shuffle $x :shuffle-base $x :tempo $x :tempo+ $x :tempo (linear :from $x :to 60 :len 1) " +
+        "(let [v $x] :vel v :len v :gate-ratio v :tempo v) c)\n(fm3-csm :csm-rate 100 :csm-rate $x :csm-rate+ $x :csm-rate (+ 100 $x) c)",
+      expected: Array(26).fill("E_VALUE_COMPILE_TIME"),
+    },
+    {
+      label: "the words the driver reads take the $slot the compiler's do not",
+      src: "(def-val x 5)\n(fm1 :len 4 :vol $x :semi $x c)",
+      expected: [],
     },
     // A tap's words (language.md §12): pitch, gate and pan beside vel.
     {
@@ -331,7 +346,7 @@ async function main() {
       src: "(def-val s 4) (fm1 :len $s c :len 8x c " +
         ":gate $s c :gate-cut [8x] c :shuffle-base nonsense c (note 60 $s) (glide 8x) c " +
         "(delay 2 :vel+ -1 :time $s) c)",
-      expected: Array(8).fill("E_LENGTH_INVALID"),
+      expected: ["E_VALUE_COMPILE_TIME", "E_LENGTH_INVALID", "E_VALUE_COMPILE_TIME", ...Array(5).fill("E_LENGTH_INVALID")],
     },
     {
       label: "length positions take a let name and an expression",
@@ -532,7 +547,7 @@ async function main() {
     {
       label: "a :csm-rate it cannot read",
       src: "(def-val x 3)\n(fm3-csm :csm-rate $x c :csm-rate loud c)",
-      expected: ["E_CSM_RATE_INVALID", "E_CSM_RATE_INVALID"],
+      expected: ["E_VALUE_COMPILE_TIME", "E_CSM_RATE_INVALID"],
     },
     {
       label: "a :csm-rate+ before any rate",
@@ -540,9 +555,9 @@ async function main() {
       expected: ["E_CSM_RATE_INVALID", "E_CSM_RATE_INVALID"],
     },
     {
-      label: "a :csm-rate value is read as any value is: a let's name, a draw, a $value inside",
-      src: "(def-val x 3)\n(fm3-csm (let [r 150] :csm-rate r c) :csm-rate (noise 100..200) c :csm-rate (+ 100 $x) c)",
-      expected: ["E_CSM_RATE_INVALID"],
+      label: "a :csm-rate value is read as any value is: a let's name, a draw",
+      src: "(fm3-csm (let [r 150] :csm-rate r c) :csm-rate (noise 100..200) c)",
+      expected: [],
     },
     {
       label: "a let's name for a curve sweeps :tempo and :csm-rate as the curve written there does",

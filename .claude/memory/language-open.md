@@ -23,6 +23,15 @@
   compile-time evaluator may grow; an `if` on a `$` value is an error.
   Live ≡ hardware is reached by growing the driver's reads, not shrinking
   the preview.
+- **A word the compiler reads on takes no `$slot`** (2026-12-09; words.js
+  `compiled`): `:vel` `:oct` the gate `:len`, `:tempo` `:shuffle`
+  `:shuffle-base` `:seed` `:csm-rate`. Not "the driver reads nothing new" —
+  a driver read of VEL or GATE is one branch — but what reads the value at
+  compile: taps' and velocity macros' levels, `:wait key-off` and the :prio
+  layers' spans, range checks, the tick clock. A slot there is either a
+  run-time twin of each in the driver or a word that loses them under a
+  slot. `:vol $x` and `:semi $x` are the slot's level and transposition.
+  Reopen `:vel $x` alone only with a use `:vol $x` does not serve.
 
 ## Flow and the stream's limits (ruled 2026-12-02/03; language.md §13)
 

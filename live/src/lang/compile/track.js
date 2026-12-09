@@ -13,7 +13,7 @@ import { makeShuffle, emitCsmRateEvent, isPcmModeSymbol, PCM_MODES, noteUserPitc
 import { readTapArgs, resolveTaps } from "./taps.js";
 import { warnEnvLevel, readValue, valueCtx, writeSnap, writeLfoTable, writePcmPoint, writeParam, semiAsPitch } from "./params.js";
 import { emitWave, waveExpr, warnWaveLen, waveIndexOf, emitVoice } from "./voices.js";
-import { makeEnv, evalScalarValue, lookupBound, evalLet, evalFor, evalIf } from "../mmlisp-eval.js";
+import { makeEnv, evalScalarValue, lookupBound, readsSlot, evalLet, evalFor, evalIf } from "../mmlisp-eval.js";
 import { movingValue, startMoving, writeNumber, setOctave, loopOverWords, keyOnElements, startWriting, addWriting, holdsVector, endWriting, isOwnWord, takeLength, gateKind, isMoving, REFUSED } from "./per-note.js";
 import { ALL_CHANNEL_NAMES } from "../../machine/targets.js";
 
@@ -196,6 +196,18 @@ export function compileChannelBody(
         };
         if (i < items.length) {
           const rawVal = atomValue(items[i]);
+          // A word the compiler reads on (words.js `compiled`) takes no
+          // $slot, bare or inside its value: one refusal for all of them.
+          const { stem: head, op: headOp } = opSuffix(val);
+          const entry = wordOf(canonicalTarget(head));
+          if (entry?.compiled && readsSlot(items[i], evalEnv)) {
+            pushDiag(diagnostics, "error", "E_VALUE_COMPILE_TIME",
+              `${val} is read when the score compiles, and a $slot is the driver's to read` +
+                (entry.slot ? `: write ${entry.slot} ${rawVal?.startsWith("$") ? rawVal : "$x"}` : ""),
+              nodeSrc(items[i]) ?? nodeSrc(node), trackName);
+            i++;
+            continue;
+          }
           // A word holds a vector, and a note reads its next element; a `+`
           // / `*` while it holds one is arithmetic on it (§5.4). A value
           // written to the word itself ends that.
@@ -238,8 +250,6 @@ export function compileChannelBody(
           }
           // A word with a reader of its own that takes + / * reads all
           // three spellings; any other `+` / `*` is a PARAM's (default).
-          const { stem: head, op: headOp } = opSuffix(val);
-          const entry = wordOf(canonicalTarget(head));
           switch (!headOp || (entry?.own && entry.ops) ? head : val) {
             case ":voice": {
               // The name written bare, as a word: `:voice kick` ≡ `kick`.
@@ -478,8 +488,7 @@ export function compileChannelBody(
                 break;
               }
               pushDiag(diagnostics, "error", "E_CSM_RATE_INVALID",
-                `:csm-rate takes Hz, an expression, a curve or none, not ${describeNodeToken(valueNode)}` +
-                  (v.kind === "runtime" ? " — the rate is decided at compile time" : ""),
+                `:csm-rate takes Hz, an expression, a curve or none, not ${describeNodeToken(valueNode)}`,
                 nodeSrc(node), trackName);
               break;
             }

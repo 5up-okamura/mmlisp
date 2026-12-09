@@ -16,6 +16,10 @@
 //            a note's own words, the song's tempo and seed, the shuffle,
 //            the CSM rate, :mode, :voice, :wave
 //   ops      an own word whose reader takes + / * (`:oct+`, `:tempo*`)
+//   compiled the compiler reads it on — a note's level into its taps and
+//            macros, its gate into the key-off a sweep waits for, a length
+//            into every tick after it — so it takes no $slot, the driver's
+//            to read; `slot` is the word a slot moves in its place
 //   inline   `:word v` in a body writes it (a PARAM_SET, a sweep, + / *)
 //   macro    a (macro …) may step it
 //   macroOps the + / * a macro's step takes: a base the compiler bakes
@@ -42,18 +46,18 @@ const NONE_ZERO = { none: 0 };
 
 const LANGUAGE_WORDS = [
   // A note's own words, read at each key-on (per-note.js)
-  { kw: ":oct", word: "OCT", own: true, ops: true },
-  { kw: ":len", word: "LEN", own: true, ops: true },
-  { kw: ":gate", word: "GATE", own: true, ops: true },
-  { kw: ":gate-ratio", word: "GATE_RATIO", own: true, ops: true },
-  { kw: ":gate-cut", word: "GATE_CUT", own: true, ops: true },
-  { kw: ":vel", word: "VEL", min: 0, max: 15, own: true, ops: true, macro: true, macroOps: "+*" },
+  { kw: ":oct", word: "OCT", own: true, ops: true, compiled: true, slot: ":semi" },
+  { kw: ":len", word: "LEN", own: true, ops: true, compiled: true },
+  { kw: ":gate", word: "GATE", own: true, ops: true, compiled: true },
+  { kw: ":gate-ratio", word: "GATE_RATIO", own: true, ops: true, compiled: true },
+  { kw: ":gate-cut", word: "GATE_CUT", own: true, ops: true, compiled: true },
+  { kw: ":vel", word: "VEL", min: 0, max: 15, own: true, ops: true, macro: true, macroOps: "+*", compiled: true, slot: ":vol" },
   // The track's and the song's own
-  { kw: ":tempo", word: "TEMPO", own: true, ops: true },
-  { kw: ":seed", word: "SEED", own: true, ops: true },
-  { kw: ":shuffle", word: "SHUFFLE", own: true, list: true },
-  { kw: ":shuffle-base", word: "SHUFFLE_BASE", own: true, ops: true },
-  { kw: ":csm-rate", word: "CSM_RATE", own: true, ops: true },
+  { kw: ":tempo", word: "TEMPO", own: true, ops: true, compiled: true },
+  { kw: ":seed", word: "SEED", own: true, ops: true, compiled: true },
+  { kw: ":shuffle", word: "SHUFFLE", own: true, list: true, compiled: true },
+  { kw: ":shuffle-base", word: "SHUFFLE_BASE", own: true, ops: true, compiled: true },
+  { kw: ":csm-rate", word: "CSM_RATE", own: true, ops: true, compiled: true },
   { kw: ":voice", word: "VOICE", own: true },
   { kw: ":wave", word: "WAVE", own: true, macro: true, vector: false },
   // `:mode`'s reader writes its part's mode word (the part's `modes`: the

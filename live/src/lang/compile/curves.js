@@ -93,9 +93,9 @@ export function readConstNumber(node, env, diagnostics, trackName, src, typedDef
   return evalScalarValue(node, env, makeEvalCtx(diagnostics, trackName, src, typedDefs)) ?? undefined;
 }
 
-// `:oct` / `:vel` resolve at compile time (§8): a number, a let-bound name or
-// an expression. A `$slot` or a curve cannot be one — both are errors rather
-// than the silent no-op they used to be.
+// A word the compiler reads (`:oct`, `:vel`, a `+` on the tempo …) as one
+// number: a number, a let-bound name or an expression. (A `$slot` is refused
+// before its reader, track.js.)
 // `fraction`: a value that keeps a fraction (:vel's eighths) — else a whole
 // number, but for a `*` ratio.
 export function compileTimeScalar(node, raw, op, evalEnv, keyword, diagnostics, trackName, src, typedDefs, fraction = false) {
@@ -113,11 +113,7 @@ export function compileTimeScalar(node, raw, op, evalEnv, keyword, diagnostics, 
   if (typeof bound === "number") return bound;
   const v = op === "*" || fraction ? parseNumberLike(raw) : parseIntLike(raw);
   if (v !== null && !Number.isNaN(v)) return v;
-  pushDiag(diagnostics, "error", "E_VALUE_COMPILE_TIME",
-    typeof raw === "string" && raw.startsWith("$")
-      ? `${keyword} resolves at compile time and cannot read ${raw}`
-      : `${keyword} takes a number, not ${raw}`,
-    src, trackName);
+  pushDiag(diagnostics, "error", "E_VALUE_COMPILE_TIME", `${keyword} takes a number, not ${raw}`, src, trackName);
   return null;
 }
 

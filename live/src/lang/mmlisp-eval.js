@@ -918,6 +918,14 @@ export function lookupBound(env, name) {
   return env ? envLookup(env, name) : undefined;
 }
 
+// Whether a value written here reads a `$slot`: a `$name` in it, or a `let`
+// name bound to one.
+export function readsSlot(node, env) {
+  if (node?.kind === "list") return node.items.some((n) => readsSlot(n, env));
+  if (node?.kind !== "atom" || typeof node.value !== "string") return false;
+  return node.value.startsWith("$") || isRuntime(lookupBound(env, node.value));
+}
+
 /**
  * Length-position bridge (§7.4): resolve `(ticks expr)` / `(frames expr)` to a
  * unit-tagged non-negative integer. Returns `{unit:"tick"|"frame", value}` for

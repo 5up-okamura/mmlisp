@@ -620,8 +620,12 @@ it moves **from note to note**.
   four notes a pass), which plays as written. To make the passes differ,
   write them out (`for`, §7.5: the ROM pays for each) or move a slot (§8: the
   driver reads it each pass). Nothing is unrolled on its own.
-- Everything is decided when the score compiles: each note carries its value,
-  and the driver reads nothing new. A `$value` is not one (`E_VALUE_COMPILE_TIME`).
+- Everything is decided when the score compiles, and each note carries its
+  value: the compiler reads it on — a note's level into its taps and its
+  velocity macros, its gate into the key-off a sweep waits for (§11) and the
+  layers' turns (§13), a length into every tick after it. So these words take
+  no `$slot` (§8), bare or inside a value: `E_VALUE_COMPILE_TIME`. A slot
+  moves the level on `:vol $x`, the pitch on `:semi $x` (12 an octave).
 
 **`:len` holds a vector or a curve too**, and what reads it is whatever
 takes its length from it — a rhythm written apart from its pitches:
@@ -1091,8 +1095,9 @@ duration wrap the unit explicitly:
 
 A `let` name is a number like an expression's: `(let [half 2] :len half)` is
 a half note. Every length position reads this one way, and refuses one way:
-a length is decided at compile time, so a `$value` or a word that is not a
-length is `E_LENGTH_INVALID` — never the old length kept. A vector or a
+a length is decided at compile time, so a word that is not a length is
+`E_LENGTH_INVALID` — never the old length kept — and a `$value` on `:len` or
+the gate is `E_VALUE_COMPILE_TIME` (§5.4). A vector or a
 curve of lengths is a word's, read note by note (§5.4): `:len`, `:gate`
 and `:gate-cut` take both, `:shuffle-base` a vector.
 
@@ -1218,9 +1223,11 @@ host's write and the score's are the same write: the later one wins, and a
 host write ends the score's sweep of that slot.
 
 - `$name` references a slot in a value or operator-operand position of a
-  runtime parameter write (§5.1). `vel`/`oct` resolve at compile time — a
-  number, a `let` name, an expression, or a curve or a vector read note by
-  note (§5.4) — so a `$` there is `E_VALUE_COMPILE_TIME`.
+  runtime parameter write (§5.1). The words the compiler itself reads on —
+  a note's own (`:vel`, `:oct`, the gate, `:len`; §5.4) and the clock's
+  (`:tempo`, `:shuffle`, `:shuffle-base`, `:seed`, `:csm-rate`) — take a
+  number, a `let` name, an expression, a curve or a vector, and a `$` in
+  any of them is `E_VALUE_COMPILE_TIME`.
 - `$time` is built in: elapsed frames since playback started — the machine's
   refreshes, 60 a second and 50 on PAL (§4) — read-only.
 - An undefined `$name` raises `E_VAL_UNDEFINED`.
@@ -2384,9 +2391,9 @@ Timer A frequency comes from exactly one source per score:
    for the range above `:oct 10`. `(glide …)` slides Hz between notes (§14).
 
 Valid rate range: 52–53270 Hz, clamped with `W_CSM_RATE_CLAMPED`. An inline
-`:csm-rate` that is neither a number, a curve nor `none` (a `$slot`: the rate
-is decided at compile time) is `E_CSM_RATE_INVALID`, and so is a `:csm-rate+` /
-`:csm-rate*`, or a curve with no `:from`, before any rate. A score
+`:csm-rate` that is neither a number, a curve nor `none` is
+`E_CSM_RATE_INVALID`, and so is a `:csm-rate+` / `:csm-rate*`, or a curve with
+no `:from`, before any rate; a `$slot` is `E_VALUE_COMPILE_TIME` (§8). A score
 with neither source produces no Timer A retrigger (fm3-csm plays silently).
 
 ```lisp
