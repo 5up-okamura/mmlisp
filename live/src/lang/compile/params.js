@@ -4,7 +4,7 @@
 
 import { parseCurveSpec, makeEvalCtx, compileTimeScalar } from "./curves.js";
 import { pushDiag, atomValue, parseNumberLike, nodeSrc } from "./diag.js";
-import { targetDiag, canonicalTarget, symbolsOf, isFractional, opSuffix } from "./keywords.js";
+import { targetDiag, canonicalTarget, symbolsOf, isFractional, opSuffix, keywordOf } from "./keywords.js";
 import { wordOf } from "../../ir/words.js";
 import { lengthTokenSeconds, framesToTicks, resolveLengthNode } from "./length.js";
 import { sampleCurveUnit } from "../../ir/curves.js";
@@ -201,6 +201,11 @@ export function semiAsPitch(cmd, args) {
   return args;
 }
 
+// A value written, as the word holds it: its step, rounded here — MMLispDRV
+// holds whole steps, so a `+` adds the same on every machine — but a word
+// whose unit is finer than a step (words.js `fractional`).
+const wordStep = (target, v) => (isFractional(target) ? v : Math.round(v));
+
 // Emit a runtime value's opcode chain on `target` (language.md §7.1.2): the
 // seed, then each term, the parameter itself the accumulator.
 function emitRuntime(steps, target, push, diagnostics, trackName, src) {
@@ -210,9 +215,20 @@ function emitRuntime(steps, target, push, diagnostics, trackName, src) {
       `expression lowers to ${writes} register writes (language.md §7.1.2)`, src, trackName);
   for (const s of steps) {
     if (s.op === "self") continue;
-    if (s.op === "set") push("PARAM_SET", { target, value: Math.round(s.val) });
+    if (s.op === "set") push("PARAM_SET", { target, value: wordStep(target, s.val) });
     else if (s.op === "fromval") push("PARAM_FROM_VAL", { target, src: s.ref });
-    else if (s.op === "add") push("PARAM_ADD", { target, delta: Math.round(s.val) });
+    else if (s.op === "add") {
+      const delta = wordStep(target, s.val);
+      // A `+` written is steps added where it stands; a fraction of one adds
+      // none, and is written as a `+ 0` is: not at all.
+      if (delta === 0) {
+        if (s.val !== 0) pushDiag(diagnostics, "warning", "W_ADD_NOTHING",
+          `${keywordOf(target)}+ ${s.val} adds nothing: the word moves in whole steps, and each write is rounded — add inside one expression, (+ a b), to keep the fraction`,
+          src, trackName);
+        continue;
+      }
+      push("PARAM_ADD", { target, delta });
+    }
     else if (s.op === "addval") push("PARAM_ADD", { target, delta: { src: s.ref } });
     else if (s.op === "mul") push("PARAM_MUL", { target, factor: s.val });
     else if (s.op === "mulval") push("PARAM_MUL", { target, factor: { src: s.ref } });
@@ -306,7 +322,7 @@ export function writeParam(target, op, sym, v, push, env, vals, diagnostics, tra
     return;
   }
   if (!op && v.kind === "scalar") {
-    push("PARAM_SET", { target, value: isFractional(target) ? v.value : Math.round(v.value) });
+    push("PARAM_SET", { target, value: wordStep(target, v.value) });
     return;
   }
   let steps = v.steps;

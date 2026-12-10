@@ -646,6 +646,12 @@ async function main() {
       expected: ["E_MACRO_TARGET"],
     },
     {
+      label: "a + of less than half a step adds nothing and says so; an expression keeps the fraction",
+      src: "(fm1 :vol 20 c :vol+ 0.4 c :vol+ 0.6 c :vol (+ 20 0.4 0.4) c :pan+ 0.4 c)",
+      sameAs: "(fm1 :vol 20 c c :vol+ 1 c :vol 21 c :pan+ 0.4 c)",
+      expected: ["W_ADD_NOTHING"],
+    },
+    {
       label: "a :csm-rate curve with no :from sweeps from the rate running",
       src: "(fm3-csm :csm-rate 100 c :csm-rate (linear :to 200 :len 4) c)",
       sameAs: "(fm3-csm :csm-rate 100 c :csm-rate (linear 100..200 :len 4) c)",

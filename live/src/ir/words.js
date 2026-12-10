@@ -165,9 +165,11 @@ export function rangeOf(target) {
 }
 
 /**
- * Clamp a value to the range of its target. Clamp only — never rounds
- * (values stay float through the whole pipeline; each is quantized to its
- * integer register ONCE, at the write: _applyParam's set(),
+ * Clamp a value to the range of its target. Clamp only — never rounds: a
+ * value written is the word's step, rounded where it is compiled (a
+ * `fractional` word keeps its fraction), as MMLispDRV holds it — so a `+`
+ * adds steps alike on every machine; what runs between writes (a sweep, a
+ * `*`, a slot) stays float to the register write (_applyParam's set(),
  * _snapMacroOutput, midiToFnumBlock …). Returns v unchanged where the target
  * has no range, and a voice's `auto` as it is.
  *

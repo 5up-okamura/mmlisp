@@ -660,8 +660,11 @@ Every `PARAM_SET` / `PARAM_ADD` / `PARAM_MUL` / `PARAM_FROM_VAL` /
 `PARAM_SWEEP` `target` string the compiler emits, with the value range the
 pipeline clamps to (`clampForTarget`; numeric-suffixed targets fall back to
 the suffix-stripped key) and the register family the player maps it to.
-Values stay float through the pipeline and are quantized once at the register
-write.
+A value the compiler writes (a `PARAM_SET`'s value, a `PARAM_ADD`'s delta, a
+macro's step) is the word's step, rounded — except `PAN` and `ENV_RATE`, whose
+units are finer than a step, and `VEL`, kept in eighths; what runs between
+writes (a sweep, a `PARAM_MUL`, a slot) stays float and is quantized once at
+the register write.
 
 | Target            | Range          | Chip mapping                                               |
 | ----------------- | -------------- | ----------------------------------------------------------- |

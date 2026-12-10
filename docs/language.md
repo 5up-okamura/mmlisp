@@ -471,6 +471,10 @@ expression (§7.1), a curve, or anything carrying a `$` reference. An operator
 reads the parameter itself — `:tl1+ e` is `(+ $tl1 e)` and `:tl1* e` is
 `(* $tl1 e)` (§7.1.2) — so `:tl1+ (+ 2 3)` and a `let` name work, and a
 shape with no opcode (`:tl1* -1`, `:tl1+ (* $x 2)`) is `E_EVAL_NOT_LOWERABLE`.
+A value written is the word's step, rounded where it is written (`:pan` and
+`:env-rate` keep their fraction): an expression is computed whole and rounded
+once — `:vol (+ 20 0.4 0.4)` is 21 — where each `+` written on its own adds
+whole steps, so `:vol+ 0.4` adds none and says so (`W_ADD_NOTHING`).
 A curve has no operator form (`E_EVAL_TYPE`), and a bare word the parameter
 does not name (`:tl1 foo`) is `E_PARAM_VALUE`. `:vol` and `:master` are
 parameters like any other; values are clamped to the register's range where

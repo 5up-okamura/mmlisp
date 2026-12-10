@@ -98,7 +98,9 @@ eighth), `N.` dotted, `N/M` a fraction of a whole note, `Nt` `Nf` `Nms`.
 A trailing `+` adds and `*` multiplies: `:vel+ -2`, `:vel* 0.5`, `:tl1+ 5`
 (§7.0); `:tempo+ 10` is on the tempo the song plays there, `:csm-rate+` on the
 rate running, `:seed+ 1` on the seed in force, `:shuffle-base+ 16` adds a
-sixteenth. Every note keys off at its gate, so the next one re-attacks; only `~`
+sixteenth. A written value is rounded to the word's step, each write on its
+own — `:vol+ 0.4` adds nothing (`W_ADD_NOTHING`); `:vol (+ 20 0.4 0.4)` is 21.
+Every note keys off at its gate, so the next one re-attacks; only `~`
 and a hold carry a note into the next.
 
 ## Definitions (§9)

@@ -58,15 +58,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 
 - midi-plan.js takes a note's mask at its on (`lineAt(snap, n.on)`) and scales its bends by the range then: a `:snap` or `:bend-range` moved under a sounding note (an inline write, a sweep, a macro's later step) does not move that note's bend, where the chip players move the sounding note at once (language.md §5.3).
 
-### lang-words 29 — Compile rounds a literal except for two targets, against ranges.js's stated policy [history]
-
-- Where: live/src/ir/words.js (`fractional`: ENV_RATE, PAN);  live/src/lang/compile/params.js:207;  live/src/lang/compile/macros.js:321;  live/src/ir/ranges.js:12-19
-- Rule: ranges.js: 'values stay float through the whole pipeline; each parameter is quantized ONCE, at the write'.
-- Exception: An inline literal is Math.round'ed at compile for every target but ENV_RATE and PAN (`:pitch 3.6` writes 4, `:pan 0.5` writes 0.5); a macro step likewise, except VEL (eighths).
-- Evidence: Would confirm no driver reason: export-mmb rounding every PARAM_SET value itself.
-- Proposal: If the exporter and encoders round at the write as ranges.js says, drop the set and the compile-time round (snapshot will show whether any output moves); otherwise a `fractional` field on the table.
-- Check: Reproduced (`:pitch 3.6` → 4, `:vol 3.6` → 4, `:tl1 3.4` → 3, `:pan 0.5` kept; `:env-rate 3.5` kept). The exporter does round at the write (export-mmb.js:440, 501, 1245), so the driver needs no compile-time round. What is not confirmed is the IR player: a fractional NOTE_PITCH reaching it would part the preview from the driver unless every write path rounds as the exporter does — the A/B gate, not only the snapshot, has to hold the change.
-
 ### lang-words 30 — A level word on an envelope or level-less channel gets a warning [convenience]
 
 - Where: live/src/lang/compile/params.js:221-234;  live/src/lang/compile/track.js:323, 701
@@ -1490,7 +1481,7 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Rule: A macro's first step is the note's (driver.md §13.1); a macro moves the live value and leaves the score's.
 - Exception: The frame is note-on (which writes level, pitch, the PCM START) and then the macro step, so each thing a note-on writes peeks the first sample its own way: VEL / VOL, the pitch macros, the pitch sweep; a note past sub-tick 0 steps on the spot; a PCM retrigger hides `started`. A PCM point has neither the peek nor the `force` guard, which is why a point takes no macro (language-open.md). The base/live split is one `if (!force) base = live` per channel kind and word.
 - Evidence: Read in the C 2026-12-10 (the user asked why the level peek is its own code).
-- Proposal (a guess — not prototyped): make the first step part of the note-on — set the note's state, step the channel's macros into it, then write once and key on — and hold base/live in one place. It changes the order of writes inside a frame, so drv-player, the preview and every baseline move with it: a design to agree before building. A point's macro then falls under the one rule.
+- Proposal (a guess — not prototyped): make the first step part of the note-on — set the note's state, step the channel's macros into it, then write once and key on — and hold base/live in one place. It changes the order of writes inside a frame, so drv-player, the preview and every baseline move with it: a design to agree before building. A point's macro then falls under the one rule. Decide there too whether a word is held finer than a step, as VEL's eighths are (2026-12-11): a written value is rounded where it is compiled because MMLispDRV holds whole steps, so fractions written one `+` at a time do not add up (`W_ADD_NOTHING`); holding them means a scale a word in the MMB, 16-bit base/live and a shift at each encoder — not worth it alone.
 
 ## import
 
