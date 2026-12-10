@@ -241,11 +241,11 @@ async function main() {
       expected: ["E_VECTOR_BASE"],
     },
     {
-      // :voice is the name written bare; a vector of names only switches —
-      // the voice it last put on is not sent again.
+      // :voice is the name written bare, and so is each element of its
+      // vector — the voice already on too.
       label: ":voice, a name or a vector of names",
       src: "(def-fm kik init-fm :tl1 20)(def-fm hat init-fm :tl1 40)(fm1 :len 8 :voice hat c :voice [kik hat hat] c c c c hat c c)",
-      sameAs: "(def-fm kik init-fm :tl1 20)(def-fm hat init-fm :tl1 40)(fm1 :len 8 hat c kik c hat c c kik c hat c c)",
+      sameAs: "(def-fm kik init-fm :tl1 20)(def-fm hat init-fm :tl1 40)(fm1 :len 8 hat c kik c hat c hat c kik c hat c c)",
       expected: [],
     },
     {

@@ -93,14 +93,8 @@ export function compileChannelBody(
   const isVoiceName = (name) => name != null &&
     ((trackState.isPcmTrack && trackState.sampleDefs?.has(name)) || typedDefs?.waveNames?.has(name) || !!typedDefs?.has(name));
   // A word's vector at a key-on (per-note.js): the word written with one
-  // element, as if by hand before the note. A `:voice` vector only
-  // switches: the voice it last put on is not sent again (an FM voice is
-  // its whole patch).
+  // element, as if by hand before the note.
   trackState.writeWord = (w, element) => {
-    if (atomValue(w.kwNode) === ":voice") {
-      if (element.value === w.last) return;
-      w.last = element.value;
-    }
     compileChannelBody([w.kwNode, element], trackState, events, diagnostics, trackName, typedDefs, loopCounter, vals, w.env);
   };
   // A word's vector is said where it is written: each element is read by

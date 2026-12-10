@@ -119,10 +119,10 @@ position only where the driver's shape refuses it. Rulings from the talk:
   gate from the note's length instead (language.md had called the gate
   "the one exception"). No alias — nobody had scores yet. A tap's `:gate*`
   stays: it is the suffix.
-- **`:voice` is the name as a word; its vector only switches** (the voice
-  already on is not re-sent): an FM switch is ~48 writes, and the rule is
-  there to keep the driver's work light. Agreed — it stays. (2026-12-10:
-  the cost was not checked then and does not hold — survey lang-words 33.)
+- **`:voice` is the name as a word, and each element of its vector the
+  name written bare** — the voice already on too (the user, 2026-12-11,
+  over the 2026-12 "only switches" ruling): MMLispDRV's VOICE_SET is
+  change-only, so the skip bought no load, only a second meaning.
 - **Randomness is chosen, not rolled each play**: every draw is
   deterministic; `:seed` is how a composer picks.
 - **Draw streams are per track; a macro's table seed is not.** The

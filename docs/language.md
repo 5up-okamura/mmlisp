@@ -695,12 +695,13 @@ hand would be, so the driver reads nothing new.
   steps by key-on.
 - **`:voice`** is a voice's name as a word: `:voice kick` is `kick` written
   bare — a `def-fm`, a `def-pcm` on a pcm track, a `def-wave` on a wave
-  channel (anything else is `E_VOICE_NAME`). Its vector only *switches*: an
-  element that is the voice it last put on sends nothing, so a patch's live
-  edits stay where a name written bare would reset them. A name written bare
-  ends the vector. On FM a switch is the whole patch (about fifty writes),
-  where `:tl1 [30 45]` is one; a sample on a pcm track is the note's own and
-  costs nothing. A `(delay …)` tap on FM sounds in the voice the channel has
+  channel (anything else is `E_VOICE_NAME`). Each element of its vector is
+  the name written bare before that note, the voice already on too: the
+  patch is set again, so a word written on it since (`:tl1 40`) goes back to
+  the patch's. A name written bare ends the vector. On FM MMLispDRV writes
+  only the registers that differ from the channel's — none for a voice
+  already on that nothing moved; a sample on a pcm track is the note's own
+  and costs nothing. A `(delay …)` tap on FM sounds in the voice the channel has
   when it plays — the next note's, once the vector has moved on; a sample's
   tap is its own.
 - **Cost**: one write a note for each such word, in the ROM and on the chip —

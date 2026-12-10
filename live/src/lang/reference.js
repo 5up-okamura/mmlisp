@@ -394,7 +394,7 @@ export const REFERENCE = [
   {
     name: ':voice', aliases: ['voice', 'patch', 'kit', 'drum pattern', 'instrument'], cat: 'track', section: '§5.4', tracks: null,
     syntax: ':voice name  ·  :voice [name …]',
-    summary: 'A voice\'s name as a word: a def-fm, a def-pcm on a pcm track, a def-wave on a wave channel. A vector switches note by note, sending nothing for the voice already on. On FM a switch is the whole patch; a sample costs nothing.',
+    summary: 'A voice\'s name as a word: a def-fm, a def-pcm on a pcm track, a def-wave on a wave channel. A vector writes the name before each note, the voice already on too: words written on it since go back to the patch. On FM the driver writes only the registers that differ; a sample costs nothing.',
     insert: ':voice [kick hat]',
     example: '(def-fm bright init-fm :tl1 20)\n(def-fm dull init-fm :tl1 45)\n(fm1 :len 8 :voice [bright dull] c e g e)',
   },

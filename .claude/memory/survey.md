@@ -94,15 +94,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 - Proposal: Keep (ruled).
 - Check: Reproduced; ruled (targets.md:49).
 
-### lang-words 33 — :voice's vector only switches [driver-load]
-
-- Where: live/src/lang/compile/track.js:187-196, 217-227
-- Rule: A vector element is written as the word by hand would be.
-- Exception: An element naming the voice already on sends nothing; no + / *.
-- Evidence: Ruled: language-open.md 'an FM switch is ~48 writes ... Agreed, it stays'.
-- Check (2026-12-10, against the code): the ruling's cost does not hold on MMLispDRV. A VOICE_SET is change-only against the channel's registers (drv-player.js _applyPatch, mmlispseq.c apply_patch): at most 29 writes (7 an operator + $B0), and a voice already on writes only what a live edit moved — nothing when nothing did. What is left of the exception is its meaning (a patch's live edits stay), not the driver's load.
-- Proposal: Put to the user again with that: an element re-sends as the name written bare does (the rule), at 2 bytes a note in the stream and no writes when nothing moved.
-
 ### lang-words 34 — Taps have their own five words [driver-load]
 
 - Where: live/src/lang/compile/taps.js:17-25
