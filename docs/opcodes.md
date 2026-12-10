@@ -272,7 +272,12 @@ Notes:
   to the current value; MUL_VAL multiplies by it as an 8.8 factor (like
   PARAM_MUL; a slot of 256 is ×1). On target NOTE_SEMI (an inline `:semi $x`)
   FROM_VAL, ADD_VAL and a PARAM_SWEEP's slot ends are NOTE_PITCH's, each slot
-  read ×100: the slot holds semitones. Slot 0xFF = the built-in `$time` source (elapsed frames,
+  read ×100: the slot holds semitones. On a PCM point (LOOP_START … RANGE_LEN)
+  FROM_VAL and a PARAM_SWEEP's slot ends read the slot as milliseconds,
+  `(ms × k) >> 8` bytes with `k` the bytes a millisecond is at the image's
+  rate stamp, 8.8 (`stamp × 256 / 1000`, mmb.md §10) — one 16-bit multiply;
+  a point is not read back, so the compiler writes no ADD_VAL / MUL_VAL
+  there. Slot 0xFF = the built-in `$time` source (elapsed frames,
   low 16 bits); slots 0x00–0x0F are VAL_TABLE slots, seeded at START_TRACK and
   written by the host (`MMLisp_setVal`, driver.md §6.4).
 - **TEMPO_SWEEP** interpolates the tick increment over `len` frames.

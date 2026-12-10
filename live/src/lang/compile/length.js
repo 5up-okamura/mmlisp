@@ -294,29 +294,37 @@ export function denominatorTicks(n, signed = false) {
 // compile time: a `$value` is not one, nor a curve or a vector — which `:len`
 // alone holds, each note reading its length there (per-note.js). `signed`:
 // the length after a `+`, which may be one taken away (`-16`, `(- 0 8)`).
-export function resolveLengthNode(node, trackState, ctx, env, what, signed = false) {
+// `seconds`: the length as a time, for a sample's points, which the engine
+// places finer than a tick (lengthTokenSeconds) — the same values, the
+// tempo's ticks and the clock's frames taken to seconds.
+export function resolveLengthNode(node, trackState, ctx, env, what, signed = false, seconds = false) {
+  const bpm = trackState.currentTempo;
+  const tickSec = 60 / ((bpm || 120) * PPQN);
+  const ofTicks = (t) => (seconds ? t * tickSec : t);
+  const ofFrames = (f) => (seconds ? f / compileFrameHz : framesToTicks(f, bpm));
+  const ofToken = (v) => (seconds ? lengthTokenSeconds(v, bpm) : parseLengthToken(v, null, bpm));
   const denominator = (n) => {
     const t = denominatorTicks(n, signed);
     if (t === null)
       pushDiag(ctx.diagnostics, "error", "E_LENGTH_INVALID",
         `${what} takes a length, and ${Math.round(n)} is a denominator below 0`, nodeSrc(node) ?? ctx.src, ctx.trackName);
-    return t;
+    return t === null ? null : ofTicks(t);
   };
   const v = atomValue(node);
   if (node?.kind === "list" && node.bracket === "()") {
     const lv = evalLengthValue(node, env, ctx);
     if (lv) {
       if (lv.unit === "error") return null; // diagnostic already pushed
-      return lv.unit === "frame" ? framesToTicks(lv.value, trackState.currentTempo) : lv.value;
+      return lv.unit === "frame" ? ofFrames(lv.value) : ofTicks(lv.value);
     }
     if (isEvalHead(atomValue(node.items?.[0]))) {
       const n = evalScalarValue(node, env, ctx);
       return n === null ? null : denominator(n); // null: diagnostic already pushed
     }
   } else if (v !== null) {
-    const neg = signed && v.startsWith("-") ? parseLengthToken(v.slice(1), null, trackState.currentTempo) : null;
+    const neg = signed && v.startsWith("-") ? ofToken(v.slice(1)) : null;
     if (neg !== null) return -neg;
-    const t = parseLengthToken(v, null, trackState.currentTempo);
+    const t = ofToken(v);
     if (t !== null) return t;
     // A `let` name is never a length token (E_LET_NAME), so the two can't meet.
     if (lookupBound(env, v) !== undefined) {

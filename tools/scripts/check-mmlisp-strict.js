@@ -618,6 +618,34 @@ async function main() {
       expected: ["E_CURVE_FROM"],
     },
     {
+      label: "a sample point's + adds a length and its * a number, to the point where the track is",
+      src: "(def-pcm p :file \"/p.wav\" :loop-start 9ms :loop-end 30ms)\n(pcm1 p :mode loop :len 4 c :loop-start+ 3ms c :loop-len* 2 c :loop-start (linear :from 12ms :to 20ms :len 4) _ :loop-start+ 1ms c :pcm-start+ 8 c)",
+      sameAs: "(def-pcm p :file \"/p.wav\" :loop-start 9ms :loop-end 30ms)\n(pcm1 p :mode loop :len 4 c :loop-start 12ms c :loop-len 42ms c :loop-start (linear :from 12ms :to 20ms :len 4) _ :loop-start 21ms c :pcm-start 8 c)",
+      expected: [],
+    },
+    {
+      label: "a sample point reads a length as every length is read",
+      src: "(def-pcm p :file \"/p.wav\" :loop-start 9ms :loop-end 30ms)\n(pcm1 p :len 4 (let [n 8] :pcm-start (+ n 8) c :pcm-len (ticks 12) c :loop-len (frames 3) c :pcm-start n c))",
+      sameAs: "(def-pcm p :file \"/p.wav\" :loop-start 9ms :loop-end 30ms)\n(pcm1 p :len 4 :pcm-start 16 c :pcm-len 12t c :loop-len 3f c :pcm-start 8 c)",
+      expected: [],
+    },
+    {
+      label: "a $slot is a sample point itself: a value, a vector's element, a curve's end",
+      src: "(def-val x 5)\n(def-pcm p :file \"/p.wav\" :loop-start 9ms :loop-end 30ms)\n(pcm1 p :mode loop :len 4 :pcm-start $x c :pcm-start [8 $x] c c :loop-len (linear :from $x :to 20ms :len 4) c)",
+      expected: [],
+    },
+    {
+      label: "arithmetic on a sample point is the compiler's: no $slot in it, none on a point a slot wrote or the sample's end",
+      src: "(def-val x 5)\n(def-pcm p :file \"/p.wav\" :loop-start 9ms :loop-end 30ms)\n(pcm1 p :len 4 :pcm-start+ $x c :pcm-start (+ 8 $x) c :pcm-start $x :pcm-start+ 8 c :loop-start $x :loop-start (linear :to 9ms :len 4) c :pcm-end* 2 c :loop-len* (linear :to 2 :len 4) c)",
+      // (what the writer says, then what the pass over the track's points does)
+      expected: ["E_PARAM_VALUE", "E_PARAM_VALUE", "E_EVAL_TYPE", "E_PARAM_VALUE", "E_CURVE_FROM", "E_PARAM_VALUE"],
+    },
+    {
+      label: "a sample point takes no macro",
+      src: "(def-pcm p :file \"/p.wav\" :loop-start 9ms :loop-end 30ms)\n(pcm1 p (macro :loop-start [9ms 12ms]) c)",
+      expected: ["E_MACRO_TARGET"],
+    },
+    {
       label: "a :csm-rate curve with no :from sweeps from the rate running",
       src: "(fm3-csm :csm-rate 100 c :csm-rate (linear :to 200 :len 4) c)",
       sameAs: "(fm3-csm :csm-rate 100 c :csm-rate (linear 100..200 :len 4) c)",
@@ -813,8 +841,8 @@ async function main() {
     },
     {
       label: "a + / * a held word's reader refuses is said where it is written",
-      src: "(pcm1 kick c :pcm-start [0 16] :pcm-start+ 8)\n(fm1 c :shuffle [[1 2]] :shuffle+ 1)\n(def-pcm kick :file \"kick.wav\")",
-      expected: ["E_UNSUPPORTED_TARGET", "E_UNSUPPORTED_TARGET"],
+      src: "(pcm1 kick c :pcm-start [0 16] :pcm-start+ $x)\n(fm1 c :shuffle [[1 2]] :shuffle+ 1)\n(def-pcm kick :file \"kick.wav\")",
+      expected: ["E_PARAM_VALUE", "E_UNSUPPORTED_TARGET"],
     },
     {
       label: "a + / * on a held vector is on the vector, not on the value before it",

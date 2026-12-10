@@ -1106,6 +1106,30 @@ static int read_slot(const MMLSeq *s, uint8_t slot) {
   return s->val[slot & 0x0f];
 }
 
+/* The rate stamp of the engine image that plays this score (mmb.md §10). */
+static uint16_t pcm_stamp(const MMLSeq *s) {
+  static const uint16_t STAMP[2][4] = {
+    {MML_PCM_STAMP_1, MML_PCM_STAMP_1, MML_PCM_STAMP_2, MML_PCM_STAMP_3},
+    {MML_PCM_STAMP_PAL_1, MML_PCM_STAMP_PAL_1, MML_PCM_STAMP_PAL_2, MML_PCM_STAMP_PAL_3}};
+  return s->pcm_banked ? MML_BANKED_STAMPS[s->frame_hz == 50][s->pcm_voices ? s->pcm_voices - 1 : 0]
+                       : STAMP[s->frame_hz == 50][s->pcm_voices & 3];
+}
+
+/* A slot as a write's value, a `+`'s operand or a sweep's end, on the target
+ * written (opcodes.md §7): an inline :semi's is semitones, x100 onto the
+ * pitch (slot_target); a PCM point's is milliseconds, to the image's bytes
+ * (pcm_ms_k). Mirrors drv-player.js _slotOperand. */
+static uint8_t slot_target(uint8_t target) {
+  return target == T_NOTE_SEMI ? T_NOTE_PITCH : target;
+}
+static int slot_value(const MMLSeq *s, uint8_t target, uint8_t slot) {
+  int v = read_slot(s, slot);
+  if (target == T_NOTE_SEMI) return v * 100;
+  if (target_point(target))
+    return (int)(mml_mulu((uint16_t)clampi(v, 0, 0x7fff), s->pcm_ms_k) >> 8);
+  return v;
+}
+
 /* The logical current value of a target, for the read-modify-write PARAM_ADD
  * takes. Op-param fields mirror drv-player's _readParam: the family selects
  * the field, the low two bits the operator — reading state the sequencer
@@ -2374,16 +2398,14 @@ static void dispatch(MMLSeq *s, MMLTrack *t) {
         break;
       case OP_PARAM_SWEEP: {
         uint8_t curve = st[t->pc + 2], flags = st[t->pc + 3];
-        /* (an inline :semi's slot is semitones: x100, onto the pitch) */
-        int semi = st[t->pc + 1] == T_NOTE_SEMI ? 100 : 1;
-        uint8_t target = semi > 1 ? T_NOTE_PITCH : st[t->pc + 1];
+        uint8_t written = st[t->pc + 1], target = slot_target(written);
         /* Dynamic endpoints: flags bit1/bit2 mark from/to as slot ids in the
          * field's low byte, read live at dispatch (the note-on tier). */
         /* bit3: no :from — start where the parameter is now. */
         int from = (flags & 8) ? read_param(s, param_ch(t, target), target)
-                 : (flags & 2) ? read_slot(s, st[t->pc + 4]) * semi
+                 : (flags & 2) ? slot_value(s, written, st[t->pc + 4])
                                : (int16_t)rd16(st, t->pc + 4);
-        int to = (flags & 4) ? read_slot(s, st[t->pc + 6]) * semi
+        int to = (flags & 4) ? slot_value(s, written, st[t->pc + 6])
                              : (int16_t)rd16(st, t->pc + 6);
         int len = rd16(st, t->pc + 8);
         t->pc += 10;
@@ -2415,19 +2437,15 @@ static void dispatch(MMLSeq *s, MMLTrack *t) {
         break;
       }
       case OP_PARAM_FROM_VAL: {
-        uint8_t target = st[t->pc + 1];
-        int v = read_slot(s, st[t->pc + 2]);
-        /* An inline :semi's slot is semitones: x100, onto the pitch
-         * (opcodes.md §7); PARAM_ADD_VAL's the same. */
-        if (target == T_NOTE_SEMI) { target = T_NOTE_PITCH; v *= 100; }
+        uint8_t target = slot_target(st[t->pc + 1]);
+        int v = slot_value(s, st[t->pc + 1], st[t->pc + 2]);
         t->pc += 3;
         param_set(s, param_ch(t, target), target, v);
         break;
       }
       case OP_PARAM_ADD_VAL: {
-        uint8_t target = st[t->pc + 1];
-        int v = read_slot(s, st[t->pc + 2]);
-        if (target == T_NOTE_SEMI) { target = T_NOTE_PITCH; v *= 100; }
+        uint8_t target = slot_target(st[t->pc + 1]);
+        int v = slot_value(s, st[t->pc + 1], st[t->pc + 2]);
         t->pc += 3;
         param_set(s, param_ch(t, target), target,
                   read_param(s, param_ch(t, target), target) + v);
@@ -3049,6 +3067,9 @@ int mml_load(MMLSeq *s, const uint8_t *mmb, uint32_t len) {
    * every frame-counted number already arrives baked — but the increment it
    * starts from, before the score's own TEMPO_SET, has to be on that clock. */
   s->frame_hz = (uint8_t)((rd16(mmb, 6) & 2) ? 50 : 60);
+  /* The bytes a millisecond is at the image's rate, 8.8: a slot's PCM point
+   * (slot_value). Mirrors mmb.js pcmMsK. */
+  s->pcm_ms_k = (uint16_t)mml_divs((int32_t)pcm_stamp(s) << 8, 1000);
   const uint8_t *track_table = 0;
   uint32_t track_table_len = 0;
   for (uint16_t i = 0; i < section_count; i++) {
@@ -3160,11 +3181,8 @@ int mml_load_samples(MMLSeq *s, const uint8_t *bank, uint32_t len, uint32_t rom_
   /* The bank stamps the image rate its blobs were baked at (mmb.md §10). Baked
    * data is bound to that rate; under another the pitch is quietly wrong, so a
    * bank baked for a different engine image is refused here, not heard later. */
-  static const uint16_t STAMP[2][4] = {
-    {MML_PCM_STAMP_1, MML_PCM_STAMP_1, MML_PCM_STAMP_2, MML_PCM_STAMP_3},
-    {MML_PCM_STAMP_PAL_1, MML_PCM_STAMP_PAL_1, MML_PCM_STAMP_PAL_2, MML_PCM_STAMP_PAL_3}};
   if ((rd16(bank, 2) & 0x8000) != (s->pcm_banked ? 0x8000 : 0)) return -3;
-  if ((rd16(bank, 2) & 0x7fff) != (s->pcm_banked ? MML_BANKED_STAMPS[s->frame_hz == 50][s->pcm_voices ? s->pcm_voices-1 : 0] : STAMP[s->frame_hz == 50][s->pcm_voices & 3])) return -3;
+  if ((rd16(bank, 2) & 0x7fff) != pcm_stamp(s)) return -3;
   if (len && 4 + (uint32_t)n * MML_SAMPLE_ENTRY > len) return -2;
   if (n > 256 || (s->pcm_banked && ((rom_base & 0x7fff) || (len && (len & 0x7fff))))) return -2;
   const uint32_t blobs = s->pcm_banked ? 0x8000 : 4 + (uint32_t)n * MML_SAMPLE_ENTRY;

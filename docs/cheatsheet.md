@@ -231,7 +231,9 @@ Four points, as lengths or curves, on the def and the track:
 range (`:pcm-*`) once; `:mode loop` plays from `:pcm-start`, repeats the loop
 (`:loop-*`, default: the whole range) while held, and runs on to `:pcm-end`
 after its note-off; `:mode gate` plays the range once and is cut at the gate.
-`…-len` keeps the length when its start moves.
+`…-len` keeps the length when its start moves. On a track a point also takes
+`+` (a length) and `*` (a number) on the point where it is, and a `$slot` as
+the point itself in milliseconds (`:pcm-start $scrub`); no macro.
 
 A note's pitch picks a resampled copy, baked into the sample bank — only what
 the score plays is baked; a bank past 32 KB goes multi-bank on its own

@@ -709,7 +709,7 @@ export function compileChannelBody(
               }
               if (isPcmPoint(target)) {
                 writePcmPoint(target, val, op, items[i], trackState, push,
-                  diagnostics, nodeSrc(node), trackName, evalEnv);
+                  diagnostics, nodeSrc(node), trackName, evalEnv, vals);
                 break;
               }
               const writtenFrom = events.length;

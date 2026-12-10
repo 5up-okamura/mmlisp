@@ -14,8 +14,9 @@
   levels declined (2026-10-21).
 - **The Z80 keeps writing the YM** (a Z80-only driver some day).
 - **Work margin to the edge**: a mis-costed slot runs flat, never crashes.
-- **Loop points are times**, changeable per note and by curves; `:mode` is
-  sticky. The four points' names are the user's (`:pcm-start` …; `:span`
+- **Loop points are times**, changeable per note, by curves, by `+` / `*`
+  (the compiler's) and by a `$slot` in milliseconds; no macro
+  (language-open.md). `:mode` is sticky. The four points' names are the user's (`:pcm-start` …; `:span`
   rejected). A baked reverse rejected.
 - **fm6 and the PCM take fm6 in turn** (the user, 2026-11-10; it was the DAC
   all song): a PCM note turns `$2B` on, an fm6 key-on off; the engine is told

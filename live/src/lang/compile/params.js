@@ -2,27 +2,28 @@
 // expression), a set, a :snap, a :vel sensitivity, an LFO table, a PCM
 // point.
 
-import { parseCurveSpec, makeEvalCtx } from "./curves.js";
+import { parseCurveSpec, makeEvalCtx, compileTimeScalar } from "./curves.js";
 import { pushDiag, atomValue, parseNumberLike, nodeSrc } from "./diag.js";
 import { targetDiag, canonicalTarget, symbolsOf, isFractional, opSuffix } from "./keywords.js";
 import { wordOf } from "../../ir/words.js";
-import { lengthTokenSeconds, framesToTicks } from "./length.js";
+import { lengthTokenSeconds, framesToTicks, resolveLengthNode } from "./length.js";
 import { sampleCurveUnit } from "../../ir/curves.js";
-import { lookupBound, evalValue } from "../mmlisp-eval.js";
+import { lookupBound, evalValue, readsSlot } from "../mmlisp-eval.js";
 
 // A sample point's curve with no :from starts at the point where the track
-// is (§11), which only the track's whole run of events says: the note that
-// hears the curve start, and the writes before it. So writePcmPoint leaves
-// the :from out and marks the event (`args.now`), and this pass over the
-// track's events fills it in — the driver's voice model (pcm-voices.js start
-// / pointParam) in seconds as heard: the track's own writes (a sweep where
-// it has got to) laid over the def-pcm's points of that note's sample, which
-// are time in the sample and so divide by the note's rate (§16). The note is
-// the one that starts where the curve does, else the one before it, else the
-// first there is. A point that is the sample's end has no value here — the
-// compiler does not read the sample — and is E_CURVE_FROM.
+// is (§11), and a `+` / `*` is arithmetic on it — which only the track's
+// whole run of events says: the note that hears the write, and the writes
+// before it. So writePcmPoint leaves the value out and marks the event
+// (`args.now`), and this pass over the track's events fills it in — the
+// driver's voice model (pcm-voices.js start / pointParam) in seconds as
+// heard: the track's own writes (a sweep where it has got to) laid over the
+// def-pcm's points of that note's sample, which are time in the sample and
+// so divide by the note's rate (§16). The note is the one that starts where
+// the write is, else the one before it, else the first there is. A point the
+// compiler does not know — the sample's own end, which it does not read, or
+// one a `$slot` wrote — has no value here: E_CURVE_FROM, a `+` / `*` E_PARAM_VALUE.
 export function resolvePcmPointNow(events, sampleDefs, diagnostics, trackName) {
-  const isPoint = (ev) => (ev.cmd === "PARAM_SET" || ev.cmd === "PARAM_SWEEP") && /^(?:RANGE|LOOP)_/.test(ev.args?.target ?? "");
+  const isPoint = (ev) => /^PARAM_(?:SET|SWEEP|FROM_VAL)$/.test(ev.cmd) && /^(?:RANGE|LOOP)_/.test(ev.args?.target ?? "");
   if (!events.some((ev) => isPoint(ev) && ev.args.now)) return;
   const notes = events.filter((ev) => ev.cmd === "PCM_NOTE_ON");
   const hearing = (tick) => notes.find((n) => n.tick === tick) ?? notes.findLast((n) => n.tick < tick) ?? notes[0];
@@ -57,30 +58,38 @@ export function resolvePcmPointNow(events, sampleDefs, diagnostics, trackName) {
     };
     const { now } = ev.args;
     delete ev.args.now;
-    const key = ev.cmd === "PARAM_SET" ? "value" : "from";
+    const key = ev.cmd === "PARAM_SWEEP" ? "from" : "value";
     if (now && ev.args[key] === undefined) {
       const v = pointNow();
       if (v === null)
-        pushDiag(diagnostics, "error", "E_CURVE_FROM",
-          `${now.keyword}'s curve with no :from starts at the point now, which is the sample's end here — the compiler does not read the sample: write its :from`,
+        pushDiag(diagnostics, "error", now.op ? "E_PARAM_VALUE" : "E_CURVE_FROM",
+          `${now.keyword}${now.op ? " is arithmetic on" : "'s curve with no :from starts at"} the point now, which the compiler does not know here — ` +
+            `the sample's own end, or a $slot's value: write ${now.op ? "the point itself" : "its :from"}`,
           ev.src, trackName);
-      ev.args[key] = v ?? 0;
+      ev.args[key] = Math.max(0, now.op === "+" ? (v ?? 0) + now.by : now.op === "*" ? (v ?? 0) * now.by : v ?? 0);
     }
-    // The write, kept: an …_END or …_LEN is the bound its pair keeps from then on.
-    o[target] = ev.cmd === "PARAM_SET" ? { value: Number(ev.args.value) } : { sweep: {
-      tick: ev.tick, from: Number(ev.args.from), to: Number(ev.args.to), len: now?.ticks ?? 1,
-      curve: ev.args.curve, params: ev.args.params, loop: ev.args.loop,
-    } };
+    // The write, kept: an …_END or …_LEN is the bound its pair keeps from
+    // then on. A slot's value is the driver's (NaN: not known here).
+    const known = (k) => (ev.args.dyn?.[k] != null ? NaN : Number(ev.args[k]));
+    o[target] = ev.cmd === "PARAM_FROM_VAL" ? { value: NaN }
+      : ev.cmd === "PARAM_SET" ? { value: Number(ev.args.value) } : { sweep: {
+        tick: ev.tick, from: known("from"), to: known("to"), len: now?.ticks ?? 1,
+        curve: ev.args.curve, params: ev.args.params, loop: ev.args.loop,
+      } };
     const kind = target.endsWith("_END") ? "END" : target.endsWith("_LEN") ? "LEN" : null;
     if (kind) o[target.startsWith("RANGE_") ? "rKind" : "lKind"] = kind;
   }
 }
 
-// A PCM point (`:pcm-start` …) is a length
-// everywhere: the literal, and both ends of a curve. The IR carries SECONDS;
-// the exporter turns them into the engine's byte offsets at the image's rate
-// (driver.md §5). Events go out through `push(cmd, args)`.
-export function writePcmPoint(target, keyword, op, valueNode, trackState, push, diagnostics, src, trackName, env = null) {
+// A PCM point (`:pcm-start` …) is a length everywhere: the value, a `+`'s
+// operand and both ends of a curve (a `*`'s is a number). The IR carries
+// SECONDS; the exporter turns them into the engine's byte offsets at the
+// image's rate (driver.md §5). A `$slot` is the point itself, in
+// milliseconds (§8): the value, or a curve's end. Arithmetic is the
+// compiler's, on the point where the track is (resolvePcmPointNow) — the
+// driver does not read a point back, so a slot takes no part in it. Events
+// go out through `push(cmd, args)`.
+export function writePcmPoint(target, keyword, op, valueNode, trackState, push, diagnostics, src, trackName, env = null, vals = null) {
   // A sample part's word, so it reaches here on a sample track (keywords.js wordLacks).
   const t = trackState.target;
   if (trackState.part.points === false) {
@@ -88,11 +97,6 @@ export function writePcmPoint(target, keyword, op, valueNode, trackState, push, 
     targetDiag(diagnostics, "error",
       `${keyword}: on ${t.name} ${trackState.head} plays the ${trackState.part.label} sounds, which have no range or loop${takers.length ? `; ${takers.join(" or ")} takes it` : ""}`,
       src, trackName);
-    return;
-  }
-  if (op) {
-    pushDiag(diagnostics, "error", "E_UNSUPPORTED_TARGET",
-      `${keyword} takes a length, so '${op}' has no meaning on it`, src, trackName);
     return;
   }
   // A part whose loop is its range (the 2A03's DMC, `loopIsRange`).
@@ -103,7 +107,7 @@ export function writePcmPoint(target, keyword, op, valueNode, trackState, push, 
     return;
   }
   const secOf = (tok) => lengthTokenSeconds(tok, trackState.currentTempo);
-  const rangeCurve = parseCurveSpec(valueNode, diagnostics, src, trackName, true, secOf, env);
+  const rangeCurve = op ? null : parseCurveSpec(valueNode, diagnostics, src, trackName, false, secOf, env);
   if (rangeCurve) {
     // A curve with no :from starts at the point where the track is, which
     // resolvePcmPointNow fills in; `now` is that pass's, and it takes it off.
@@ -115,20 +119,35 @@ export function writePcmPoint(target, keyword, op, valueNode, trackState, push, 
       targetDiag(diagnostics, "warning",
         `${keyword}: the ${trackState.part.label} reads its range at each note's key-on, so a curve is read as its start`,
         src, trackName);
-      push("PARAM_SET", { target, value: rangeCurve.from, now });
+      if (rangeCurve.dyn?.from != null) push("PARAM_FROM_VAL", { target, src: rangeCurve.dyn.from });
+      else push("PARAM_SET", { target, value: rangeCurve.from, now });
       return;
     }
     push("PARAM_SWEEP", { target, ...rangeCurve, now });
     return;
   }
   const rawVal = atomValue(valueNode);
-  const sec = secOf(rawVal);
-  if (sec === null) {
-    pushDiag(diagnostics, "error", "E_PCM_RANGE_LENGTH",
-      `${keyword} needs a length (300ms, 16, 8., 6t, 3f): got ${rawVal}`, src, trackName);
+  if (readsSlot(valueNode, env)) {
+    if (!op && rawVal?.startsWith("$"))
+      push("PARAM_FROM_VAL", { target, src: resolveValRef(rawVal, vals, diagnostics, trackName, src) });
+    else
+      pushDiag(diagnostics, "error", "E_PARAM_VALUE",
+        `${keyword} takes a $slot as the point itself, in milliseconds (${opSuffix(keyword).stem} $x): ` +
+          `arithmetic on a point is the compiler's, and the driver does not read a point back`,
+        src, trackName);
     return;
   }
-  push("PARAM_SET", { target, value: sec });
+  if (op && parseCurveSpec(valueNode, null, src, trackName, false, secOf, env)) {
+    pushDiag(diagnostics, "error", "E_EVAL_TYPE",
+      `${keyword} needs a ${op === "*" ? "number" : "length"}; a curve has no '${op}' form`, src, trackName);
+    return;
+  }
+  // A `*`'s operand is a number; any other value a length (§7.4).
+  const v = op === "*"
+    ? compileTimeScalar(valueNode, rawVal, op, env, keyword, diagnostics, trackName, src, null)
+    : resolveLengthNode(valueNode, trackState, makeEvalCtx(diagnostics, trackName, src), env, keyword, op === "+", true);
+  if (v === null) return;
+  push("PARAM_SET", op ? { target, now: { keyword, op, by: v } } : { target, value: v });
 }
 
 // Resolve a `$name` value/operand to a source id: "$time" (built-in) or a

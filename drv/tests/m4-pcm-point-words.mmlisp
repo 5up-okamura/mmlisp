@@ -1,0 +1,29 @@
+; M4 gate: a sample's points written every way a word is (docs/language.md
+; §16) — the range and the loop, each a value, a `+` / `*` on the point where
+; the track is, a $slot's milliseconds, and a sweep whose end a slot gives.
+;
+; What this locks:
+;   - a `+` / `*` is the compiler's: the point now (the def's, the track's own
+;     write, a sweep where it has got to) and the operand, one PARAM_SET
+;   - a slot is the point itself in milliseconds, which the driver takes to
+;     the image's bytes (slot_value) and the preview by the same rule — as a
+;     value (PARAM_FROM_VAL), a vector's element and a sweep's :from / :to
+;   - the score moving the slot between notes (:ms), read where the point is
+;     written, not under the note
+(def-score :pcm-voices 1)
+(def-val ms 120 0..2000 :public)
+(def-pcm voice :file "pcmbank.wav" :loop-start 200ms :loop-len 100ms)
+(pcm1 voice :mode loop :tempo 120 :oct 4 :len 4 :vel 15
+  c
+  :loop-start+ 50ms c
+  :loop-len* 0.5 c
+  :loop-start $ms c
+  :ms 300 :loop-len $ms c
+  :loop-end 700ms :loop-end+ -100ms c
+  :loop-start (linear :from $ms :to 100ms :len 4) c
+  :ms 40 :loop-len (linear :from 100ms :to $ms :len 4) c
+  :mode shot
+  :pcm-start $ms :pcm-len 200ms c
+  :pcm-start 100ms :pcm-start+ 16 :pcm-end $ms c
+  :ms 500 :pcm-end $ms :pcm-start [0ms $ms 32] c c c
+  :pcm-len 150ms :pcm-len* 2 c)

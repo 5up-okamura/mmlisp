@@ -26,12 +26,32 @@
 - **A word the compiler reads on takes no `$slot`** (2026-12-09; words.js
   `compiled`): `:vel` `:oct` the gate `:len`, `:tempo` `:shuffle`
   `:shuffle-base` `:seed` `:csm-rate`. Not "the driver reads nothing new" —
-  a driver read of VEL or GATE is one branch — but what reads the value at
-  compile: taps' and velocity macros' levels, `:wait key-off` and the :prio
-  layers' spans, range checks, the tick clock. A slot there is either a
+  PARAM_FROM_VAL already reaches GATE (0..8 eighths) and VEL (as a host's
+  write, at once) — but what reads the value at compile, each checked in
+  the code 2026-12-10: a tap's level (taps.js `tap.vel`) and a velocity
+  macro's `+` / `*` (notes.js makeNoteArgs); `:wait key-off` (layers.js
+  keyOffTick), the :prio layers' spans (prioNoteSpan) and a tap's gate;
+  `:oct` is the note's number, and a driver offset would be `:pitch`'s one
+  (PARAM_FROM_VAL NOTE_SEMI writes NOTE_PITCH); `:csm-rate` is Hz the
+  export turns into Timer A's period (opcodes.md §6: Hz never reaches the
+  driver); the rest are the tick clock. A slot there is either a
   run-time twin of each in the driver or a word that loses them under a
   slot. `:vol $x` and `:semi $x` are the slot's level and transposition.
-  Reopen `:vel $x` alone only with a use `:vol $x` does not serve.
+  The line (the user, 2026-12-10): a slot reaches a value the driver holds,
+  not one the compiler uses up — so no word is weighed for its use. `:vel
+  $x` stays refused: the user ruled it needs nothing (a level at the next
+  key-on is a small use for a second level path).
+- **A sample point's `$slot` is milliseconds** (the user, 2026-12-10): the
+  value, a vector's element, a curve's end; bytes would change meaning
+  with the PCM voice count. One 16-bit multiply in the driver (mmb.js
+  pcmMsBytes ≡ mmlispseq.c slot_value). Arithmetic with a slot is refused:
+  read_param has no point, and reading one back is the compiler's now-pass
+  (params.js resolvePcmPointNow) written again in C, drv-player and the
+  preview. A point's `+` / `*` of numbers is that pass's, at compile.
+- **A sample point takes no macro** until the note-on takes a macro's first
+  step generally (survey driver 28): PCM_NOTE_ON sends the START before
+  macro_trigger, and param_set_ex's point branch keeps a macro's write for
+  the next notes (no `force` guard) — checked in mmlispseq.c 2026-12-10.
 
 ## Flow and the stream's limits (ruled 2026-12-02/03; language.md §13)
 
@@ -101,7 +121,8 @@ position only where the driver's shape refuses it. Rulings from the talk:
   stays: it is the suffix.
 - **`:voice` is the name as a word; its vector only switches** (the voice
   already on is not re-sent): an FM switch is ~48 writes, and the rule is
-  there to keep the driver's work light. Agreed — it stays.
+  there to keep the driver's work light. Agreed — it stays. (2026-12-10:
+  the cost was not checked then and does not hold — survey lang-words 33.)
 - **Randomness is chosen, not rolled each play**: every draw is
   deterministic; `:seed` is how a composer picks.
 - **Draw streams are per track; a macro's table seed is not.** The

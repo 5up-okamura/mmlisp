@@ -1228,6 +1228,8 @@ host write ends the score's sweep of that slot.
   (`:tempo`, `:shuffle`, `:shuffle-base`, `:seed`, `:csm-rate`) — take a
   number, a `let` name, an expression, a curve or a vector, and a `$` in
   any of them is `E_VALUE_COMPILE_TIME`.
+- A slot's number is the word's own unit — `:tl1`'s steps, `:semi`'s
+  semitones — and a sample point's (`:pcm-start $x`, §16) is milliseconds.
 - `$time` is built in: elapsed frames since playback started — the machine's
   refreshes, 60 a second and 50 on PAL (§4) — read-only.
 - An undefined `$name` raises `E_VAL_UNDEFINED`.
@@ -1973,8 +1975,9 @@ and arithmetic on a curve shifts its start — so those need the `:from`
 written (`E_CURVE_FROM`), as does a curve in a note word's `+` / `*` (it is
 laid over the value now, not started at it), a gate curve of another kind
 than the gate holds (`:gate` while it holds a ratio), and a point's curve
-where the point is the sample's end (an end neither the def nor the track
-wrote: the compiler does not read the sample). The one macro curve that may leave
+where the compiler does not know the point: the sample's end (an end neither
+the def nor the track wrote: the compiler does not read the sample), or one a
+`$slot` wrote. The one macro curve that may leave
 it out is a release's (§10): the driver reads where the macro is at the
 key-off.
 
@@ -2662,6 +2665,26 @@ track wrote, or the def's point as the note starting there plays it (the
 note before, where the curve starts on a rest) — but not at an end that is
 the sample's own, which the compiler does not read.
 
+A point is written as any length is (§7.4): a token, `(ticks …)` /
+`(frames …)`, an expression or a `let` name, whose number is a note
+denominator. `+` adds a length to the point where the track is, and `*`
+multiplies it by a number — `:loop-start+ 20ms`, `:loop-len* 0.5` — the
+point a curve with no `:from` would start at, so the compiler writes the
+result as the point itself. A `$slot` (§8) is the point itself, **in
+milliseconds**: as the value, a vector's element, or a curve's `:from` /
+`:to`, read where the point is written.
+
+```lisp
+(def-val scrub 0 0..2000 :public)                   ; the game moves the start, in ms
+(pcm1 pad :len 8 (x 16 :pcm-start $scrub c))
+```
+
+Arithmetic on a point is the compiler's, so a slot takes no part in it —
+`:pcm-start+ $x`, `:pcm-start (+ 100ms $x)` are `E_PARAM_VALUE`: the driver
+does not read a point back. Nor is there arithmetic on a point the compiler
+does not know — one a slot wrote, or the sample's own end (`E_PARAM_VALUE`;
+a curve with no `:from` there is `E_CURVE_FROM`).
+
 Limits worth knowing:
 
 - **The engine rounds the points to 16 bytes** — 1.11 ms at `pcm-voices 1`,
@@ -2677,7 +2700,10 @@ Limits worth knowing:
   recording, so a point stays where you set it however the note transposes. On
   a track it is time as you HEAR it, so `:loop-len 16` is a 16th note at every
   pitch. At C4 the two coincide.
-- A point written on a track that is not a length is `E_PCM_RANGE_LENGTH`;
+- A point takes no `(macro …)` (`E_MACRO_TARGET`): a note starts before its
+  macro's first step. A vector gives each note its own point (`:pcm-start
+  [0ms 80ms]`, §5.4), and a curve moves one in time.
+- A point written on a track that is not a length is `E_LENGTH_INVALID`;
   one on a channel other than `pcm1`–`pcm3` is `E_UNSUPPORTED_TARGET`.
 
 ### Effects

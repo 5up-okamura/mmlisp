@@ -27,7 +27,7 @@
 
 import { VEL_FINE } from "../../ir/levels.js";
 import { sampleCurveUnit } from "../../ir/curves.js";
-import { clampForTarget } from "../../ir/words.js";
+import { clampForTarget, isPcmPoint } from "../../ir/words.js";
 import { pushDiag, atomValue } from "./diag.js";
 import { canonicalTarget, opSuffix } from "./keywords.js";
 import { framesToTicks, ticksToFrames, resolveCurveHold, denominatorTicks, WHOLE_TICKS } from "./length.js";
@@ -407,6 +407,8 @@ export function endWriting(trackState, stem) {
 }
 
 const INT = /^-?\d+$/;
+// A word whose value is a length: a number there is a note denominator.
+const isLength = (stem) => stem === ":shuffle-base" || isPcmPoint(canonicalTarget(stem));
 
 // A key-on: each such word is written its value now (`trackState.writeWord`,
 // the track's own reading of `:word element` — track.js). What it holds is
@@ -432,7 +434,7 @@ function writeKeyOn(trackState) {
         if (!at) { // the value itself, the word's own vector's or not
           at = terms[0];
           value = element;
-        } else if (at === terms[0] && t.op === "+" && stem !== ":shuffle-base" && INT.test(atomValue(value) ?? "") && INT.test(atomValue(element) ?? "")) {
+        } else if (at === terms[0] && t.op === "+" && !isLength(stem) && INT.test(atomValue(value) ?? "") && INT.test(atomValue(element) ?? "")) {
           // (A length's `+` adds a length, not to its denominator: written
           // one after the other, below.)
           value = { ...value, value: String(clampForTarget(canonicalTarget(stem), Number(value.value) + Number(element.value))) };

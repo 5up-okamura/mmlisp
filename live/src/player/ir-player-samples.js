@@ -9,7 +9,7 @@ import { pitchToMidi } from "../ir/pitch.js";
 import { isPcmPoint } from "../ir/words.js";
 import { levelOffset, levelSteps, levelGain, VOL_UNITY } from "../ir/levels.js";
 import { KEY_ORDER_EPS_SECS } from "../ir/timing.js";
-import { sweepFrameAsWritten } from "../driver/mmb.js";
+import { sweepFrameAsWritten, pcmMsBytes, pcmBankStamp } from "../driver/mmb.js";
 import { engineImage } from "../driver/engine-images.js";
 import { ROM_SOUND_SEC } from "../machine/chips/rhythm-rom.js";
 import { PCM8_RATE, PCM8_VOICES } from "../machine/chips/msm6258.js";
@@ -23,6 +23,7 @@ function rangeWords(st, loop = true) {
   const w = (o, k, other) => ({
     read: () => st[o]?.[k] ?? 0,
     write: (v) => { (st[o] ??= {})[k] = Number(v); if (other) st[o][other] = null; },
+    slot: (ms) => ms / 1000, // a $slot's point is milliseconds (language.md §8)
   });
   return {
     RANGE_START: w("range", "start"), RANGE_END: w("range", "end", "len"), RANGE_LEN: w("range", "len", "end"),
@@ -174,9 +175,15 @@ export const sampleMethods = {
   // A point, from the IR's seconds to the engine's byte offset — the
   // same multiply and clamp the MMB exporter applies (export-mmb.js
   // targetValue), at the rate of the image the score names.
+  _pcmRate() {
+    return this._pcmBankRate ?? engineImage(Math.max(1, this._ir?.metadata?.pcmVoices ?? 1), this._ir?.metadata?.frameHz).rateHz;
+  },
   _pcmLoopBytes(sec) {
-    const rate = this._pcmBankRate ?? engineImage(Math.max(1, this._ir?.metadata?.pcmVoices ?? 1), this._ir?.metadata?.frameHz).rateHz;
-    return Math.max(0, Math.min(PCM_LOOP_MAX, Math.round(Number(sec ?? 0) * rate)));
+    return Math.max(0, Math.min(PCM_LOOP_MAX, Math.round(Number(sec ?? 0) * this._pcmRate())));
+  },
+  _pcmSlotSec(ms) {
+    const rate = this._pcmRate();
+    return pcmMsBytes(ms, pcmBankStamp(rate)) / rate;
   },
 
   // A PCM voice's word (the Mega Drive's; its fader is every track's,
@@ -202,6 +209,8 @@ export const sampleMethods = {
         this._pcmEv(t, { kind: "point", voice, target, value: this._pcmLoopBytes(v) });
       },
       sweep: (ev, when) => this._schedulePcmLoopSweep(voice, ev, when),
+      // A $slot's milliseconds, as the driver takes them to bytes (mmb.js pcmMsBytes).
+      slot: (ms) => this._pcmSlotSec(ms),
     };
     return null;
   },
@@ -819,7 +828,7 @@ export const sampleMethods = {
   _schedulePcmLoopSweep(voice, ev, when) {
     const a = ev.args ?? {};
     const target = (a.target ?? "").toUpperCase();
-    const df = this._curveFields(a, when);
+    const df = this._curveFields(a, when, (ms) => this._pcmSlotSec(ms));
     const from = this._pcmLoopBytes(df.from), to = this._pcmLoopBytes(df.to);
     const len = this._sweepLen(a, when), loop = !!a.loop;
     this._runSweep(this._slotKey(ev, target), SWEEP, {

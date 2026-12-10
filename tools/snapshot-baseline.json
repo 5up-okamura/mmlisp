@@ -1663,6 +1663,22 @@
   "vgm": "7d5b4e0e4df9a576",
   "mid": "e733ce10fcb56486"
  },
+ "drv/tests/m4-pcm-point-words.mmlisp": {
+  "diagnostics": "ab77988e1a526bf3",
+  "ir": "e9a5bf722f3c8ed6",
+  "regs": "b2019eb137d5690b",
+  "mmb": "f727b17e2d68680b",
+  "vgm": "08f714acdb9b706e",
+  "mid": "995f5e4e16930fd1"
+ },
+ "drv/tests/m4-pcm-point-words.mmlisp @pal": {
+  "diagnostics": "ab77988e1a526bf3",
+  "ir": "6b9f0e4a7acaa56a",
+  "regs": "08aaa12803d4b360",
+  "mmb": "2b5a718a464d041d",
+  "vgm": "bbe3196333ea71e3",
+  "mid": "995f5e4e16930fd1"
+ },
  "drv/tests/m4-prio-loop.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "818a7c530a1d30ca",

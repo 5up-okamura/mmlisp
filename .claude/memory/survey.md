@@ -58,15 +58,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 
 - midi-plan.js takes a note's mask at its on (`lineAt(snap, n.on)`) and scales its bends by the range then: a `:snap` or `:bend-range` moved under a sounding note (an inline write, a sweep, a macro's later step) does not move that note's bend, where the chip players move the sounding note at once (language.md §5.3).
 
-### lang-words 27 — PCM points take no +, *, $slot or macro [driver-load]
-
-- Where: live/src/lang/compile/params.js:25-29, 53-59;  live/src/lang/compile/keywords.js:94-109
-- Rule: A word takes arithmetic, a slot and a macro.
-- Exception: Length value, vector, curve and none only; `:pcm-start $x` reports E_PCM_RANGE_LENGTH ('needs a length').
-- Evidence: A point is seconds in the IR, turned into the engine's byte offsets at export (driver.md §5, params.js:11-14). pcm.md: 'Loop points are times, changeable per note and by curves' is the ruled extent.
-- Proposal: Keep (ruled in pcm.md).
-- Check: `:pcm-start+ 8` (E_UNSUPPORTED_TARGET) and `(macro :pcm-start …)` (E_MACRO_TARGET) reproduced; `$x` read from the code (params.js:53-58). pcm.md:17 is the ruling.
-
 ### lang-words 29 — Compile rounds a literal except for two targets, against ranges.js's stated policy [history]
 
 - Where: live/src/ir/words.js (`fractional`: ENV_RATE, PAN);  live/src/lang/compile/params.js:207;  live/src/lang/compile/macros.js:321;  live/src/ir/ranges.js:12-19
@@ -109,8 +100,8 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 - Rule: A vector element is written as the word by hand would be.
 - Exception: An element naming the voice already on sends nothing; no + / *.
 - Evidence: Ruled: language-open.md 'an FM switch is ~48 writes ... Agreed, it stays'.
-- Proposal: Keep (ruled).
-- Check: Ruled (language-open.md).
+- Check (2026-12-10, against the code): the ruling's cost does not hold on MMLispDRV. A VOICE_SET is change-only against the channel's registers (drv-player.js _applyPatch, mmlispseq.c apply_patch): at most 29 writes (7 an operator + $B0), and a voice already on writes only what a live edit moved — nothing when nothing did. What is left of the exception is its meaning (a patch's live edits stay), not the driver's load.
+- Proposal: Put to the user again with that: an element re-sends as the name written bare does (the rule), at 2 bytes a note in the stream and no writes when nothing moved.
 
 ### lang-words 34 — Taps have their own five words [driver-load]
 
@@ -356,14 +347,13 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: Make it the one readConstNumber. Delete parseGateFamily's ratio branch.
 - Check: Confirmed: `:gate-ratio 0.5abc` → g24.
 
-### lang-forms 24 — Only PCM's range points have a separate length reader [chip]
+### lang-forms 24 — A def-pcm's points have a length reader of their own [copy]
 
-- Where: live/src/lang/compile/params.js:40-58 (E_PCM_RANGE_LENGTH), live/src/lang/mmlisp2ir.js:220-292 (E_SAMPLE_RANGE), live/src/lang/compile/length.js:58-69
-- Rule: A length is the same everywhere (§7.4, resolveLengthNode: a token, (ticks …), an expression, a let name).
-- Exception: :pcm-start and the like are tokens only (lengthTokenSeconds). A musical length inside a def is made seconds at the song's opening tempo (120 if none) and does not follow later tempos.
-- Evidence: length.js:58-61: a tick is 5.2 ms at 120 BPM, and the engine can place a 1.11 ms loop, so it cannot go through ticks. Not taking an expression is the unbuilt half.
-- Proposal: Add a mode to resolveLengthNode that returns seconds and make one reader. Keep the def's fixed tempo (a def is read before the tracks).
-- Check: Confirmed at length.js:58-61 and params.js:36-58.
+- Where: live/src/lang/mmlisp2ir.js (E_SAMPLE_RANGE), live/src/lang/compile/defs.js:67, live/src/lang/compile/length.js lengthTokenSeconds
+- Rule: A length is the same everywhere (§7.4, resolveLengthNode — a track's point reads there since 2026-12-10, in its seconds mode).
+- Exception: A def-pcm's :pcm-start … :loop-len, and an inline curve's :from / :to on a point, are tokens only (lengthTokenSeconds): no (ticks …), expression or let name. A musical length inside a def is made seconds at the song's opening tempo (120 if none) and does not follow later tempos.
+- Evidence: A def is read before the tracks, so it has no track tempo; not taking an expression is the unbuilt half.
+- Proposal: Read a def's points through resolveLengthNode's seconds mode with the opening tempo. Keep the def's fixed tempo.
 
 ### lang-forms 25 — A sample's :mode symbols are hard-coded in the code [copy]
 
@@ -1502,6 +1492,14 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Exception: The coalescing rule needs 36 operator params + ALG/FB = 38 (mmb-voices.js:18-27). Slot-fed macro params are baked to the slot's init, not dropped (export-mmb.js:527-548). The :826 comment contradicts driver.md §7.1; :1665 is a SAMPLE_BANK heading left above buildMacroTable; planVoices has no channel test.
 - Evidence: The cited lines against each other.
 - Proposal: Rewrite the five passages in place; no code change.
+
+### driver 28 — A note-on before its macros' first step: five special cases, and base/live written per channel kind [copy]
+
+- Where: drv/68k/mmlispseq.c restore_level_base (489), onset_pitch (2047), note_on's and OP_PCM_NOTE_ON's `if (s->sub > 0) step_channel_macros` (2137, 2535), step_channel_macros' PCM `started` juggling (1711), param_set_ex's twelve `if (!force)` (843–1021); their mirrors in drv-player.js (_restoreLevelBase, _onsetPitch, _paramSet) and the preview (ir-player `regs.vel = noteVel`).
+- Rule: A macro's first step is the note's (driver.md §13.1); a macro moves the live value and leaves the score's.
+- Exception: The frame is note-on (which writes level, pitch, the PCM START) and then the macro step, so each thing a note-on writes peeks the first sample its own way: VEL / VOL, the pitch macros, the pitch sweep; a note past sub-tick 0 steps on the spot; a PCM retrigger hides `started`. A PCM point has neither the peek nor the `force` guard, which is why a point takes no macro (language-open.md). The base/live split is one `if (!force) base = live` per channel kind and word.
+- Evidence: Read in the C 2026-12-10 (the user asked why the level peek is its own code).
+- Proposal (a guess — not prototyped): make the first step part of the note-on — set the note's state, step the channel's macros into it, then write once and key on — and hold base/live in one place. It changes the order of writes inside a frame, so drv-player, the preview and every baseline move with it: a design to agree before building. A point's macro then falls under the one rule.
 
 ## import
 

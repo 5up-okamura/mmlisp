@@ -477,3 +477,10 @@ export function pcmBakeRateAt(note, rateHz) {
 }
 /** The stamp a bank baked at `rateHz` carries, and what a loader checks. */
 export const pcmBankStamp = (rateHz) => Math.round(rateHz) & 0xffff;
+
+// A PCM point a `$slot` gives is milliseconds (language.md §8), which the
+// driver takes to the image's bytes with one 16-bit multiply: by the bytes a
+// millisecond is at the image's stamp, 8.8 (opcodes.md §7; mmlispseq.c
+// slot_value). The preview reads a slot by the same rule.
+export const pcmMsK = (stamp) => Math.floor((stamp * 256) / 1000);
+export const pcmMsBytes = (ms, stamp) => (Math.max(0, Math.min(0x7fff, Math.round(ms))) * pcmMsK(stamp)) >> 8;

@@ -59,6 +59,7 @@ import {
   headerFrameHz,
   tickIncrementToBpm,
   pcmBankStamp,
+  pcmMsBytes,
   VAL_TARGET_IDS,
   resolveChannelId,
 } from "./mmb.js";
@@ -348,6 +349,9 @@ export class DrvPlayer {
         : sampleBankBytes instanceof Uint8Array
           ? sampleBankBytes
           : new Uint8Array(sampleBankBytes);
+    // The rate stamp of the image that plays this score (mmb.md §10): what
+    // its bank carries, and what a slot's milliseconds become bytes by.
+    const want = this._pcmStamp = pcmBankStamp((pcmBanked ? bankedEngineImage(Math.max(1,pcmVoices),this._frameHz) : engineImage(pcmVoices, this._frameHz)).rateHz);
     if (sampleBank) {
       sampleData = sampleBank;
       // The engine model reads the bank; this player only grades the stamp.
@@ -356,7 +360,6 @@ export class DrvPlayer {
       // The bank stamps the image rate its blobs were baked at (mmb.md §10).
       // Baked data is bound to that rate: played under another the pitch is
       // quietly wrong, so the mismatch is reported here rather than heard.
-      const want = pcmBankStamp((pcmBanked ? bankedEngineImage(Math.max(1,pcmVoices),this._frameHz) : engineImage(pcmVoices, this._frameHz)).rateHz);
       if (stamp !== want) {
         if (pcmBanked) throw new RangeError(`banked PCM stamp ${stamp} does not match ${want}`);
         this._diagnostics.push({
@@ -1321,12 +1324,12 @@ export class DrvPlayer {
           // Dynamic endpoints (opcodes.md §6, note-on tier): flags bit1/bit2 mark from/to
           // as slot ids (in the field's low byte), read live at dispatch.
           // bit3: no :from — start where the parameter is now.
-          // (an inline :semi's slot is semitones: ×100, onto the pitch)
-          const semi = s[trk.pc + 1] === TARGET_ID.NOTE_SEMI ? 100 : 1;
-          const target = semi > 1 ? TARGET_ID.NOTE_PITCH : s[trk.pc + 1];
+          // (a slot on its target: _slotOperand)
+          const [target] = this._slotOperand(s[trk.pc + 1], 0);
+          const end = (at) => this._slotOperand(s[trk.pc + 1], s[at])[1];
           const from = flags & 8 ? this._readParam(this._paramCh(trk, target), target)
-            : flags & 2 ? this._readSlot(s[trk.pc + 4]) * semi : i16(u16(s, trk.pc + 4));
-          const to = flags & 4 ? this._readSlot(s[trk.pc + 6]) * semi : i16(u16(s, trk.pc + 6));
+            : flags & 2 ? end(trk.pc + 4) : i16(u16(s, trk.pc + 4));
+          const to = flags & 4 ? end(trk.pc + 6) : i16(u16(s, trk.pc + 6));
           const len = u16(s, trk.pc + 8);
           trk.pc += 10;
           this._startSweep(this._paramCh(trk, target), target, curve, flags & 1, from, to, len);
@@ -1722,11 +1725,13 @@ export class DrvPlayer {
     }
   }
 
-  // A slot as a write's value or a `+`'s operand, on its target: an inline
-  // :semi's is semitones, ×100 onto the pitch (opcodes.md §7).
+  // A slot as a write's value, a `+`'s operand or a sweep's end, on its
+  // target (opcodes.md §7): an inline :semi's is semitones, ×100 onto the
+  // pitch; a PCM point's is milliseconds, to the image's bytes.
   _slotOperand(target, slot) {
     const v = this._readSlot(slot);
-    return target === TARGET_ID.NOTE_SEMI ? [TARGET_ID.NOTE_PITCH, v * 100] : [target, v];
+    if (target === TARGET_ID.NOTE_SEMI) return [TARGET_ID.NOTE_PITCH, v * 100];
+    return [target, PCM_POINT_TARGET_IDS.has(target) ? pcmMsBytes(v, this._pcmStamp) : v];
   }
 
   _paramSet(channelId, target, value, force = false) {

@@ -41,10 +41,10 @@ export const wordMethods = {
   // A word's sweep from any track: from where the word is (`cur`) unless it
   // names a :from (language.md §11), its length in frames — ticks at the
   // tempo of its start, or frames as written, or a slot's (by its :unit).
-  _sweepWord(ev, when, cur, write) {
+  _sweepWord(ev, when, cur, write, slot) {
     const a = ev.args ?? {};
     const target = String(a.target ?? "").toUpperCase();
-    const df = this._curveFields(a, when);
+    const df = this._curveFields(a, when, slot);
     const from = df.from != null ? Number(df.from) : cur;
     const sw = {
       from, to: Number(df.to ?? from), curve: a.curve ?? "linear", params: df.params,
@@ -192,12 +192,14 @@ export const wordMethods = {
   // PARAM_MUL / PARAM_MUL_VAL: a factor is unsigned 8.8 — a literal ×256
   // rounded, a slot the 8.8 itself, 256 = ×1 — and the product drops its
   // fraction). Null for any other event. Every word's relative write reads
-  // here, whatever kind of track writes it.
-  _writeValue(ev, cur, when) {
+  // here, whatever kind of track writes it. `slot`: how the word reads a
+  // slot's number as its value, where that is not the number (a sample
+  // point's milliseconds).
+  _writeValue(ev, cur, when, slot = (v) => v) {
     const a = ev.args ?? {};
     switch (ev.cmd) {
       case "PARAM_SET": return Number(a.value ?? 0);
-      case "PARAM_FROM_VAL": return this._resolveSrc(a.src, when);
+      case "PARAM_FROM_VAL": return slot(this._resolveSrc(a.src, when));
       case "PARAM_ADD": return cur + this._resolveOperand(a.delta, when);
       case "PARAM_MUL": {
         const f = a.factor;
@@ -219,12 +221,13 @@ export const wordMethods = {
   // (spec.dyn = { from?, to?, rate? } slot names) to current slot values at
   // `when` (note-on) — one read per note, so the value is constant for the
   // note. Returns { from, to, params } with the dynamic fields overridden.
-  _curveFields(spec, when) {
+  // `slot`: the word's reading of a slot's number (_writeValue).
+  _curveFields(spec, when, slot = (v) => v) {
     const dyn = spec.dyn;
     let { from, to, params } = spec;
     if (dyn) {
-      if (dyn.from != null) from = this._resolveSrc(dyn.from, when);
-      if (dyn.to != null) to = this._resolveSrc(dyn.to, when);
+      if (dyn.from != null) from = slot(this._resolveSrc(dyn.from, when));
+      if (dyn.to != null) to = slot(this._resolveSrc(dyn.to, when));
       if (dyn.rate != null)
         params = { ...params, rate: this._resolveSrc(dyn.rate, when) };
     }
@@ -251,14 +254,15 @@ export const wordMethods = {
   // or a `$slot` (written), a `+` or a `*` (from the word as it is now), a
   // sweep (from where it is unless it names a :from, a step a frame), a stop
   // (its slot is freed, _freeSlot: the word stays where the sweep left it).
-  // `w` is the word on that track — { read(), write(v, t) }, and `sweep`
-  // where its sweep counts in units of its own — or null where the track
-  // has no such word.
+  // `w` is the word on that track — { read(), write(v, t) }, `sweep` where
+  // its sweep counts in units of its own, and `slot` where a slot's number
+  // is not its value (_writeValue) — or null where the track has no such
+  // word.
   _word(ev, when, w) {
     if (!w || ev.cmd === "PARAM_SWEEP_STOP") return;
     if (ev.cmd === "PARAM_SWEEP")
-      return void (w.sweep ? w.sweep(ev, when) : this._sweepWord(ev, when, w.read(), w.write));
-    const v = this._writeValue(ev, w.read(), when);
+      return void (w.sweep ? w.sweep(ev, when) : this._sweepWord(ev, when, w.read(), w.write, w.slot));
+    const v = this._writeValue(ev, w.read(), when, w.slot);
     if (v != null && Number.isFinite(v)) w.write(v, when);
   },
 
