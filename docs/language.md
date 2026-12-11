@@ -3104,9 +3104,10 @@ on a channel with no wave memory it is left out, with `W_TARGET` once per
 track and wave.
 
 **The line.** A setting that has no meaning on the target is ignored with
-`W_TARGET` (`:pcm-voices`, the Mega Drive's white noise modes, which read as
-the nearest `:noise-rate`). Anything that would change what is heard is
-`E_TARGET`.
+`W_TARGET` (`:pcm-voices`). Anything that would change what is heard is
+`E_TARGET` — another machine's mode among them: the Mega Drive's `:mode
+white0` on an SSG's noise names the `:noise-rate` to write, which Edit >
+Convert to Machine writes.
 
 **FM.** `fm1`–`fm6`, FM3's independent-operator mode and CSM are as on the
 Mega Drive; `fm6` is a plain FM channel (there is no DAC to own). Pitches and
@@ -3117,10 +3118,10 @@ CSM rates are computed on the YM2608's clock.
 noise period, `:noise-rate 1–31` (lower is higher; song-wide, written on any
 track, a value or a sweep, starting at 9). The `noise` track is `sqr3` with
 its mixer on noise: a score has one or the other (`E_TARGET`), and a noise
-note's pitch is not read. A noise `:mode white0`–`white2` reads as
-`:noise-rate` 9, 18, 31 (`W_TARGET`); `white3` and the periodic modes have
-no SSG sound (`E_TARGET`), nor does a `:mode` macro on noise. A note's
-macro steps the mixer and the noise period as a drum moves them through its
+note's pitch is not read. The Mega Drive's noise modes are not the SSG's
+(`E_TARGET`): `:mode white0`–`white2` names the `:noise-rate` to write (9,
+18, 31), `white3` and the periodic modes have no SSG sound, nor does a
+`:mode` macro on noise. A note's macro steps the mixer and the noise period as a drum moves them through its
 hit: `(macro :mode [both noise])` on a sqr track, and `(macro :noise-rate
 [2 4 6 8])` on a sqr or the noise track, which writes the song's one period
 while the note sounds (the later write wins, §10's song words). After the
@@ -3319,11 +3320,10 @@ note's frames, rounded down, one at least.
 channel's mixer, `:mode tone|noise|both`, the song's noise period
 **`:noise-rate 1–31`** (112 kHz / n; 8 to start, the nearest to the Mega
 Drive's `white0`), and `noise` as `sqr3` with its mixer on noise (a score
-has one or the other). A noise `:mode white0`–`white2` reads as
-`:noise-rate` 8, 16, 31 (`W_TARGET`); `white3` and the periodic modes are
-`E_TARGET`. The level is the chip's 4-bit one, 3 dB a step. The mixer
-keeps the I/O ports' directions as the BIOS sets them, so the VGM is safe
-to play on the machine. The hardware envelope is as on `pc88`: `:env`,
+has one or the other). The Mega Drive's noise modes are `E_TARGET`, `:mode
+white0`–`white2` naming the `:noise-rate` to write (8, 16, 31). The level is
+the chip's 4-bit one, 3 dB a step. The mixer keeps the I/O ports' directions
+as the BIOS sets them, so the VGM is safe to play on the machine. The hardware envelope is as on `pc88`: `:env`,
 `:env-rate` and `:mode env`.
 
 **SCC.** `wave1`–`wave5` are the SCC's five channels. Each plays a wave of

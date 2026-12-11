@@ -35,14 +35,14 @@ export function modesOf(trackState) {
 // The word a track's `:mode` writes: its modes' one word, or null (none).
 export const modeWordOf = (trackState) => Object.values(modesOf(trackState).modes)[0]?.[0] ?? null;
 // A `:mode` symbol on a track, read one way inline and in a macro: its
-// modes' value; another machine's symbol the machine reads as one of its
-// own (`as`, said), or has no sound for (`none`); else `error`, the part's.
+// modes' value; another machine's symbol, which the machine has no mode for
+// (`none`: why, or the words a conversion writes for it — targets'
+// `readsAs`, port/score-port.js); else `error`, the part's.
 export function readMode(trackState, sym) {
   const { modes, error } = modesOf(trackState);
   if (Object.hasOwn(modes, sym)) return { word: modes[sym][0], value: modes[sym][1] };
   const reading = trackState.target?.readsAs?.modes?.[trackState.part?.name]?.[sym];
-  if (reading?.write) return { word: reading.write[0], value: reading.write[1], as: reading.as };
-  if (reading) return { none: reading.none };
+  if (reading) return { none: reading.none ?? `write ${reading.as}` };
   return { error };
 }
 // What an inline `:word v` writes as a PARAM: every word with no reader of

@@ -974,9 +974,9 @@ async function main() {
       expected: [],
     },
     {
-      label: "pc88 settings ignored, sounds it lacks refused",
+      label: "pc88 settings ignored, sounds it lacks and another machine's modes refused",
       src: '(def-score :target pc88 :pcm-voices 1)\n(sqr3 c)\n(noise :mode white1 c :mode periodic0 c)\n(pcm1 kick c)\n(rhythm1 kick :mode loop d)',
-      expected: ["W_TARGET", "E_TARGET", "W_TARGET", "E_TARGET", "E_TARGET", "E_TARGET", "E_TARGET"],
+      expected: ["W_TARGET", "E_TARGET", "E_TARGET", "E_TARGET", "E_TARGET", "E_TARGET", "E_TARGET"],
     },
     // msx: the AY-3-8910 alone, the SSG's language.
     {
@@ -985,9 +985,9 @@ async function main() {
       expected: [],
     },
     {
-      label: "msx has no PCM, pan or LFO rate",
+      label: "msx has no PCM, pan or LFO rate, nor the Mega Drive's noise modes",
       src: '(def-score :target msx)\n(def-fm v init-fm :alg 4)\n(pcm1 c)\n(sqr1 :pan left :lfo-rate 3 c)\n(noise :mode white0 c)',
-      expected: ["E_TARGET", "E_TARGET", "E_TARGET", "W_TARGET"],
+      expected: ["E_TARGET", "E_TARGET", "E_TARGET", "E_TARGET"],
     },
     {
       label: "the FM-PAC: two operators, no algorithm, no op2 level",

@@ -573,8 +573,7 @@ export function compileChannelBody(
             }
             case ":mode": {
               // The track's mode word (keywords.js modesOf), written as any
-              // word is: a number, or one of its modes' symbols; another
-              // machine's symbol as this machine reads it. A sample track's
+              // word is: a number, or one of its modes' symbols. A sample track's
               // is chosen when the score compiles: shot, loop, gate or 0-2.
               const { part, target: machine } = trackState;
               if (!part) break; // a channel the machine has not: said where the track is read
@@ -591,13 +590,7 @@ export function compileChannelBody(
               const word = modeWordOf(trackState);
               const sym = items[i]?.kind === "atom" && !headOp ? readMode(trackState, rawVal) : null;
               const push = (cmd, args) => events.push({ tick: trackState.tick, cmd, args, src });
-              if (sym?.word && !sym.as) {
-                push("PARAM_SET", { target: sym.word, value: sym.value });
-                break;
-              }
-              if (sym?.as) {
-                targetDiag(diagnostics, "warning",
-                  `${trackState.head} :mode ${rawVal} is not a mode the ${machine.system} has; it reads as ${sym.as}`, src, trackName);
+              if (sym?.word) {
                 push("PARAM_SET", { target: sym.word, value: sym.value });
                 break;
               }
@@ -1410,10 +1403,7 @@ export function compileChannelBody(
                   op === "*",
                   (sym) => {
                     const m = readMode(trackState, sym);
-                    if (m.word !== target) return null;
-                    if (m.as) targetDiag(diagnostics, "warning",
-                      `${trackState.head} :mode ${sym} is not a mode the ${trackState.target.system} has; it reads as ${m.as}`, nodeSrc(rest[j + 1]), trackName);
-                    return m.value;
+                    return m.word === target ? m.value : null;
                   },
                   trackState.waves,
                 );

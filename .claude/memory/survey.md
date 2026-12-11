@@ -64,19 +64,10 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 - Rule: A write that does nothing says so — a word a part lacks is E_UNSUPPORTED_TARGET (the part's table), a word that has no effect in the state it is written in a warning (`W_TARGET` for :vel / :vol on :env or the 2A03 triangle, params.js; `W_ADD_NOTHING`; `W_TIE_NOTHING`).
 - Exception (probed 2026-12-11: every word with a range, its min against its max, one channel a part, the preview's register log compared):
   - x68k noise: `:pitch`, `:semi` and `:oct` change nothing (`:noise-rate` does). The part's table is empty — the pitch words pass by the word's rule, not the part's.
-  - pc88 / msx noise, fc 5b-noise: with `:env 8 :env-rate note`, `:oct 2` and `:oct 5` write the same — the envelope follows no note there, so `:env-semi` / `:env-detune` (in the part's table) do nothing, and `:env-rate note` itself is the question.
+  - pc88 / msx noise, fc 5b-noise (language.md §19 says a noise note's pitch is not read there): with `:env 8 :env-rate note`, `:oct 2` and `:oct 5` write the same — the envelope follows no note there, so `:env-semi` / `:env-detune` (in the part's table) do nothing, and `:env-rate note` itself is the question.
   - pce noise5: `:lfo-sync` on / off writes the same with the LFO running (`:fms 2` on wave1); wave1 and wave2 do restart it.
 - Not seen by the probe: a write that moves a register and no sound (pc88 noise `:pitch` moves a tone period on a channel mixed to noise — not listened to); note-own words but `:oct`; words with no numeric range; a part's other channels.
 - Proposal: say in each noise part what a note's pitch is (pce: the rate; md: by mode, language.md §5; x68k: nothing; SSG: to be read from the chip), and refuse the pitch words and the note-following envelope words where it is nothing, as a sample part with no `pitch` does (E_PCM_NO_PITCH). Read each machine's noise first, and check by ear, before building.
-
-### lang-words 31 — :mode accepts another machine's symbols with a warning [convenience]
-
-- Where: live/src/lang/compile/track.js:567, 577-589 (target.readsAs.modes)
-- Rule: A symbol the part does not have is an error.
-- Exception: On an SSG noise track `:mode white0`-`white2` is read as :noise-rate 9 / 18 / 31 with W_TARGET.
-- Evidence: language.md §19 (2960-2962). Not found among targets.md's rulings by grep; the machine survey may know more.
-- Proposal: Belongs to conversion (port/score-port.js), not the compiler; propose E_TARGET here unless a ruling keeps it.
-- Check: Reproduced on pc88 `noise` (white0 → :noise-rate 9 with W_TARGET; white3 / periodicN E_TARGET). It is a stated design, not an accident: language.md:2947-2950 ('The line': a setting with no meaning is W_TARGET, 'the Mega Drive's white noise modes, which read as the nearest :noise-rate'). But it changes what is written, which the same paragraph makes E_TARGET; fc and gb's readsAs tables refuse (E_TARGET) rather than read. score-port.js:2523 already reads the same table for conversion.
 
 ### lang-words 32 — A controller a word writes is refused as :ccN [convenience]
 

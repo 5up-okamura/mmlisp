@@ -140,10 +140,10 @@ export function portSnippet(text, targetName, mode = "any", fmVoices = new Set()
   return { text: out, map, dropped: [...dropped] };
 }
 
-// A Mega Drive mode the target reads as its own words (pc88's SSG takes
-// `:mode white0` as `:noise-rate 9`) is written in them: the port reads as
-// that machine's score, and compiles without the reading's warning. A mode
-// with no reading, or one inside a macro's steps, stays for the compiler to say.
+// A Mega Drive mode the target has its own words for (pc88's SSG's
+// `:noise-rate 9` for `:mode white0`, its `readsAs`) is written in them: the
+// port reads as that machine's score. A mode with none, or one inside a
+// macro's steps, stays for the compiler to refuse.
 function ownModes(text, target) {
   for (const readings of Object.values(target.readsAs?.modes ?? {}))
     for (const [sym, r] of Object.entries(readings))
