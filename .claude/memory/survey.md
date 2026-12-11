@@ -58,14 +58,16 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 
 - midi-plan.js takes a note's mask at its on (`lineAt(snap, n.on)`) and scales its bends by the range then: a `:snap` or `:bend-range` moved under a sounding note (an inline write, a sweep, a macro's later step) does not move that note's bend, where the chip players move the sounding note at once (language.md §5.3).
 
-### lang-words 30 — A level word on an envelope or level-less channel gets a warning [convenience]
+### lang-words 30 — What a noise part's note pitch means differs by machine, and some words there do nothing unsaid [chip]
 
-- Where: live/src/lang/compile/params.js:221-234;  live/src/lang/compile/track.js:323, 701
-- Rule: A word that a channel has is written without comment.
-- Exception: :vel / :vol on an SSG track on :env, or on the 2A03 triangle, says W_TARGET once a track.
-- Evidence: language.md §19 (2975-2977) documents it; it is advice about the chip, not a refusal.
-- Proposal: Owner's call under 'nothing is added to be friendly': keep as the chip's behaviour said once, or drop.
-- Check: Reproduced (once a track); language.md:2975-2977.
+- Where: live/src/machine/chips/ym2151.js opmNoise, ssg.js ssgNoise, sunsoft-5b.js, huc6280.js pceNoise; live/src/lang/compile/keywords.js (pcmRejectsPitch: the precedent)
+- Rule: A write that does nothing says so — a word a part lacks is E_UNSUPPORTED_TARGET (the part's table), a word that has no effect in the state it is written in a warning (`W_TARGET` for :vel / :vol on :env or the 2A03 triangle, params.js; `W_ADD_NOTHING`; `W_TIE_NOTHING`).
+- Exception (probed 2026-12-11: every word with a range, its min against its max, one channel a part, the preview's register log compared):
+  - x68k noise: `:pitch`, `:semi` and `:oct` change nothing (`:noise-rate` does). The part's table is empty — the pitch words pass by the word's rule, not the part's.
+  - pc88 / msx noise, fc 5b-noise: with `:env 8 :env-rate note`, `:oct 2` and `:oct 5` write the same — the envelope follows no note there, so `:env-semi` / `:env-detune` (in the part's table) do nothing, and `:env-rate note` itself is the question.
+  - pce noise5: `:lfo-sync` on / off writes the same with the LFO running (`:fms 2` on wave1); wave1 and wave2 do restart it.
+- Not seen by the probe: a write that moves a register and no sound (pc88 noise `:pitch` moves a tone period on a channel mixed to noise — not listened to); note-own words but `:oct`; words with no numeric range; a part's other channels.
+- Proposal: say in each noise part what a note's pitch is (pce: the rate; md: by mode, language.md §5; x68k: nothing; SSG: to be read from the chip), and refuse the pitch words and the note-following envelope words where it is nothing, as a sample part with no `pitch` does (E_PCM_NO_PITCH). Read each machine's noise first, and check by ear, before building.
 
 ### lang-words 31 — :mode accepts another machine's symbols with a warning [convenience]
 
