@@ -94,6 +94,7 @@ eighth), `N.` dotted, `N/M` a fraction of a whole note, `Nt` `Nf` `Nms`.
 | `:shuffle` | none | warps the sixteenth grid: `66` swings a pair 66:34, `[7 6 3 4]` a 4-step groove; `:shuffle-base 8` makes the step an eighth (§5.2) |
 | `:mode` | | the part's mode, a symbol or the chip's number (`noise`: `white1` is 5), written as any word; `pcm`: `shot` / `loop` / `gate` (0–2), fixed when compiled |
 | `:alg :fb :tl1 :ar2 …` | voice | an FM register: value, curve, `none`, `$slot` (§5.1) |
+| any word + `none` | | takes off what the word has on it: a number's sweep, the value left where it got to; `:env` / `:snap` / `:shuffle` the envelope, the snap, the groove (§5.1) |
 
 A trailing `+` adds and `*` multiplies: `:vel+ -2`, `:vel* 0.5`, `:tl1+ 5`
 (§7.0); `:tempo+ 10` is on the tempo the song plays there, `:csm-rate+` on the

@@ -686,8 +686,9 @@ export function compileChannelBody(
                 break;
               }
               if (!op && rawVal === "none" && symbolsOf(target).none === undefined) {
-                // Stop a running inline PARAM_SWEEP, freezing the value.
-                push("PARAM_SWEEP_STOP", { target });
+                // A word with no `none` of its own: its sweep stopped
+                // (writeParam), ahead of the readers of a table or a point.
+                writeParam(target, op, val, { kind: "none" }, push, evalEnv, vals, diagnostics, trackName, nodeSrc(node));
                 break;
               }
               if (target === "LFO_WAVE" && isListWord(target, trackState.target)) {

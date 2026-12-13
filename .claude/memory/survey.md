@@ -77,23 +77,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 - Evidence (run 2026-12-12): controllers written at one tick go out by number, not as written — `:cc99 1 :cc98 8 :cc74 9 :cc1 4` is CC1, CC74, CC98, CC99 — so freeing CC6 alone would send the data before its number.
 - Proposal: a word that writes the whole message (as `:bend-range` does RPN 0), if a score needs one; not the four controllers freed.
 
-### lang-words 34 — Taps have their own five words [driver-load]
-
-- Where: live/src/lang/compile/taps.js:17-25
-- Rule: A tap is its note's copy and takes relative words.
-- Exception: :vel+ :vel* :semi+ :gate* and, on delay only, :pan (set, not relative); no chip words.
-- Evidence: Ruled: language-open.md 'No chip word on a delay tap' and 'A tap's :gate* stays'. :pan delay-only is explained at taps.js:18 (a delay writes it back; an echo would leave the channel moved).
-- Proposal: Keep (ruled). Only note that :semi+ exists here while inline :semi does not (see the :semi finding).
-- Check: Ruled (language-open.md); `:tl1+` on an echo is E_ECHO_TARGET as stated.
-
-### lang-words M1 — `none` means two different things by word [convenience]
-
-- Where: live/src/lang/compile/params.js:173-181;  live/src/lang/compile/track.js:679-683;  live/src/lang/compile/keywords.js:189-196;  live/src/lang/compile/params.js:253
-- Rule: `:word none` is one thing on every word.
-- Exception: On most words it stops a running sweep (PARAM_SWEEP_STOP: :vol, :pan, :tl1, :master, :lfo-wave, a PCM point). On :env it is the value -1, on :env-semi / :env-detune 0, on :snap 0, on :shuffle straight. On :vel, :oct, :tempo, :mode, :lfo-sync it is an error, and on :csm-rate it is dropped silently. So a swept :env cannot be stopped. The stop itself is written twice (track.js:679 ahead of the LFO table and PCM point readers, params.js:177-181).
-- Evidence: Compiled each. the entries' `symbols` (ir/words.js) list the value readings; language.md §5.1 table gives only the stop.
-- Proposal: Owner's choice of one rule: `none` is 'stop the sweep' everywhere and the off values get their own symbol (`off`), or `none` is the word's off value where it has one and said so in one table column. One reader either way (writeParam).
-
 ### lang-words M2 — An out-of-range value is clamped silently, clamped at compile, or an error, by word [unclear]
 
 - Where: live/src/lang/compile/params.js:206-208;  live/src/lang/compile/track.js:375-379 (:vel), 248-250 (:seed), 306-309 (:gate-ratio);  live/src/lang/compile/params.js:268-273
@@ -274,6 +257,7 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Exception: :pan alone writes the channel's register and writes it back. There are 5 special cases for it: delay only, the compiler must know the value to write back (a sweep / + / $ / a :pan macro / a :prio layer is E_DELAY_PAN), needsCount (:pan alone has no count), a reader for symbol vectors only, and the "no count" error after (delay :pan none).
 - Evidence: language.md 2076-2084. The write-back is done at compile time so that the driver holds no save / restore, and E_DELAY_PAN itself is sound on driver-load grounds.
 - Proposal: Confirm whether :pan stays a tap word (if it stays, E_DELAY_PAN stays). Removing it deletes about 55 lines of placePans and 4 branches of taps.js, and ping-pong is written on another channel with a def (the same as language.md 2087's policy).
+- Found 2026-12-13: the other four tap words change the copied note's own values (vel, pitch, gate: layers.js expandTrackDelays) and leave the channel as it was; :pan alone writes the channel. It can be written back because no voice holds a pan (`:pan` in a def-fm is E_VOICE_PARAM), so the track's pan is centre until it writes one. A word of a part with no voice (a PSG's `:mode` …) might be followed the same way — not tried; an FM word cannot (see language-open.md).
 - Check: Stated as the current spec in language.md 2076-2084. needsCount applies only to a single-value :pan (`:pan right`); a vector :pan carries the count itself (`(delay :time 8 :pan [left right])` passes).
 
 ### lang-forms 19 — The keyword regex of (delay :word none) is a copy of TAP_WORDS [copy]

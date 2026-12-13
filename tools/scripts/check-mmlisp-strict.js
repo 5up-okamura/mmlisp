@@ -989,6 +989,13 @@ async function main() {
       src: '(def-score :target msx)\n(def-fm v init-fm :alg 4)\n(pcm1 c)\n(sqr1 :pan left :lfo-rate 3 c)\n(noise :mode white0 c)',
       expected: ["E_TARGET", "E_TARGET", "E_TARGET", "E_TARGET"],
     },
+    // `none` on a word that holds a number stops its sweep, whichever word.
+    {
+      label: "none stops the sweep on :env-semi and :env-detune, as on any number",
+      src: '(def-score :target pc88)\n(sqr1 :env 8 :env-rate note :env-semi -12 :env-detune 1 :len 4 c :env-semi none :env-detune none c)',
+      stops: ["ENV_SEMI", "ENV_DETUNE"],
+      expected: [],
+    },
     // A controller a word writes is that word's on a MIDI channel (the
     // part's `writtenBy`), every way it is written; on another machine it
     // is the MIDI channel's, as any controller is.
@@ -1223,6 +1230,12 @@ async function main() {
       const other = await compile(testCase.sameAs, testCase.label);
       assertCodes(other.diagnostics, [], `${testCase.label} (written out)`);
       if (bare(result) !== bare(other)) throw new Error(`${testCase.label}: not the events of the score written out`);
+    }
+    // The sweeps stopped (PARAM_SWEEP_STOP), by target.
+    if (testCase.stops) {
+      const got = (result.ir?.tracks ?? []).flatMap((t) => t.events).filter((e) => e.cmd === "PARAM_SWEEP_STOP").map((e) => e.args.target);
+      if (got.join(" ") !== testCase.stops.join(" "))
+        throw new Error(`${testCase.label}: sweeps stopped expected [${testCase.stops.join(" ")}], got [${got.join(" ")}]`);
     }
     if (testCase.pitches) {
       const got = (result.ir?.tracks?.[0]?.events ?? []).filter((e) => e.cmd === "NOTE_ON").map((e) => e.args.pitch);

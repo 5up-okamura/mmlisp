@@ -42,7 +42,6 @@
 import { FM_CHANNEL_WORDS, FM_OP_WORDS } from "./fm-words.js";
 
 const BOTH = { inline: true, macro: true };
-const NONE_ZERO = { none: 0 };
 
 const LANGUAGE_WORDS = [
   // A note's own words, read at each key-on (per-note.js)
@@ -73,7 +72,7 @@ const LANGUAGE_WORDS = [
   // Pitch, key and level
   { kw: ":pitch", word: "NOTE_PITCH", min: -32768, max: 32767, ...BOTH, macroOps: "+", i16: true, pcm: "pitch" }, // cents
   { kw: ":semi", word: "NOTE_SEMI", min: -48, max: 48, ...BOTH, macroOps: "+", i16: true, pcm: "pitch" }, // ×100 cents at playback
-  { kw: ":snap", word: "SNAP", min: 0, max: 0xfff, ...BOTH, i16: true, list: true, pcm: "pitch", symbols: NONE_ZERO }, // pitch-class mask, bit 0 = C
+  { kw: ":snap", word: "SNAP", min: 0, max: 0xfff, ...BOTH, i16: true, list: true, pcm: "pitch", symbols: { none: 0 } }, // pitch-class mask, bit 0 = C
   { kw: ":keyon", word: "KEYON", min: 0, max: 1, macro: true }, // thresholded at >= 0.5; inline, a key-on is a note
   { kw: ":vol", word: "VOL", min: 0, max: 31, ...BOTH },
   { kw: ":master", word: "MASTER", min: 0, max: 31, ...BOTH, song: true },
@@ -105,8 +104,8 @@ const LANGUAGE_WORDS = [
   // in register steps added to it (+ lower).
   { kw: ":env", word: "SSG_ENV", min: -1, max: 15, ...BOTH, symbols: { none: -1 } },
   { kw: ":env-rate", word: "ENV_RATE", min: 0, max: 8000, ...BOTH, song: true, fractional: true, symbols: { note: 0 } },
-  { kw: ":env-semi", word: "ENV_SEMI", min: -48, max: 48, ...BOTH, symbols: NONE_ZERO },
-  { kw: ":env-detune", word: "ENV_DETUNE", min: -1000, max: 1000, ...BOTH, symbols: NONE_ZERO },
+  { kw: ":env-semi", word: "ENV_SEMI", min: -48, max: 48, ...BOTH },
+  { kw: ":env-detune", word: "ENV_DETUNE", min: -1000, max: 1000, ...BOTH },
 
   // A sample note's points (language.md §16), in SECONDS — the IR's unit
   // (the MMB exporter turns them into the engine's byte offsets): the range

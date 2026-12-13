@@ -462,6 +462,13 @@ own word (§5.4):
 | `:tl1+ $x` / `:tl1* $x` | `PARAM_ADD` / `PARAM_MUL` with `{src}` | Slot-relative     |
 | `:tl1 (+ $a (* $b 2))` | opcode chain            | Runtime `$slot` expression (§7.1.2) |
 
+**`none` takes off what the word has on it.** On a word that holds a
+number, that is its sweep: the value stays where it has got to, and to put
+one back is to write it. On a word whose value is a thing or none of it,
+that thing:
+`:env none` is no envelope (§19), `:snap none` no snap (§5.3), `:shuffle
+none` the straight grid (§5.2), `:csm-rate none` the timer stopped (§15).
+
 A channel runs **two sweeps at once** (a glide and a fade, say); a third
 started while two still run cuts one off, which is flagged `W_SWEEP_SLOTS`. A
 song-wide value's sweep (§5) is not the channel's and does not count.
@@ -3146,9 +3153,8 @@ the track that writes it, as the track has it then.
 **`:env-semi n`** moves the period a track gives — its notes', or a rate it
 writes — by n semitones (−48–48; `-12` an octave below the tone), and
 **`:env-detune n`** adds n register steps to it (−1000–1000; + is lower).
-Each is sticky on the track and written as any word (§5.1; `none` is 0, no
-move); a
-following period moves at once, a rate at the track's next `:env-rate`.
+Each is sticky on the track and written as any word (§5.1); a following
+period moves at once, a rate at the track's next `:env-rate`.
 With the tone on (`:mode tone`), the tone gates the envelope, and a period a
 step off the note's turns the two against each other: the timbre beats,
 about 0.6 Hz a step at c2, faster as the note rises. The period is the chip's

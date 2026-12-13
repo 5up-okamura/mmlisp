@@ -292,12 +292,14 @@ export function writeLfoTable(sym, op, node, push, diagnostics, src, trackName) 
 export function writeParam(target, op, sym, v, push, env, vals, diagnostics, trackName, src) {
   if (!v) return;
   const err = (code, msg) => pushDiag(diagnostics, "error", code, msg, src, trackName);
+  // `none` takes off what the word has on it: where the word's value is a
+  // thing or none of it (`:env`'s shape; words.js `symbols`), that; else
+  // the sweep running on it, the value left where it has got to.
   if (v.kind === "none" && !op && symbolsOf(target).none !== undefined) {
     push("PARAM_SET", { target, value: symbolsOf(target).none });
     return;
   }
   if (v.kind === "none") {
-    // Stop a running inline PARAM_SWEEP, freezing the value.
     if (op) err("E_PARAM_VALUE", `${sym} needs a number or a $value, not none`);
     else push("PARAM_SWEEP_STOP", { target });
     return;

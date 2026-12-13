@@ -136,7 +136,11 @@ position only where the driver's shape refuses it. Rulings from the talk:
   (a short loop has few rotations; scaled and release-from macros carry
   bytes after their values).
 - **No chip word on a delay tap** (`:tl1+` …): undoing it drifts at a clamp
-  or needs a value unknown mid-sweep. A darker echo is `:vel1`–`:vel4`.
+  (the driver's add clamps: 125 + 5 − 5 is 122) or needs a value unknown
+  mid-sweep, and an FM word's starting value is its voice's, so writing it
+  back means following every voice change and loop at compile (checked
+  2026-12-13). A tap changes the copied note's own values. A darker echo
+  is `:vel1`–`:vel4`.
 - **Not built: a running sum (`reductions`)** — nobody has a use yet; the one
   thing elementwise arithmetic does not give (a melody from intervals).
 - **Not built: a run-time table read (`(pick $slot […])`)** until a
