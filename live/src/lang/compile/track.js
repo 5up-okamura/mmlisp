@@ -332,7 +332,7 @@ export function compileChannelBody(
               let x;
               if (lengths) x = resolveLengthNode(items[i], trackState, ctx, evalEnv, val, op === "+");
               else if (op) // a ratio added, or a factor: a number, said by its reader when it is none
-                x = compileTimeScalar(items[i], rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs, true);
+                x = compileTimeScalar(items[i], rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs);
               else if (items[i]?.kind === "list" || lookupBound(evalEnv, rawVal) !== undefined) {
                 x = readConstNumber(items[i], evalEnv, diagnostics, trackName, nodeSrc(node), typedDefs);
                 if (x === undefined) x = null; // said
@@ -429,7 +429,7 @@ export function compileChannelBody(
                 makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs));
               if (moving) { startMoving(trackState, "vel", op, moving); break; }
               const raw = compileTimeScalar(
-                items[i], rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs, true,
+                items[i], rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs,
               );
               if (raw !== null && !Number.isNaN(raw)) {
                 writeNumber(trackState, "vel", op, raw);
@@ -458,7 +458,7 @@ export function compileChannelBody(
               }
               if (op) {
                 // On the rate running here, in Hz.
-                const by = compileTimeScalar(valueNode, rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs, true);
+                const by = compileTimeScalar(valueNode, rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs);
                 if (by === null || Number.isNaN(by) || trackState.checking) break;
                 emitCsmRateEvent(trackState, events, diagnostics, nodeSrc(node), trackName, { by: { op, n: by } }, true);
                 break;
@@ -493,7 +493,7 @@ export function compileChannelBody(
                 // On the tempo the song plays here: what that is is known when
                 // every track is compiled (resolveTempoSteps, which keeps `by`
                 // until then); lengths here convert at this track's reading.
-                const n = compileTimeScalar(valueNode, rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs, true);
+                const n = compileTimeScalar(valueNode, rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs);
                 if (n === null || Number.isNaN(n)) break;
                 const now = trackState.currentTempo;
                 const bpm = op === "+" ? now + n : now * n;

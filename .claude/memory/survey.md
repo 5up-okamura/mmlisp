@@ -77,21 +77,13 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 - Evidence (run 2026-12-12): controllers written at one tick go out by number, not as written — `:cc99 1 :cc98 8 :cc74 9 :cc1 4` is CC1, CC74, CC98, CC99 — so freeing CC6 alone would send the data before its number.
 - Proposal: a word that writes the whole message (as `:bend-range` does RPN 0), if a score needs one; not the four controllers freed.
 
-### lang-words M2 — An out-of-range value is clamped silently, clamped at compile, or an error, by word [unclear]
+### lang-words M2 — A note's own number out of range is held or refused, by word [unclear]
 
-- Where: live/src/lang/compile/params.js:206-208;  live/src/lang/compile/track.js:375-379 (:vel), 248-250 (:seed), 306-309 (:gate-ratio);  live/src/lang/compile/params.js:268-273
-- Rule: language.md §5.1: 'values are clamped to the register's range where they are written, not in the IR'.
-- Exception: `:vol 40`, `:tl1 200`, `:pan 5` reach the IR as written. `:vel 20` and `:vel (+ 10 20)` are clamped at compile, silently. `:gate-ratio 1.5` is E_GATE_INVALID, `:vel1 2` E_PARAM_VALUE, `:seed` and `:shuffle` out of range errors, `:oct` below 0 E_NOTE_RANGE.
-- Evidence: Compiled each. The docs state each case separately (§5 table, §5.4 'held to the word's range', §6) with no common reason. Would settle it: whether the owner holds 'clamp, never refuse' as the rule for every numeric word.
-- Proposal: One rule for a number out of a word's range (clamp everywhere, or error everywhere the compiler knows the value), carried by the table's min / max.
-
-### lang-words M3 — :oct refuses a written fraction that it rounds when computed [history]
-
-- Where: live/src/lang/compile/curves.js:101-122 (compileTimeScalar: parseIntLike);  live/src/lang/compile/track.js:234-239;  live/src/lang/compile/per-note.js:51
-- Rule: A number is read the same written or computed (§5.1 'the value is read the same way in every row').
-- Exception: `:oct 4.5` and `:oct+ 0.5` are E_VALUE_COMPILE_TIME (':oct takes a number, not 4.5'); `:oct (+ 4 0.5)` and `:oct [4.4 5]` round and play.
-- Evidence: Compiled all four. language.md §5.4: ':oct rounded'.
-- Proposal: Fold: the literal goes through the same read as the expression (round), or all three refuse.
+- Where: live/src/lang/compile/per-note.js:77 (:gate-ratio), track.js (:shuffle, :seed)
+- Rule: a number out of a word's range is held where it is written, never refused (language.md §5.1) — a register's word by the chip's encoder, `:vel 20` and `:tempo 900` at compile, unsaid. Ruled 2026-12-14: no warning for a constant out of range (250 scores and snippets hold one, a test's `:ar1 40`; a chip's narrower range is its encoder's, so a warning would copy it into the parts).
+- Exception: `:gate-ratio 1.5` is E_GATE_INVALID, `:shuffle 120` E_SHUFFLE_INVALID, `:seed -1` E_PARAM_VALUE. (`:oct` is lang-forms 15's, `:tempo 0` M4's.)
+- Not checked: whether holding `:gate-ratio` at 1 harms anything (none seen); why `:seed` refuses a negative; `:shuffle` held at 99 would change the rhythm unsaid.
+- Proposal: hold `:gate-ratio` as `:vel` is, if nothing reads the error; decide `:shuffle` and `:seed` each on its reason.
 
 ### lang-words M4 — :tempo has no `none` [unclear]
 

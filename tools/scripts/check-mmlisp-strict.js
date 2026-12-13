@@ -989,6 +989,15 @@ async function main() {
       src: '(def-score :target msx)\n(def-fm v init-fm :alg 4)\n(pcm1 c)\n(sqr1 :pan left :lfo-rate 3 c)\n(noise :mode white0 c)',
       expected: ["E_TARGET", "E_TARGET", "E_TARGET", "E_TARGET"],
     },
+    // A number the compiler reads is one number written or computed: the
+    // word rounds it to its step.
+    {
+      label: ":oct rounds a written fraction as it does a computed one",
+      src: "(fm1 :len 8 :oct 4.5 c :oct 4 :oct+ 0.5 c :oct 4.4 c)",
+      sameAs: "(fm1 :len 8 :oct (/ 9 2) c :oct 4 :oct+ (/ 1 2) c :oct (/ 22 5) c)",
+      pitches: ["c5", "c5", "c4"],
+      expected: [],
+    },
     // `none` on a word that holds a number stops its sweep, whichever word.
     {
       label: "none stops the sweep on :env-semi and :env-detune, as on any number",

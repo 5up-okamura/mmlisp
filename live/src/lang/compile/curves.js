@@ -95,10 +95,10 @@ export function readConstNumber(node, env, diagnostics, trackName, src, typedDef
 
 // A word the compiler reads (`:oct`, `:vel`, a `+` on the tempo …) as one
 // number: a number, a let-bound name or an expression. (A `$slot` is refused
-// before its reader, track.js.)
-// `fraction`: a value that keeps a fraction (:vel's eighths) — else a whole
-// number, but for a `*` ratio.
-export function compileTimeScalar(node, raw, op, evalEnv, keyword, diagnostics, trackName, src, typedDefs, fraction = false) {
+// before its reader, track.js.) Written or computed, it is the number: the
+// word's reader rounds it to its step (`:oct` a whole octave, `:vel` an
+// eighth).
+export function compileTimeScalar(node, raw, op, evalEnv, keyword, diagnostics, trackName, src, typedDefs) {
   if (node?.kind === "list") {
     const head = atomValue(node.items?.[0]);
     if (isConstNumberNode(node, evalEnv)) {
@@ -111,7 +111,7 @@ export function compileTimeScalar(node, raw, op, evalEnv, keyword, diagnostics, 
   }
   const bound = lookupBound(evalEnv, raw);
   if (typeof bound === "number") return bound;
-  const v = op === "*" || fraction ? parseNumberLike(raw) : parseIntLike(raw);
+  const v = parseNumberLike(raw);
   if (v !== null && !Number.isNaN(v)) return v;
   pushDiag(diagnostics, "error", "E_VALUE_COMPILE_TIME", `${keyword} takes a number, not ${raw}`, src, trackName);
   return null;
