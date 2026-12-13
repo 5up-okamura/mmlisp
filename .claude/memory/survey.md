@@ -69,14 +69,13 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 - Not seen by the probe: a write that moves a register and no sound (pc88 noise `:pitch` moves a tone period on a channel mixed to noise — not listened to); note-own words but `:oct`; words with no numeric range; a part's other channels.
 - Proposal: say in each noise part what a note's pitch is (pce: the rate; md: by mode, language.md §5; x68k: nothing; SSG: to be read from the chip), and refuse the pitch words and the note-following envelope words where it is nothing, as a sample part with no `pitch` does (E_PCM_NO_PITCH). Read each machine's noise first, and check by ear, before building.
 
-### lang-words 32 — A controller a word writes is refused as :ccN [convenience]
+### lang-words 32 — An RPN but the bend range's, or an NRPN, cannot be written [unbuilt]
 
-- Where: live/src/machine/chips/midi.js:11-21;  live/src/lang/compile/keywords.js:174-180
-- Rule: :cc0-:cc127 are words.
-- Exception: :cc7, :cc10, :cc0 / 32, :cc6 / 38 / 100 / 101, :cc11 are E_UNKNOWN_KEYWORD naming the owning word.
-- Evidence: Ruled: targets.md:49 'A CC a word writes is the word's'.
-- Proposal: Keep (ruled).
-- Check: Reproduced; ruled (targets.md:49).
+- Where: live/src/machine/chips/midi.js (`writtenBy`: CC6 / 38 / 100 / 101 are `:bend-range`'s); live/src/midi/midi-plan.js (the `owned` controllers' loop)
+- Rule: `:cc0`-`:cc127` are words; a controller a word writes is that word's (targets.md, MIDI rulings — held: midi-plan.js keeps what it last sent for CC7 / 10 / 11, and reads the bend's range from `:bend-range` alone).
+- Exception: `:cc98` / `:cc99` (the NRPN's number) are written, the data entry (CC6 / 38) is not, so no NRPN and no RPN but 0 (tuning, modulation depth) can be written.
+- Evidence (run 2026-12-12): controllers written at one tick go out by number, not as written — `:cc99 1 :cc98 8 :cc74 9 :cc1 4` is CC1, CC74, CC98, CC99 — so freeing CC6 alone would send the data before its number.
+- Proposal: a word that writes the whole message (as `:bend-range` does RPN 0), if a score needs one; not the four controllers freed.
 
 ### lang-words 34 — Taps have their own five words [driver-load]
 

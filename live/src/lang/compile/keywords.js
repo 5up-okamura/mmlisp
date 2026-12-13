@@ -5,15 +5,10 @@
 import { pushDiag } from "./diag.js";
 import { FM_CHANNEL_WORDS, opWords, FM_OP_WORDS } from "../../ir/fm-words.js";
 import { WORDS, wordOf, isSongWord } from "../../ir/words.js";
-import { NAMED_CC } from "../../machine/chips/midi.js";
 import { partsWithWord, wordOwners } from "../../machine/targets.js";
 
-// A target a score writes: the table's (ir/words.js), but a MIDI
-// controller a word of the language writes, which is that word's (namedCc).
-const entryOf = (t) => (namedCc(t) ? undefined : wordOf(t));
-
 // What a (macro …) may step: a word's that says so, a value slot.
-export const takesMacro = (t) => !!entryOf(t)?.macro;
+export const takesMacro = (t) => !!wordOf(t)?.macro;
 // A word whose value is a list: on every machine (`list: true`), or on one a
 // part of which has the flag `list` names (`:lfo-wave` is the FDS's table of
 // steps there, a waveform on the OPM).
@@ -47,7 +42,7 @@ export function readMode(trackState, sym) {
 }
 // What an inline `:word v` writes as a PARAM: every word with no reader of
 // its own but :keyon (it holds no value: inline, a key-on is a note).
-export const takesInline = (t) => !!entryOf(t)?.inline;
+export const takesInline = (t) => !!wordOf(t)?.inline;
 // A word with a value — one a macro or an inline write takes.
 export const isParamWord = (t) => takesMacro(t) || takesInline(t);
 // The pitch words: a sample voice takes them only where its part pitches it.
@@ -133,13 +128,18 @@ export function targetLacks(irTarget, sym, target) {
 }
 // A word a track's channel lacks, said one way for every word, inline or a
 // macro's: the machine has none (E_TARGET), or another of its channels has
-// it (E_UNSUPPORTED_TARGET: `:tl1` on sqr1) — {code, message}, or null. A
-// song-wide word is any track's.
+// it (E_UNSUPPORTED_TARGET: `:tl1` on sqr1), or the channel writes it by
+// another word (E_TARGET: a part's `writtenBy`, `:cc7` on a MIDI channel) —
+// {code, message}, or null. A song-wide word is any track's.
 export function wordLacks(irTarget, sym, trackState) {
   const { part, head, target } = trackState;
   const none = targetLacks(irTarget, sym, target);
   if (none) return { code: "E_TARGET", message: none };
-  if (!part || isSongWord(irTarget) || target.channelHas(head, irTarget)) return null;
+  if (!part || isSongWord(irTarget)) return null;
+  if (target.channelHas(head, irTarget)) {
+    const by = part.writtenBy?.[irTarget];
+    return by ? { code: "E_TARGET", message: `${sym} is ${possessive(by)}: the ${part.label} writes ${irTarget} by it (language.md §19)` } : null;
+  }
   const owners = wordOwners(irTarget, target);
   if (!owners) return null;
   const hint = part.hints?.[irTarget];
@@ -147,14 +147,6 @@ export function wordLacks(irTarget, sym, trackState) {
     code: "E_UNSUPPORTED_TARGET",
     message: `${sym} is ${ownersText(owners)}; ${head} (${part.label}) has no such thing${hint ? ` — ${hint}` : ""}`,
   };
-}
-
-// A MIDI controller a word of the language writes (chips/midi.js NAMED_CC):
-// `:cc7` is `:vol`'s, said so.
-export function namedCc(target) {
-  const n = /^CC(\d+)$/.exec(target ?? "")?.[1];
-  const word = n != null ? NAMED_CC[n] : null;
-  return word ? `:cc${n} is ${word}'s: CC${n} is written by it (language.md §19)` : null;
 }
 
 // A macro's + and * need a base the driver does not read each frame: :vel's is
@@ -188,7 +180,7 @@ export const isFractional = (t) => !!wordOf(t)?.fractional;
 // A word a channel body reads (track.js): one with a reader of its own or
 // a value, whose `[ … ]` is a vector its notes read (`:wave`'s is the wave).
 export function isBodyWord(name) {
-  const w = entryOf(canonicalTarget(":" + name));
+  const w = wordOf(canonicalTarget(":" + name));
   return !!w && w.vector !== false && (w.own || w.macro || w.inline);
 }
 

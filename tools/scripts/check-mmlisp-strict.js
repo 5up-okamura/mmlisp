@@ -989,6 +989,19 @@ async function main() {
       src: '(def-score :target msx)\n(def-fm v init-fm :alg 4)\n(pcm1 c)\n(sqr1 :pan left :lfo-rate 3 c)\n(noise :mode white0 c)',
       expected: ["E_TARGET", "E_TARGET", "E_TARGET", "E_TARGET"],
     },
+    // A controller a word writes is that word's on a MIDI channel (the
+    // part's `writtenBy`), every way it is written; on another machine it
+    // is the MIDI channel's, as any controller is.
+    {
+      label: "a controller a word writes is refused for the word, on midi alone",
+      src: '(def-score :target midi)\n(ch1 :cc7 3 :cc10+ 1 (macro :cc11 [1 2]) c)\n(drum1 :cc7 3 kick c)',
+      expected: ["E_TARGET", "E_TARGET", "E_TARGET", "E_UNSUPPORTED_TARGET"],
+    },
+    {
+      label: "a controller on a machine with none is the MIDI channel's, whichever",
+      src: '(fm1 :cc7 3 :cc74 3 c)',
+      expected: ["E_TARGET", "E_TARGET"],
+    },
     {
       label: "the FM-PAC: two operators, no algorithm, no op2 level",
       src: '(def-score :target msx)\n(fm1 piano :ws1 1 :eg2 0 :ksl1 2 :vib2 1 :sus 1 :tl2 3 :alg 4 :len 4 c)\n(fm2 :len 4 _ :ws3 1 c)',

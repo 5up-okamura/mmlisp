@@ -3007,10 +3007,11 @@ at a time, as on every machine: a chord is several channels.
   stepped by a note's macro, whose last step stays (§10, as `:pan`'s
   does). `:pressure 0–127` is the channel's pressure (aftertouch), the same
   way. A controller a word writes is that word's, and its `:ccN` an error
-  that names it: `:vol` (with `:master`) is CC7 and `:pan` CC10, as the
-  export writes every machine's; `:bank` CC0 / CC32; `:bend-range` RPN 0
-  (CC101 / CC100, CC6 / CC38); a `:vel` macro CC11. The channel mode
-  messages, `:cc120`–`:cc127`, are written as any controller is.
+  (`E_TARGET`) that names it: `:vol` (with `:master`) is CC7 and `:pan`
+  CC10, as the export writes every machine's; `:bank` CC0 / CC32;
+  `:bend-range` RPN 0 (CC101 / CC100, CC6 / CC38); a `:vel` macro CC11. The
+  channel mode messages, `:cc120`–`:cc127`, are written as any controller
+  is.
 - **The bend's reach** is `:bend-range 1–24` semitones (RPN 0), sticky, and
   with `:prog` and `:bank` takes a note's macro as a controller does;
   unwritten, the least of 2, 12 and 24 the track's `:pitch`, glides and

@@ -6,7 +6,7 @@ import { waveSteps } from "../../ir/ranges.js";
 import { wordOf, isPcmPoint } from "../../ir/words.js";
 import { compileTimeScalar, makeEvalCtx, readConstNumber, buildTempoSweep, wordSweep, isConstNumberNode, enterTrackSeeds, writeTrackSeed } from "./curves.js";
 import { pushDiag, nodeSrc, atomValue, parseNumberLike, describeNodeToken, pushUnknownDiag, parseIntLike } from "./diag.js";
-import { opSuffix, targetDiag, canonicalTarget, namedCc, isPitchWord, pcmRejectsPitch, wordLacks, takesInline, takesMacro, isListWord, isPartList, modesOf, modeWordOf, readMode, symbolsOf, macroKeyword, isBodyWord } from "./keywords.js";
+import { opSuffix, targetDiag, canonicalTarget, isPitchWord, pcmRejectsPitch, wordLacks, takesInline, takesMacro, isListWord, isPartList, modesOf, modeWordOf, readMode, symbolsOf, macroKeyword, isBodyWord } from "./keywords.js";
 import { isPerNoteLengthAtom, isRestAtom, isNoteAtom, resolveLengthNode, parseGateFamily, gateInvalid, framesToTicks, isOctShiftAtom, isVelShiftAtom, parseRestLength, parsePerNoteLength, parseLengthToken } from "./length.js";
 import { extractMacroStep, macroTargetGroup, clearMacroTarget, parseMacroSpec, macroOpOk, applyMacroEntryToState } from "./macros.js";
 import { makeShuffle, emitCsmRateEvent, isPcmModeSymbol, PCM_MODES, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote } from "./notes.js";
@@ -637,7 +637,7 @@ export function compileChannelBody(
                   diagnostics,
                   "error",
                   "E_UNKNOWN_KEYWORD",
-                  namedCc(target) ?? `unknown inline keyword: ${val}`,
+                  `unknown inline keyword: ${val}`,
                   nodeSrc(node),
                   trackName,
                 );
@@ -1374,9 +1374,9 @@ export function compileChannelBody(
                 // (E_UNKNOWN_KEYWORD) — never a macro that silently drops.
                 if (!valDef && (!takesMacro(target) || isPartList(target, trackState.target))) {
                   pushDiag(diagnostics, "error", "E_MACRO_TARGET",
-                    namedCc(target) ?? (takesMacro(target)
+                    takesMacro(target)
                       ? `${groupSym} is a table here, which a macro does not step: write ${groupSym} [ … ] at the note`
-                      : `${groupSym} is not a macro target (language.md §10 lists them)`),
+                      : `${groupSym} is not a macro target (language.md §10 lists them)`,
                     nodeSrc(rest[j]), trackName);
                   continue;
                 }

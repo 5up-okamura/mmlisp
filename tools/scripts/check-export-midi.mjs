@@ -276,7 +276,7 @@ const exported = (src) => {
   // A controller a word writes is the word's: :cc7 names :vol; the mode
   // messages are any controller's.
   const cc = (src) => compileMMLisp(`(def-score :target midi)\n${src}`, "cc.mmlisp").diagnostics.filter((x) => x.severity === "error").map((x) => x.message);
-  assert.deepEqual(cc("(ch1 :cc7 3 c)"), [":cc7 is :vol's: CC7 is written by it (language.md §19)"]);
+  assert.deepEqual(cc("(ch1 :cc7 3 c)"), [":cc7 is :vol's: the MIDI channel writes CC7 by it (language.md §19)"]);
   assert.ok(/:cc11 is a :vel macro's/.test(cc("(ch1 (macro :cc11 [1 2]) c)")[0]), "a macro's :cc11 too");
   assert.deepEqual(cc("(ch1 :cc74 3 :cc123 0 c)"), [], ":cc74 and a mode message are written");
 }
