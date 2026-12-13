@@ -488,12 +488,16 @@ export function compileChannelBody(
             }
             case ":tempo": {
               const valueNode = items[i];
-              const { op } = opSuffix(val);
+              // `none` stops its sweep where it has got to, as on any number
+              // (§5.1): the tempo the song plays here, written — `+ 0`.
+              const written = opSuffix(val).op;
+              const stop = !written && rawVal === "none";
+              const op = stop ? "+" : written;
               if (op) {
                 // On the tempo the song plays here: what that is is known when
                 // every track is compiled (resolveTempoSteps, which keeps `by`
                 // until then); lengths here convert at this track's reading.
-                const n = compileTimeScalar(valueNode, rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs);
+                const n = stop ? 0 : compileTimeScalar(valueNode, rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs);
                 if (n === null || Number.isNaN(n)) break;
                 const now = trackState.currentTempo;
                 const bpm = op === "+" ? now + n : now * n;

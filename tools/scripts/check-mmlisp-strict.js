@@ -989,6 +989,12 @@ async function main() {
       src: '(def-score :target msx)\n(def-fm v init-fm :alg 4)\n(pcm1 c)\n(sqr1 :pan left :lfo-rate 3 c)\n(noise :mode white0 c)',
       expected: ["E_TARGET", "E_TARGET", "E_TARGET", "E_TARGET"],
     },
+    {
+      label: ":tempo none stops its sweep where it has got to, as :tempo+ 0 writes it",
+      src: "(fm1 :tempo (linear 120..240 :len 1) c2 :tempo none c2)\n(fm2 c1)",
+      sameAs: "(fm1 :tempo (linear 120..240 :len 1) c2 :tempo+ 0 c2)\n(fm2 c1)",
+      expected: [],
+    },
     // A number the compiler reads is one number written or computed: the
     // word rounds it to its step.
     {

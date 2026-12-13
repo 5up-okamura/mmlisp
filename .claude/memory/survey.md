@@ -81,16 +81,9 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 
 - Where: live/src/lang/compile/per-note.js:77 (:gate-ratio), track.js (:shuffle, :seed)
 - Rule: a number out of a word's range is held where it is written, never refused (language.md §5.1) — a register's word by the chip's encoder, `:vel 20` and `:tempo 900` at compile, unsaid. Ruled 2026-12-14: no warning for a constant out of range (250 scores and snippets hold one, a test's `:ar1 40`; a chip's narrower range is its encoder's, so a warning would copy it into the parts).
-- Exception: `:gate-ratio 1.5` is E_GATE_INVALID, `:shuffle 120` E_SHUFFLE_INVALID, `:seed -1` E_PARAM_VALUE. (`:oct` is lang-forms 15's, `:tempo 0` M4's.)
+- Exception: `:gate-ratio 1.5` is E_GATE_INVALID, `:shuffle 120` E_SHUFFLE_INVALID, `:seed -1` E_PARAM_VALUE. (`:oct` is lang-forms 15's; `:tempo 0` has no tempo to hold it at.)
 - Not checked: whether holding `:gate-ratio` at 1 harms anything (none seen); why `:seed` refuses a negative; `:shuffle` held at 99 would change the rhythm unsaid.
 - Proposal: hold `:gate-ratio` as `:vel` is, if nothing reads the error; decide `:shuffle` and `:seed` each on its reason.
-
-### lang-words M4 — :tempo has no `none` [unclear]
-
-- Where: live/src/lang/compile/track.js, the `:tempo` case
-- Rule: A song-wide value is a word like any other (`:master none` stops its sweep).
-- Exception: `:tempo none` is E_TEMPO_INVALID. (`$slot` is ruled, 2026-12-09: a word the compiler reads on takes none, language-open.md; `+` / `*` are built.)
-- Proposal: Decide `:tempo none` (stop the sweep where it has got to: the compiler holds the tempo map).
 
 ### lang-words M5 — :snap is refused on a sample part that pitches, with md's reason [unclear]
 

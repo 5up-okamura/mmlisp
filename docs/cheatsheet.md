@@ -84,7 +84,7 @@ eighth), `N.` dotted, `N/M` a fraction of a whole note, `Nt` `Nf` `Nms`.
 | any other word + a vector | | the word's value, a note reading its next element: `:pan [left right]`, `:tl1 [30 45]`, `:mode [white0 periodic0]`, `:voice [kick hat]`; a `+` / `*` after it is arithmetic on it — `:tl1 [30 45] :tl1+ 5` holds `[35 50]` (§5.4) |
 | `:vel1`–`:vel4` | role | an FM operator's velocity sensitivity, 0–15: carriers 15, modulators 0 unless set; a word as `:tl1` is (§6) |
 | `:vol` / `:master` | 31 | 0–31 fader, `0` mutes; `:master` is song-wide |
-| `:tempo` | 120 | BPM, song-wide, from any track; a curve sweeps it |
+| `:tempo` | 120 | BPM, song-wide, from any track; a curve sweeps it, `none` stops the sweep where it has got to |
 | `:pan` | center | `left` `center` `right`, −1..1, a curve, `none`; a chip with pan bits snaps it (§19) |
 | `:lfo-rate` | 0 | the chip's one LFO, 0–8, song-wide; `:noise-rate` 1–31 the SSG's / OPM's noise period (§19), on `md` 1–1023 the SN76489's tone 3 period (§5); `:csm-rate` Hz on `fm3-csm` (§15) |
 | `:lfo-sync` | off | `on`: the track's key-ons (not a tie or slur) start the song's LFO over, as MXDRV's MH sync; on FM, pce and the FDS (§5) |

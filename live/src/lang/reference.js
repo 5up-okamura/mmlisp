@@ -58,7 +58,7 @@ export const REFERENCE = [
   },
   {
     name: ':tempo', cat: 'score', section: '§5', tracks: null,
-    syntax: ':tempo BPM  ·  :tempo (curve …)  ·  :tempo+ N  ·  :tempo* N',
+    syntax: ':tempo BPM  ·  :tempo (curve …)  ·  :tempo+ N  ·  :tempo* N  ·  :tempo none',
     summary: 'Song-wide tempo, written on any track; a curve sweeps it. Default 120.',
     insert: ':tempo 120',
     example: '(fm1 :tempo 90 c e g :tempo (linear 90..180 :len 1) c e g c e g)',
