@@ -574,8 +574,8 @@ mask is a number written as any word's (§5.1): a `$slot`, `+` / `*`, a
 curve, a note's macro, whose steps are masks or class lists
 (`(macro :snap [[0 4 7] [0 3 7]])`). A pitch class that is not a whole
 number is `E_PARAM_VALUE`. A pcm track has no pitch to snap
-(`E_PCM_NO_PITCH`). A
-`$slot` is read where the `:snap` is written, as any slot-fed parameter is
+(`E_PCM_NO_PITCH`), but where the chip pitches the voice while it plays
+(§19: `pc88`'s and `x68k`'s `pcm`, the OPLL's rhythm). A `$slot` is read where the `:snap` is written, as any slot-fed parameter is
 (§8); a host changes the mode under a held note by writing the slot and the
 channel's `SNAP` parameter (driver.md §8).
 
@@ -3197,7 +3197,7 @@ left out, and the export says so) — and a note plays it at the pitch's rate,
 its level vel + vol + master as the chip's linear level, its pan the
 track's (moving while it sounds: a value, a curve, `(macro :pan …)`). The chip pitches the voice while it plays (Delta-N), so `pcm1`
 takes the pitch moves FM does — `:pitch`, `(glide …)`, `(macro :pitch …)`
-and `(macro :semi …)` — though not `:snap`. A `shot` plays to the range's end, a `gate` note stops at its gate,
+and `(macro :semi …)` — and `:snap`. A `shot` plays to the range's end, a `gate` note stops at its gate,
 a `loop` repeats the range until then. A range the track writes
 (`:pcm-start` …) is read at each key-on, rounded to 8 frames; a curve there
 is read as its start (`W_TARGET`).
@@ -3296,7 +3296,7 @@ stream at 15.6 kHz (15,624 Hz: the VGM streams the chip whole bytes a
 second). A note plays its sample's `:file` — its def's range and `:fx`, at
 the sample's own rate — stepped at the note's pitch, so `pcm1`–`pcm8` take
 the pitch moves FM does (`:pitch`, `(glide …)`, `(macro :pitch …)`,
-`(macro :semi …)`, though not `:snap`); its level is vel + vol + master as
+`(macro :semi …)`, `:snap`); its level is vel + vol + master as
 one linear gain, moving while it sounds. A `shot` plays to the range's end,
 a `gate` note is cut at its gate, a `loop` repeats the loop (`:loop-start`
 … within the range, the def's or the track's) until its gate and plays the

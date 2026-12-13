@@ -36,7 +36,7 @@ import { RHYTHM_KIT } from "../machine/chips/rhythm-rom.js";
 import { noteRangeOf } from "../machine/note-ranges.js";
 import { isList, lineStarts, nodeSpan, pruneUnnamedDefs } from "../lang/score-text.js";
 import { PCM_MODES } from "../lang/compile/notes.js";
-import { canonicalTarget } from "../lang/compile/keywords.js";
+import { canonicalTarget, isPitchWord } from "../lang/compile/keywords.js";
 import { compileMMLisp } from "../lang/mmlisp2ir.js";
 import { loudDefs } from "../import/import-song.js";
 import { OPN_LFO_HZ, lfoHz } from "../machine/chips/ym2151.js";
@@ -2345,7 +2345,7 @@ class Porter {
       return DROP;
     }
     if (ctx.drumNoise && [":oct", ":oct+", ":pitch", ":semi", ":mode", ":gate", ":gate-cut", ":gate-ratio"].includes(base)) return DROP;
-    if ((base === ":pitch" || base === ":semi") && (ctx.noBend || ctx.flatPitch)) {
+    if ((ctx.noBend || ctx.flatPitch) && isPitchWord(canonicalTarget(base))) { // :pitch, :semi, :snap
       this.say(`${kw} on ${this.nameOf(ctx.head)}: the ${ctx.destPart.label} cannot bend a sample; taken out`);
       return DROP;
     }

@@ -85,13 +85,12 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 - Not checked: whether holding `:gate-ratio` at 1 harms anything (none seen); why `:seed` refuses a negative; `:shuffle` held at 99 would change the rhythm unsaid.
 - Proposal: hold `:gate-ratio` as `:vel` is, if nothing reads the error; decide `:shuffle` and `:seed` each on its reason.
 
-### lang-words M5 — :snap is refused on a sample part that pitches, with md's reason [unclear]
+### lang-words M5 — A channel's :snap mask is kept in three places in the preview [copy]
 
-- Where: live/src/lang/compile/keywords.js:92, 119
-- Rule: A part that pitches its voice takes the pitch words (parts.js `pitch`).
-- Exception: `pcmTakesPitch` leaves SNAP out: on pc88 `pcm1 :pitch 5` writes and `:snap [0 4 7]` is E_PCM_NO_PITCH saying 'a PCM voice plays its baked blob and cannot bend', which is false of the ADPCM-B.
-- Evidence: Compiled on pc88. language.md:3034 and 3130 say 'though not :snap' with no reason; nothing in pcm.md or targets.md. Would settle it: whether the IR player's _snapWord has a path for a pitched sample voice.
-- Proposal: If the player can snap a pitched sample's note, fold (:snap is every pitched channel's); otherwise keep with its own reason and message.
+- Where: live/src/player/ir-player-words.js `_snapWord` — an FM channel's in `_chRegs[ch].snap`, a tone lane's in `_psgSnap[lane]`, a sample track's in its pitch model (`_pt("strk:N").snap`, added 2026-12-14 with :snap on a sample part that pitches)
+- Rule: one model for every pitched voice (ir-player-levels.js `_pt`).
+- Exception: the mask is read where each kind writes its pitch (`_writeFmNote`, the lane's, `_hitCents`), from its own store.
+- Proposal: the mask in `_pt(site)`, applied in `_ptNow` or `_ptWrite`, so each writer takes a snapped note. Not looked at: what reads `_chRegs[ch].snap` beside the note (the panel, a seek).
 
 ### lang-words M8 — A sample part's limits on its points are warnings that drop or change the write [chip]
 

@@ -84,8 +84,8 @@ export const pcmTakesMacro = (trackState, irTarget) =>
   PCM_MACRO_TARGETS.has(irTarget) || isPitchWord(irTarget) || isSongWord(irTarget) ||
   !!(trackState?.part?.macros ?? trackState?.part?.words)?.(irTarget);
 // A part that pitches its voice (parts.js `pitch`) takes the pitch words
-// but :snap, and their macros.
-export const pcmTakesPitch = (trackState, irTarget) => !!trackState?.part?.pitch && irTarget !== "SNAP";
+// and their macros.
+export const pcmTakesPitch = (trackState) => !!trackState?.part?.pitch;
 
 // A PCM voice has no pitch step. The engine advances its pointer one byte
 // a sample and nothing else, so a note picks a BAKED blob and that is the whole
@@ -93,7 +93,7 @@ export const pcmTakesPitch = (trackState, irTarget) => !!trackState?.part?.pitch
 // (macro :pitch …) vibrato — has no hardware to land on; reject it rather than
 // drop it silently (.claude/memory/pcm.md).
 export function pcmRejectsPitch(trackState, what, diagnostics, src, trackName, irTarget = "NOTE_PITCH") {
-  if (!trackState?.isPcmTrack || pcmTakesPitch(trackState, irTarget)) return false;
+  if (!trackState?.isPcmTrack || pcmTakesPitch(trackState)) return false;
   pushDiag(
     diagnostics ?? [],
     "error",

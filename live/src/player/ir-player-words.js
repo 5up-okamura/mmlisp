@@ -326,7 +326,8 @@ export const wordMethods = {
   },
   // :snap, a channel's sticky mask (language.md §5.3): the sounding note
   // moves onto it at once — an FM channel's, CH3's on an fm3-N track (that
-  // operator's note moves), a tone lane's. null on a track without.
+  // operator's note moves), a tone lane's, a sample track's onto the hits
+  // it sounds (a part that pitches its voice). null on a track without.
   _snapWord(ev) {
     const r = ev._route;
     const fit = (v) => Math.max(0, Math.min(0xfff, Math.round(Number(v) || 0)));
@@ -344,6 +345,16 @@ export const wordMethods = {
         write: (v, t) => {
           this._psgSnap[lane] = fit(v);
           if (!this._isNoiseLane(lane)) this._ptOffset(`psg:${lane}`, null, t);
+        },
+      };
+    }
+    if (r?.core === "sample" && r.part?.pitch) {
+      const P = this._pt(`strk:${ev._trackIndex}`);
+      return {
+        read: () => P.snap ?? 0,
+        write: (v, t) => {
+          P.snap = fit(v);
+          for (const [voice, h] of this._chipPcm?.owner ?? []) if (h.ti === ev._trackIndex) this._ptOffset(`voice:${voice}`, null, t);
         },
       };
     }

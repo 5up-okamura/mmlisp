@@ -6,6 +6,7 @@
 // A part of IRPlayer (ir-player.js), its methods mixed into the class there:
 // `this` is the player.
 import { pitchToMidi } from "../ir/pitch.js";
+import { snapNote } from "../ir/ranges.js";
 import { isPcmPoint } from "../ir/words.js";
 import { levelOffset, levelSteps, levelGain, VOL_UNITY } from "../ir/levels.js";
 import { KEY_ORDER_EPS_SECS } from "../ir/timing.js";
@@ -326,10 +327,11 @@ export const sampleMethods = {
     return this._sampleLevel(`voice:${hit.voice}`, hit.ti);
   },
 
-  // A hit's pitch move now, in cents: its voice's pitch (_pt) over its note.
+  // A hit's pitch move now, in cents: its voice's pitch (_pt), the note on
+  // its track's :snap mask as an FM channel's is, over its note.
   _hitCents(hit) {
     const { note, cents } = this._ptNow(this._pt(`voice:${hit.voice}`));
-    return 100 * (note - hit.midi) + cents;
+    return 100 * (snapNote(note, this._pt(`strk:${hit.ti}`).snap ?? 0) - hit.midi) + cents;
   },
 
   // The ADPCM-B's Delta-N for a hit now: its note and its pitch move over

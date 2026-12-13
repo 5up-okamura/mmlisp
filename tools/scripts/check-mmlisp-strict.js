@@ -989,6 +989,18 @@ async function main() {
       src: '(def-score :target msx)\n(def-fm v init-fm :alg 4)\n(pcm1 c)\n(sqr1 :pan left :lfo-rate 3 c)\n(noise :mode white0 c)',
       expected: ["E_TARGET", "E_TARGET", "E_TARGET", "E_TARGET"],
     },
+    // :snap is every pitched channel's: a sample part that pitches its voice
+    // takes it with the other pitch words, one that does not refuses them all.
+    {
+      label: ":snap on a sample part that pitches its voice, refused where it does not",
+      src: '(def-score :target pc88)\n(def-pcm s :file "/x.wav")\n(pcm1 s :snap [0 4 7] (macro :snap [[0] [0 2]]) c)',
+      expected: [],
+    },
+    {
+      label: ":snap on the Mega Drive's pcm has no pitch to snap",
+      src: '(def-pcm s :file "/x.wav")\n(pcm1 s :snap [0 4 7] c)',
+      expected: ["E_PCM_NO_PITCH"],
+    },
     {
       label: ":tempo none stops its sweep where it has got to, as :tempo+ 0 writes it",
       src: "(fm1 :tempo (linear 120..240 :len 1) c2 :tempo none c2)\n(fm2 c1)",
