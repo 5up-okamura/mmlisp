@@ -23,6 +23,7 @@
 // MAME's c6280.cpp and Mednafen's pce_psg.cpp, which agree but for the
 // noise at rate 31 (Mednafen's taken: synth-pce.js).
 import { words } from "./parts.js";
+import { squareWave } from "../../ir/ranges.js";
 
 const CLOCK = 3579545; // the CPU's 7.16 MHz / 2
 const PORT = 0;
@@ -127,7 +128,7 @@ export const pceDda = {
 export const ddaStep = (x) => Math.max(0, Math.min(31, Math.round(16 + 15.5 * x)));
 
 // The default wave a channel plays until its track names one: a square.
-export const DEFAULT_WAVE = Array.from({ length: WAVE_LEN }, (_, i) => (i < WAVE_LEN / 2 ? 127 : -128));
+export const DEFAULT_WAVE = squareWave(WAVE_LEN);
 
 /**
  * A pan, −1..1, as $05's left (high) and right (low) levels, 15 each at the

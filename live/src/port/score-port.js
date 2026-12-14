@@ -2362,13 +2362,18 @@ class Porter {
     }
     // A track's `:wave (expr)` off a wave channel: the wave it folds to (the
     // compile names it by its place, `wave1@3:14`), read as a named one is.
-    // One that follows a $slot has no steps to read.
+    // One that follows a $slot has no steps to read, nor has a `+` / `*` on
+    // the wave the channel has.
     // The waves a :wave off a wave channel names go if nothing else plays them.
     if (w === "WAVE" && ctx.destPart && ctx.destPart.kind !== "wave") {
       const walkNames = (n) => { if (n?.kind === "atom" && this.s.waves.has(n.value)) this.replacedWaves.add(n.value); if (n?.kind === "list") n.items.forEach(walkNames); };
       walkNames(val);
     }
     if (w === "WAVE" && ctx.srcPart?.kind === "wave" && ctx.destPart && ctx.destPart.kind !== "wave" && !ctx.macro) {
+      if (kw !== base) {
+        this.say(`${kw} on ${this.nameOf(ctx.head)}: a change to the wave the channel has, which has no steps to read; taken out`);
+        return { drop: true };
+      }
       if (val.kind === "atom" && this.s.waves.has(val.value)) {
         const r = this.waveRule(val.value, ctx);
         return r ? { replace: r } : { drop: true };

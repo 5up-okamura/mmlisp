@@ -23,6 +23,7 @@
 // writes it). No VGM command writes the N163: its port is one VGM has none
 // for (`null`), so a score's VGM leaves its channels out and says so.
 import { words } from "./parts.js";
+import { squareWave } from "../../ir/ranges.js";
 
 const CLOCK = 1789773; // the Famicom's CPU clock, the chip's
 const PORT = 8;
@@ -68,7 +69,7 @@ function n163Encoder(voices = new Set()) {
     const s = Array.from({ length: steps }, (_, i) => (data[Math.floor((i * data.length) / steps)] + 128) >> 4);
     return Array.from({ length: steps / 2 }, (_, i) => [PORT, (voice * steps) / 2 + i, s[2 * i] | (s[2 * i + 1] << 4)]);
   };
-  const square = Array.from({ length: 32 }, (_, i) => (i < 16 ? 127 : -128));
+  const square = squareWave();
   return {
     period: (hz) => Math.max(0, Math.min(FREQ_MAX, Math.round((hz * 15 * 65536 * steps * count) / CLOCK))),
     // The player's attenuation, 0 loud .. 15 off, is the volume upside down.

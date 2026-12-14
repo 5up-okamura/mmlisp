@@ -92,13 +92,13 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 - Exception: the mask is read where each kind writes its pitch (`_writeFmNote`, the lane's, `_hitCents`), from its own store.
 - Proposal: the mask in `_pt(site)`, applied in `_ptNow` or `_ptWrite`, so each writer takes a snapped note. Not looked at: what reads `_chRegs[ch].snap` beside the note (the panel, a seek).
 
-### lang-words M9 — :wave has a reader of its own: no number, no + / * [unbuilt]
+### lang-words M9 — :wave [a b] is refused where :voice [a b] switches waves note by note [unclear]
 
-- Where: live/src/lang/compile/track.js:521-556
-- Rule: `:w+ e` is `:w (+ $w e)` (§5.1), and wave arithmetic exists (`(+ a b)` on waves, a $slot inside it).
-- Exception: `:wave+` / `:wave*` are E_UNKNOWN_KEYWORD and a number is E_WAVE_VALUE.
-- Evidence: Compiled `(wave1 :wave+ 1 c)` on pce; track.js:544 for the number.
-- Proposal: With the table: WAVE is a word whose value kind is 'wave'; its `+` / `*` either lower to the wave expression on the wave now or are refused by the table's forms.
+- Where: live/src/ir/words.js (`:wave`'s `vector: false`), live/src/lang/compile/voices.js waveExpr
+- Rule: a word's vector is read a note each (§5.4); a macro's moves within a note.
+- Exception: `:wave [saw sq]` is E_WAVE_VALUE. `:voice [saw sq]` does it. In a def-wave, `:wave [v1 … v32]` is the wave's steps, so the same bracket would mean two things.
+- Found 2026-12-14 with it: no word takes a macro note by note — `(macro :wave [[a b] [b a]])`, `(macro :vel [[15 10] [8 4]])` and `:voice [macro-a macro-b]` are all refused; the way is a named macro before each note. The user asked whether a per-note wave vector would need a double vector (the PC Engine's wave-sequence technique is the macro).
+- Proposal: undecided; put to the user.
 
 ## lang-forms
 

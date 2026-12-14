@@ -3352,7 +3352,7 @@ it does a voice:
 `:wave` is 32 values, each −128..127 (signed 8-bit, the chip's), or a wave
 expression: a curve, read over one cycle whatever its `:len` (§11), another
 def-wave's name, and `+ - * /` over them and numbers, taken step by step
-(`(+ (* saw 0.6) (* soft 0.4))`). It may be 64 values too, for `fc`'s FDS,
+(`(+ (* saw 0.6) (* soft 0.4))`); a number is a wave of that one step. It may be 64 values too, for `fc`'s FDS,
 whose memory is 64 steps: an expression over a 64-step wave is 64 steps,
 a 32-step one in it each step held twice (never interpolated); played on a
 32-step chip (the SCC, the HuC6280) every other step sounds, with
@@ -3380,9 +3380,12 @@ channel's memory is written again in each frame a slot it reads has moved —
 a host's write, a slider or the XY pad, or the score's own sweep of the
 slot (`:x (linear 0..100 :len 1)`) — until the track names another wave. A
 mix of two waves is `+` and `*` over them; a `def` names one to reuse
-(`(def (mix a b t) (+ (* a (- 1 t)) (* b t)))`). `:wave` on a channel with
-no wave memory is `E_UNSUPPORTED_TARGET`, a number alone (`:wave 3`)
-`E_WAVE_VALUE`.
+(`(def (mix a b t) (+ (* a (- 1 t)) (* b t)))`). `:wave+` and `:wave*`
+work on the wave the channel has, as on any word (§5.1): `:wave* 0.5`
+halves it, `:wave+ soft` adds a wave to it step by step — on its steps as
+the chip holds them, rounded (a square where none is named yet), or, where it follows slots, on that
+expression, which goes on following them. `:wave` on a channel with
+no wave memory is `E_UNSUPPORTED_TARGET`.
 
 A note's **`(macro :wave …)`** steps its waves a frame at a time, as a
 tracker's wave macro does — a vector of def-wave names, with `_`, `#sus` and

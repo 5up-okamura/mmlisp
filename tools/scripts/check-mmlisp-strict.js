@@ -1134,8 +1134,21 @@ async function main() {
     },
     {
       label: "wave expressions: what a def-wave and a track's :wave refuse",
-      src: '(def-score :target msx)\n(def-val x 0 0..1)\n(def-wave wa :wave (+ wb 1))\n(def-wave wb :wave (+ wa 1))\n(def-wave wc :wave (* (sin -1..1) $x))\n(def-wave wd :wave (saw -128..127))\n(wave1 :wave 3 c :wave (* wd $x) c)\n(sqr1 :wave wd c)',
-      expected: ["E_WAVE_VALUE", "E_WAVE_VALUE", "E_WAVE_VALUE", "E_UNSUPPORTED_TARGET"],
+      src: '(def-score :target msx)\n(def-val x 0 0..1)\n(def-wave wa :wave (+ wb 1))\n(def-wave wb :wave (+ wa 1))\n(def-wave wc :wave (* (sin -1..1) $x))\n(def-wave wd :wave (saw -128..127))\n(wave1 :wave (* wd $x) c)\n(sqr1 :wave wd c)',
+      expected: ["E_WAVE_VALUE", "E_WAVE_VALUE", "E_UNSUPPORTED_TARGET"],
+    },
+    // :wave is a word as any: a number is a wave of that step, + and * work
+    // on the wave the channel has.
+    {
+      label: "a number is a wave, in a def-wave and on a track",
+      src: '(def-score :target msx)\n(def-wave flat :wave 3)\n(wave1 :wave 3 c)',
+      sameAs: '(def-score :target msx)\n(def-wave flat :wave (+ 3 0))\n(wave1 :wave (+ 3 0) c)',
+      expected: [],
+    },
+    {
+      label: ":wave+ and :wave* are the word's + and *, the other side an expression",
+      src: '(def-score :target msx)\n(def-val x 0 0..1)\n(def-wave wd :wave (saw -128..127))\n(wave1 wd :wave* 0.5 c :wave+ wd c :wave* $x c)\n(sqr1 :wave+ 1 c)',
+      expected: ["E_UNSUPPORTED_TARGET"],
     },
     {
       label: "the kit roles are built in on pc88 only",

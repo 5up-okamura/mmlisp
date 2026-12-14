@@ -31,6 +31,7 @@
 // reliably writable while it plays: Pan Docs), a click a load, so the same
 // steps are not loaded twice.
 import { words } from "./parts.js";
+import { squareWave } from "../../ir/ranges.js";
 import { panSide } from "./opn-regs.js";
 import { dutyCode } from "./rp2a03.js";
 
@@ -71,7 +72,7 @@ const waveNibble = (v) => Math.max(0, Math.min(15, (Math.round(v) + 128) >> 4));
 // The steps as the 16 bytes of the memory, high nibble first.
 const waveBytes = (data) => Array.from({ length: WAVE_LEN / 2 }, (_, i) => (waveNibble(data[2 * i]) << 4) | waveNibble(data[2 * i + 1]));
 // The wave a channel plays until its track names one: a square.
-const DEFAULT_WAVE = Array.from({ length: WAVE_LEN }, (_, i) => (i < WAVE_LEN / 2 ? 127 : -128));
+const DEFAULT_WAVE = squareWave(WAVE_LEN);
 
 const LEVEL = { scale: "linear", steps: 16 }; // the 4-bit volume, 15 loud .. 0 off
 const WAVE_LEVEL = { scale: "linear", steps: 256 }; // NR32's three, at the encoder

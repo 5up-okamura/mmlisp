@@ -9,6 +9,7 @@
 // $00-$7F the four wave memories, $80-$89 each channel's period (low byte,
 // high nibble), $8A-$8E the volumes, $8F the key bits.
 import { words } from "./parts.js";
+import { squareWave } from "../../ir/ranges.js";
 
 // The clock as VGM gives a K051649's: half the MSX's 3.58 MHz the chip
 // counts at, so a tone is this / 16 / (period + 1) — the PSG's pitch at the
@@ -18,7 +19,7 @@ const PORT = 3;
 export const WAVE_LEN = 32;
 export const WAVE_BITS = 8;
 // A channel plays a square until its track names a def-wave.
-export const DEFAULT_WAVE = Array.from({ length: WAVE_LEN }, (_, i) => (i < WAVE_LEN / 2 ? 127 : -128));
+export const DEFAULT_WAVE = squareWave(WAVE_LEN);
 // The SCC stops a channel whose period is below 9.
 const PERIOD_MIN = 9;
 

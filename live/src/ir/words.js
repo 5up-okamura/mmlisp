@@ -58,7 +58,7 @@ const LANGUAGE_WORDS = [
   { kw: ":shuffle-base", word: "SHUFFLE_BASE", own: true, ops: true, compiled: true },
   { kw: ":csm-rate", word: "CSM_RATE", own: true, ops: true, compiled: true },
   { kw: ":voice", word: "VOICE", own: true },
-  { kw: ":wave", word: "WAVE", own: true, macro: true, vector: false },
+  { kw: ":wave", word: "WAVE", own: true, ops: true, macro: true, vector: false },
   // `:mode`'s reader writes its part's mode word (the part's `modes`: the
   // SN76489's NOISE_MODE, the SSG's SSG_MIX, fm8's FM_NOISE …), a number or
   // one of the part's symbols, as any word is written.

@@ -296,7 +296,7 @@ step 6 dB; voices sum and hard-clip. `:fx` effects, baked in order: `gain`
   (`(def-wave saw :wave (saw -128..127))` — 32 values −128..127 (64 for
   fc's FDS; on a 32-step chip every other step plays) or one
   curve's cycle, or `+ - * /` over def-waves, curves and numbers; a track's
-  `:wave (+ (* saw (- 1 $x)) (* soft $x))` follows `$x` as it moves;
+  `:wave (+ (* saw (- 1 $x)) (* soft $x))` follows `$x` as it moves, `:wave* 0.5` / `:wave+ soft` work on the wave it has;
   `(macro :wave [saw soft #sus saw])` steps def-waves a frame at a time; wave4
   and wave5 share one); `fm1`–`fm9` the FM-PAC's YM2413, 2-op (op1 into
   op2): the fifteen ROM voices built in as `piano`, `violin` …

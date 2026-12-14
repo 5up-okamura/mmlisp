@@ -47,6 +47,12 @@ export function waveCombine(op, xs) {
   return xs.some(Array.isArray) ? Array.from({ length: len }, (_, i) => step(i)) : step(0);
 }
 
+/** The wave a channel plays until its track names one: a square. */
+export const squareWave = (len = WAVE.len) => Array.from({ length: len }, (_, i) => (i < len / 2 ? WAVE.max : WAVE.min));
+
+/** A wave expression's value as a wave: a number alone is every step. */
+export const waveData = (v) => (Array.isArray(v) ? v : new Array(WAVE.len).fill(v));
+
 /** A wave's steps as a chip takes them: whole, in range (a step that is not a number, 0). */
 export function waveSteps(data) {
   return data.map((v) => (Number.isFinite(v) ? Math.max(WAVE.min, Math.min(WAVE.max, Math.round(v))) : v > 0 ? WAVE.max : v < 0 ? WAVE.min : 0));

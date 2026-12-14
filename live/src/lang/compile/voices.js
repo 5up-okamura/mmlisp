@@ -3,7 +3,7 @@
 
 import { sampleCurveUnit } from "../../ir/curves.js";
 import { VEL_K_AUTO } from "../../ir/levels.js";
-import { WAVE, waveSteps, waveCombine } from "../../ir/ranges.js";
+import { WAVE, waveSteps, waveCombine, waveData } from "../../ir/ranges.js";
 import { makeEvalCtx, exprHasValRef, CURVE_NAMES, parseCurveSpec } from "./curves.js";
 import { pushDiag, nodeSrc, atomValue, parseNumberLike } from "./diag.js";
 import { expandNode } from "./expand.js";
@@ -128,8 +128,8 @@ export function resolveWaves(waveDefs, typedDefs, defs, paramDefs, diagnostics) 
       const e = expanded(at);
       const r = e && waveExpr(e, { waveOf: dataOf, diagnostics, trackName: null });
       if (!r) continue;
-      if (r.data) data = waveSteps(r.data);
-      else err(r.tree ? "a def-wave is fixed data: a $value goes in a track's :wave" : `:wave takes a wave, not the number ${r.n}`, nodeSrc(at));
+      if (r.tree) err("a def-wave is fixed data: a $value goes in a track's :wave", nodeSrc(at));
+      else data = waveSteps(waveData(r.data ?? r.n));
     }
     if (!data && !td.items.some((n) => atomValue(n) === ":wave")) err("def-wave needs :wave");
     return data;
@@ -151,6 +151,8 @@ export function resolveWaves(waveDefs, typedDefs, defs, paramDefs, diagnostics) 
 // shared ir/ranges.js waveCombine); the rest is left as the tree the IR player
 // runs. Returns { n } | { data } | { tree }, or null after a diagnostic.
 const WAVE_OPS = new Set(["+", "-", "*", "/"]);
+/** A waveExpr result as a tree the IR player runs (ir.md, a WAVE's `expr`). */
+export const waveLeaf = (a) => a.tree ?? (a.data ? { data: a.data.map((x) => Math.round(x * 1000) / 1000) } : { n: a.n });
 export function waveExpr(node, { waveOf, vals = null, runtime = false, diagnostics, trackName }) {
   const err = (msg) => {
     pushDiag(diagnostics, "error", "E_WAVE_VALUE", msg, nodeSrc(node), trackName);
@@ -179,8 +181,7 @@ export function waveExpr(node, { waveOf, vals = null, runtime = false, diagnosti
     if (!args.length) return err(`(${head}) has nothing to work on`);
     if (args.some((a) => !a)) return null;
     if (args.some((a) => a.tree)) {
-      const leaf = (a) => a.tree ?? (a.data ? { data: a.data.map((x) => Math.round(x * 1000) / 1000) } : { n: a.n });
-      return { tree: { op: head, args: args.map(leaf) } };
+      return { tree: { op: head, args: args.map(waveLeaf) } };
     }
     const r = waveCombine(head, args.map((a) => a.data ?? a.n));
     return Array.isArray(r) ? { data: r } : { n: r };

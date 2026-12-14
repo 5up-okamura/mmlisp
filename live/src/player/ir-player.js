@@ -16,7 +16,7 @@
  */
 
 import { settleWrites } from "../machine/chips/settle.js";
-import { toSlotValue, snapNote, WAVE, waveEval, waveSlots, waveSteps } from "../ir/ranges.js";
+import { toSlotValue, snapNote, WAVE, squareWave, waveData, waveEval, waveSlots, waveSteps } from "../ir/ranges.js";
 import { midiToHz, pitchToMidi } from "../ir/pitch.js";
 import { velK, velKRole, VEL_K_AUTO, levelSteps, levelGain, VOL_UNITY } from "../ir/levels.js";
 import { isSongWord } from "../ir/words.js";
@@ -296,6 +296,7 @@ export class IRPlayer {
     // Each port's chip, whose state a seek sends (chips/settle.js).
     this._chipOfPort = new Map(Object.values(target.chips).flatMap((c) => Object.keys(c.vgm?.ports ?? {}).map((port) => [Number(port), c])));
     this._laneWave.fill(null);
+    this._laneData = [];
     this._laneExpr.fill(null);
     this._drawnWaves.clear();
     // The FM core's level ladder (chips/parts.js `level`): its TL — the
@@ -2889,6 +2890,7 @@ export class IRPlayer {
   // too (a chip that loads it with the channel off, the PC Engine's, turns it
   // back on in the same writes: the wave starts over from its first step).
   _writeLaneWave(lane, data, when) {
+    (this._laneData ??= [])[lane] = data; // the wave it has: what `:wave+` works on
     this._psgWrites(this._lane(lane, (e, ch) => e.wave(ch, this._fitWave(lane, data), when)), when);
   }
   // A wave longer than the lane's memory (a 64-step def-wave on a 32-step
@@ -2912,8 +2914,7 @@ export class IRPlayer {
   _writeWaveExpr(lane, when) {
     const x = this._laneExpr[lane];
     const v = waveEval(x.tree, (name) => this._resolveSrc(name, when));
-    const data = waveSteps(Array.isArray(v) ? v : new Array(WAVE.len).fill(v));
-    this._writeLaneWave(lane, data, when);
+    this._writeLaneWave(lane, waveSteps(waveData(v)), when);
   }
 
   // A wave expression's frame `f`, as work at the frame's head (before its
@@ -3055,15 +3056,21 @@ export class IRPlayer {
       case "PARAM_MUL":
       case "PARAM_SWEEP":
       case "PARAM_SWEEP_STOP":
-        // A wave expression with a $slot (`expr`) is written now and again
-        // in each frame its slots have moved (_waveExprFrame).
+        // A wave expression (`expr`) is written now, and again in each
+        // frame its $slots have moved (_waveExprFrame). `:wave+` / `:wave*`
+        // put it beside the wave the lane has: its expression, or its steps
+        // (a square until one is written).
         if (ev.args?.expr && String(ev.args.target).toUpperCase() === "WAVE") {
+          const op = ev.cmd === "PARAM_ADD" ? "+" : ev.cmd === "PARAM_MUL" ? "*" : null;
+          const has = this._laneExpr[psgCh]?.tree ?? { data: this._laneData?.[psgCh] ?? squareWave() };
+          const tree = op ? { op, args: [has, ev.args.expr] } : ev.args.expr;
           this._laneWave[psgCh] = null;
-          const slots = [...waveSlots(ev.args.expr)];
+          const slots = [...waveSlots(tree)];
           const vals = slots.map((n) => this._resolveSrc(n, when));
-          const x = (this._laneExpr[psgCh] = { tree: ev.args.expr, slots, vals });
+          const x = (this._laneExpr[psgCh] = { tree, slots, vals });
           this._writeWaveExpr(psgCh, when);
-          this._waveExprFrame(psgCh, x, this._eventFrame(when) + 1);
+          if (slots.length) this._waveExprFrame(psgCh, x, this._eventFrame(when) + 1);
+          else this._laneExpr[psgCh] = null; // its steps are the wave it has
           break;
         }
         this._word(ev, when, this._psgWord(psgCh, String(ev.args?.target ?? "").toUpperCase()));

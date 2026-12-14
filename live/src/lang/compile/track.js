@@ -2,7 +2,7 @@
 // at a time, with its tuplets.
 
 import { VEL_FINE } from "../../ir/levels.js";
-import { waveSteps } from "../../ir/ranges.js";
+import { waveSteps, waveData } from "../../ir/ranges.js";
 import { wordOf, isPcmPoint } from "../../ir/words.js";
 import { compileTimeScalar, makeEvalCtx, readConstNumber, buildTempoSweep, wordSweep, isConstNumberNode, enterTrackSeeds, writeTrackSeed } from "./curves.js";
 import { pushDiag, nodeSrc, atomValue, parseNumberLike, describeNodeToken, pushUnknownDiag, parseIntLike } from "./diag.js";
@@ -12,7 +12,7 @@ import { extractMacroStep, macroTargetGroup, clearMacroTarget, parseMacroSpec, m
 import { makeShuffle, emitCsmRateEvent, isPcmModeSymbol, PCM_MODES, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote } from "./notes.js";
 import { readTapArgs, resolveTaps } from "./taps.js";
 import { warnEnvLevel, readValue, valueCtx, writeSnap, writeLfoTable, writePcmPoint, writeParam, semiAsPitch } from "./params.js";
-import { emitWave, waveExpr, warnWaveLen, waveIndexOf, emitVoice } from "./voices.js";
+import { emitWave, waveExpr, waveLeaf, warnWaveLen, waveIndexOf, emitVoice } from "./voices.js";
 import { makeEnv, evalScalarValue, lookupBound, readsSlot, evalLet, evalFor, evalIf } from "../mmlisp-eval.js";
 import { movingValue, startMoving, writeNumber, setOctave, loopOverWords, keyOnElements, startWriting, addWriting, holdsVector, endWriting, isOwnWord, takeLength, gateKind, isMoving, REFUSED } from "./per-note.js";
 import { ALL_CHANNEL_NAMES } from "../../machine/targets.js";
@@ -547,10 +547,13 @@ export function compileChannelBody(
               // A wave expression (language.md §19): folded, an anonymous wave
               // the track names as it would a def-wave; with a $slot, the tree
               // the IR player runs as the slot moves. A bare name is the
-              // def-wave itself, as written alone in the body.
+              // def-wave itself, as written alone in the body. A number is a
+              // wave of that step; `+` / `*` work on the wave the channel
+              // has, where the IR player holds it (`expr`: the other side).
               if (lacking("WAVE")) break;
               const valueNode = items[i];
-              if (valueNode?.kind === "atom" && trackState.waves?.index.has(valueNode.value)) {
+              const { op } = opSuffix(val);
+              if (!op && valueNode?.kind === "atom" && trackState.waves?.index.has(valueNode.value)) {
                 emitWave(trackState, events, nodeSrc(node), valueNode.value, diagnostics, trackName);
                 break;
               }
@@ -561,18 +564,14 @@ export function compileChannelBody(
                 vals, runtime: true, diagnostics, trackName,
               });
               if (!r) break;
-              if (r.n != null) {
-                pushDiag(diagnostics, "error", "E_WAVE_VALUE", `:wave takes a wave, not the number ${r.n}`, nodeSrc(valueNode), trackName);
-                break;
-              }
               // (One with a $slot: the longest wave its tree reads.)
               const longest = (t) => Math.max(t.data?.length ?? 0, ...(t.args ?? []).map(longest));
               const steps = r.data ?? (r.tree ? { length: longest(r.tree) } : null);
               if (steps) warnWaveLen(trackState, ":wave", steps, nodeSrc(valueNode), diagnostics, trackName);
-              const args = r.tree
-                ? { target: "WAVE", expr: r.tree }
-                : { target: "WAVE", value: waveIndexOf(trackState.waves, `${trackState.head}@${valueNode.line}:${valueNode.column}`, waveSteps(r.data)) };
-              events.push({ tick: trackState.tick, cmd: "PARAM_SET", args, src: nodeSrc(node) });
+              const args = r.tree || op
+                ? { target: "WAVE", expr: waveLeaf(r) }
+                : { target: "WAVE", value: waveIndexOf(trackState.waves, `${trackState.head}@${valueNode.line}:${valueNode.column}`, waveSteps(waveData(r.data ?? r.n))) };
+              events.push({ tick: trackState.tick, cmd: op === "+" ? "PARAM_ADD" : op === "*" ? "PARAM_MUL" : "PARAM_SET", args, src: nodeSrc(node) });
               break;
             }
             case ":mode": {
@@ -627,7 +626,7 @@ export function compileChannelBody(
               const target = valDef ? `VAL${valDef.slot}` : canonicalTarget(stem);
               // A word this reads: an inline one, or a macro's alone (:keyon,
               // said below). One with a reader of its own is here only with a
-              // + / * that reader does not take (`:wave+`): said.
+              // + / * that reader does not take (`:voice+`): said.
               const word = wordOf(target);
               if (!valDef && word?.own && op) {
                 pushDiag(diagnostics, "error", "E_UNSUPPORTED_TARGET",
