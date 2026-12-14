@@ -148,6 +148,18 @@ export function compileChannelBody(
             trackName,
           );
         } else {
+          // A counted go to it written in these items is (x N …) over the
+          // section between (§13), the label its name: one loop, read by
+          // one reader. A count that is none is left to the go, which says so.
+          const j = items.findIndex((n, k) => k > i && n?.kind === "list" && n.bracket === "()" && n.items.length === 3
+            && atomValue(n.items[0]) === "go" && atomValue(n.items[1]) === id);
+          const go = items[j];
+          const count = go && readConstNumber(go.items[2], evalEnv, [], trackName, nodeSrc(go), typedDefs);
+          if (Number.isInteger(count) && count >= 1) {
+            const loop = { ...go, items: [{ ...go.items[0], value: "x" }, go.items[2], ...items.slice(i + 1, j)] };
+            items = [...items.slice(0, i), loop, ...items.slice(j + 1)];
+            continue;
+          }
           labelsHere.set(id, i);
           (trackState.labelPhase ??= new Map()).set(id, { phase: trackState.shufflePhase, shuffle: trackState.shuffle });
           events.push({

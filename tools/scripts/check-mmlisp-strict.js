@@ -989,6 +989,23 @@ async function main() {
       src: '(def-score :target msx)\n(def-fm v init-fm :alg 4)\n(pcm1 c)\n(sqr1 :pan left :lfo-rate 3 c)\n(noise :mode white0 c)',
       expected: ["E_TARGET", "E_TARGET", "E_TARGET", "E_TARGET"],
     },
+    // #label … (go label N) in one form is (x N …): one loop, one reader.
+    {
+      label: "a counted go in its label's form is (x N …): what follows its break ties to it",
+      src: "(fm1 #a c ~ (break) d (go a 2) c)",
+      sameAs: "(fm1 (x 2 c ~ (break) d) c)",
+      expected: [],
+    },
+    {
+      label: "a counted go in its label's form says a word that moves, as (x N …) does",
+      src: "(fm1 :vel [15 10 5] #a c c (go a 2))",
+      expected: ["W_LOOP_BAKES"],
+    },
+    {
+      label: "a counted go keeps its own count's check, and closes its label",
+      src: "(fm1 #a c (go a 0) #b c (go b 2) #b d (go b 2))",
+      expected: ["E_GO_COUNT"],
+    },
     // A point's curve is a sweep on every sample part: where the chip reads
     // the range at key-on, the notes read where it has got to (the preview).
     {

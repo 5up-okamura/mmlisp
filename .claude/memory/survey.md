@@ -110,14 +110,13 @@ Not read: driver-decisions.md, pcm.md, targets.md (if they hold relevant rulings
 
 Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero-length loop and for TEMPO_SET inside a sound effect, FM3 operator legato, whether `(name)` and a stray (break) occur in scores or importer output. The gates (check:*) were not run. The probes are only the compileMMLisp calls in /private/tmp/mmsurvey/t.mjs and /private/tmp/mmsurvey/t2.mjs.
 
-### lang-forms 1 — Counted loops have two implementations, and their behavior differs in 4 points [copy]
+### lang-forms 1 — A go whose label is in another form, and an endless go, are not (x …) [copy]
 
-- Where: live/src/lang/compile/track.js:907-1053 ((x N)), :1057-1130 ((go label N)), live/src/lang/compile/layers.js:441-463 (convertCountedJumps)
-- Rule: language.md §13: (x N …) is sugar for (go label N) and becomes the same LOOP_BEGIN/LOOP_END.
-- Exception: x emits LOOP_* directly while compiling the body; go emits MARKER+JUMP{repeat} and a later pass converts it. So (a) W_LOOP_BAKES is x only, (b) shuffle's automatic unrolling is x and uncounted go only, (c) the connection state at (break) (loopBreaks / loopBreakPhase) is saved only by x, which has a currentLoopId, so a ~ / glide / shuffle phase is not carried across a go loop's break, (d) the count is checked differently (separate item).
-- Evidence: Code. Probes: `:vel [15 10 5 1] (x 2 c c)` gives W_LOOP_BAKES; the same content as `#a c c (go a 2)` is silent. `:shuffle 66 (x 4 c c c)` unrolls to 2 passes ×2; `#a c c c (go a 4)` gives W_SHUFFLE_LOOP. (a) is already in language-open.md's Open.
-- Proposal: Make one owner: lower (x N body) to "anonymous label + body + counted go" before the body compiles (or the reverse). The warning, the break's connection and the count check become one place. The output changes only in the missing halves of (a) and (c).
-- Check: All 4 points confirmed by probe. For (c), `(x 2 c ~ (break) d) c` makes the final c a TIE, and `#a c ~ (break) d (go a 2) c` makes it a NOTE_ON. Addition: they differ uncounted too — `(x c c)` says W_LOOP_BAKES, and `#a c c (go a)` does not.
+- Where: live/src/lang/compile/track.js (the `go` form: labelPhase, the section compiled again for shuffle), live/src/lang/compile/layers.js convertCountedJumps
+- Rule: `#label … (go label N)` in one form is `(x N …)` (the label's reader rewrites it before the section compiles; since 2026-12-14).
+- Exception: (a) a counted go whose label is in another form of the channel, or in an outer list (a `let` around the go), is still MARKER + JUMP{repeat} converted after the merge: no W_LOOP_BAKES, no connection kept at a (break), W_SHUFFLE_LOOP in place of unrolling. (b) an endless `#a … (go a)` is not `(x …)`: `(x c c)` over a moving word says W_LOOP_BAKES, the go does not, and the go's shuffle unrolling is a copy of x's.
+- Evidence: Code. No score in the repo writes (a); every importer writes (b) as `#top … (go top)`, so a warning there would reach imported songs.
+- Proposal: (b) the same rewrite for an endless go in its label's form, once it is decided whether imported songs should hear W_LOOP_BAKES. (a) stays unless refused.
 
 ### lang-forms 2 — The count is read differently by (x N) and (go label N) [copy]
 

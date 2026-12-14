@@ -156,9 +156,6 @@ Open:
   stays. It became the survey of all of `live/` — its handoff, with the
   leads, is live-app.md's last section.
 
-- `W_LOOP_BAKES` watches `(x N …)` only: a counted `(go label N)` over a
-  moving word replays its first pass unsaid, for every word.
-
 - **Seeing the value a note reads** (raised 2026-12-03, set aside): with
   words holding vectors and their `+` / `*`, one wants to check the `:vel`
   — and every other word's value — a note gets. `:vol` shows in the GUI;

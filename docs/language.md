@@ -535,7 +535,7 @@ pass, or from the `(break)`. A loop or section that sets the shuffle inside
 plays every pass as written, as it does a `:len`, and what follows goes on
 from where its first pass leaves. A section that cannot be written so — one that
 would take more passes than the cycle has steps (it ends off a step of the
-cycle), a counted `(go label N)`, or a label in another form — plays as
+cycle), or a `go` whose label is in another form — plays as
 written and is flagged `W_SHUFFLE_LOOP`. A note the warp leaves no time (a
 fine note in a very short step) plays one tick, taken from what follows
 (`W_SHUFFLE_SQUEEZED`); `:shuffle 0` reads as `none`; a value outside 0–99, an empty list, a weight that is
@@ -2233,9 +2233,11 @@ the phrase.
 | `(break)`      | `LOOP_BREAK`           | On the final pass of the enclosing counted loop, exit here |
 | `(trig N)`     | `TRIG {code}`          | Music→game sync point: writes id `N` to the track's status byte (`E_TRIG_ARITY`, `E_TRIG_RANGE`) |
 
-- `(go label N)` is rewritten post-merge into the same `LOOP_BEGIN`/`LOOP_END`
-  as `(x N …)`, so the label and the `go` may live in different forms of the
-  same channel. The `#label` must **precede** the counted `go` (a backward
+- `#label … (go label N)` written in one form is `(x N …)` over the section
+  between, read as it is — its `(break)`, its shuffle, what it says of a
+  word that moves (`W_LOOP_BAKES`). The label and the `go` may live in
+  different forms of the same channel too: that one is rewritten post-merge
+  into the same `LOOP_BEGIN`/`LOOP_END`, a section as written. The `#label` must **precede** the counted `go` (a backward
   jump); a forward counted `(go label N)` is unsupported (`E_GO_FORWARD_COUNT`).
   Infinite `(go label)` may jump either direction: one ahead leaves out what
   it passes, one back is the track's loop — the first the track reaches, so
@@ -2268,7 +2270,7 @@ the phrase.
   `#label` is not re-applied on the passes that loop back.
 - **A loop's body is written once** and played N times: what the compiler
   decides in it — a note's word moving note by note (§5.4) — is the first
-  pass's on every pass. `(x N …)` over such a word says so (`W_LOOP_BAKES`);
+  pass's on every pass. `(x N …)`, or a `#label … (go label N)` in one form, over such a word says so (`W_LOOP_BAKES`);
   `for` writes passes that differ (§7.5), a slot differs at run time (§8).
 - `(break)` binds to the innermost counted loop, also from inside an infinite
   loop nested in it. With no counted loop around it there is no final pass to
