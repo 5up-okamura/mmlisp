@@ -77,16 +77,28 @@ Nuked-OPN2 only (the channel buffer; no ladder effect there):
   beside a running one needs FM3's own F-numbers; elsewhere a channel's
   operators all hold or all run.
 
-**The language, as agreed.**
+**The language, as agreed (2026-12-14: the DAC or the operators, never both).**
 
-- `fmN-pcmK` (N 1–6, K 1–4): a sample voice on channel N, a pcm track in
-  every rule — a sample name binds, `:mode`, the range and loop words, the
-  `:keyon` / `:vel` / `:vol` macros, a note baked at its pitch (c4 the
-  sample's own; the user wanted no resample, and took the pcm rule over a
-  note letter that means nothing).
-- `def-fm`'s `:pcmK [ops]`: the operators voice K plays on — two are the
-  positive and the negative half, one is the whole sample on a bias. The
-  digit is the voice's, as the track's name has it, not an operator's.
+- The PCM engine has one output a song: the DAC (`$2A`), or the operators
+  of one FM channel. With the operators fm6 is an FM channel like the
+  others, unless it is the channel that plays them.
+- No new track: `pcm1`… are the tracks, every pcm rule as it is — a sample
+  name binds, `:mode`, the range and loop words, the `:keyon` / `:vel` /
+  `:vol` macros, a note the sample baked at its pitch (c4 its own; with no
+  DAC beside it the bake is the only pitch a sample has). `fmN-pcmK` is
+  dropped.
+- `def-fm`'s `:pcmK [ops]` says the output: the patch on `fmN` puts `pcmK`
+  on those operators of channel N; no such patch, the DAC. The digit is the
+  voice's. Two operators are the positive and the negative half, one the
+  whole sample on a bias, four (`:pcm1 [1 2 3 4]`) a finer scale (two a
+  polarity; not measured). So one voice of 4, two of 2, four of 1, or a mix
+  (`[1 2] [3] [4]`) are the patch's to write, not a mode. An operator the
+  patch gives no voice is an ordinary one (a running modulator over a held
+  sample).
+- Any channel, one rule. On fm3 each operator has its own F-number
+  (`fm3-N`), which is what the two effects beyond the ring modulation need
+  (a held operator beside a running one), a pitch a voice, and an easier
+  hold; elsewhere the channel's operators all hold or all run.
 - Pitch stays where it is: a held operator stands still until a note gives
   it one — `fmN`'s notes (every operator of the channel), `fm3-N`'s (its
   own). So the sample's rhythm and the pitch's are two tracks'.
@@ -97,9 +109,11 @@ Nuked-OPN2 only (the channel buffer; no ladder effect there):
   TL (0.75 dB, against the DAC voices' 6 dB rungs); `:pan` is the
   channel's; the voices of a channel sum and clip, the headroom the
   composer's. With CSM (Timer A keys every operator): a compile error.
+- A fourth voice (`pcm4`) waits on the load's measure: the engine has three.
 
 **Not known.** The hold on hardware. The Z80's load: a voice saves the
-mix's saturating add and pays an address and a data write a sample (and
+mix's saturating add and pays an address and a data write an operator a sample — up to eight for one
+voice of four — (and
 moves the DAC off its latched `$2A`), its block edges (start, loop, end)
 as a DAC voice's — guessed a little under the ~105 cycles a mixed voice
 adds, so voices × rate is about what it is now (some 3 at 10 kHz), not 24.
