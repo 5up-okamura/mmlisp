@@ -235,8 +235,11 @@ export const sampleMethods = {
 
   // A sample track's word: those of its part (`own`: { WORD: { read, write } };
   // its fader, pan and pitch are every track's, _volWord _panWord _pitchWord).
+  // A point's sweep counts in milliseconds, whole steps (_sweepUnits): the
+  // next notes read where it has got to, each at its key-on.
   _sampleWord(ev, own = {}) {
-    return own[String(ev.args?.target ?? "").toUpperCase()] ?? null;
+    const target = String(ev.args?.target ?? "").toUpperCase(), w = own[target] ?? null;
+    return w && isPcmPoint(target) ? { ...w, sweep: (e, when) => this._sweepUnits(e, when, w.read(), w.write, 1000, w.slot) } : w;
   },
 
   // A hit (or an ADPCM-B note) keyed on `voice`: its own :vel / :vol /

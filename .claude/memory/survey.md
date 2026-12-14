@@ -92,14 +92,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 - Exception: the mask is read where each kind writes its pitch (`_writeFmNote`, the lane's, `_hitCents`), from its own store.
 - Proposal: the mask in `_pt(site)`, applied in `_ptNow` or `_ptWrite`, so each writer takes a snapped note. Not looked at: what reads `_chRegs[ch].snap` beside the note (the panel, a seek).
 
-### lang-words M8 — A sample part's limits on its points are warnings that drop or change the write [chip]
-
-- Where: live/src/lang/compile/params.js:30-49
-- Rule: language.md §19 'The line': what has no meaning is W_TARGET, what changes what is heard is E_TARGET.
-- Exception: On a `loopIsRange` part (the DMC) a `:loop-*` point is left out with W_TARGET; on a `pointSweeps: false` part (the ADPCM-B) a curve on a point is written as its start with W_TARGET — the sweep the composer wrote is not played.
-- Evidence: params.js:30-49 and the parts' flags (parts.js `loopIsRange`, `pointSweeps`); read from code, not compiled (needs a sample def).
-- Proposal: Keep the chip limits; decide whether a curve read as its start is on the E_TARGET side of the line.
-
 ### lang-words M9 — :wave has a reader of its own: no number, no + / * [unbuilt]
 
 - Where: live/src/lang/compile/track.js:521-556

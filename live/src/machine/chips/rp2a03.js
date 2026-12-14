@@ -126,7 +126,6 @@ export const fcDpcm = {
   kind: "sample",
   level: { scale: "linear", steps: 64 }, // the DAC's swing about its middle
   words: words(/^(?:RANGE|LOOP)_/),
-  pointSweeps: false, // a note's points are read at its key-on
   bank: "frames",
   mixVoice: () => "dpcm",
   // The def at the note's pitch as the DMC plays it: at the rate the song

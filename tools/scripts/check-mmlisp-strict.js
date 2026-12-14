@@ -607,10 +607,10 @@ async function main() {
       expected: [],
     },
     {
-      label: "a part that reads a point at key-on holds a curve's start, which the next curve starts at",
-      src: "(def-score :target pc88)\n(def-pcm pad :file \"/pad.wav\" :pcm-start 9ms :pcm-end 36ms)\n(pcm1 pad c :pcm-start (linear :to 20ms :len 4) c :pcm-start (linear :to 30ms :len 4) c)",
-      sameAs: "(def-score :target pc88)\n(def-pcm pad :file \"/pad.wav\" :pcm-start 9ms :pcm-end 36ms)\n(pcm1 pad c :pcm-start 9ms c :pcm-start 9ms c)",
-      expected: ["W_TARGET", "W_TARGET"],
+      label: "a part that reads a point at key-on sweeps it as any does, a curve with no :from starting where the one before ended",
+      src: "(def-score :target pc88)\n(def-pcm pad :file \"/pad.wav\" :pcm-start 9ms :pcm-end 36ms)\n(pcm1 pad c :pcm-start (linear :to 20ms :len 8) c :pcm-start (linear :to 30ms :len 8) c)",
+      sameAs: "(def-score :target pc88)\n(def-pcm pad :file \"/pad.wav\" :pcm-start 9ms :pcm-end 36ms)\n(pcm1 pad c :pcm-start (linear :from 9ms :to 20ms :len 8) c :pcm-start (linear :from 20ms :to 30ms :len 8) c)",
+      expected: [],
     },
     {
       label: "a sample point's curve with no :from where the point is the sample's end",
@@ -989,6 +989,14 @@ async function main() {
       src: '(def-score :target msx)\n(def-fm v init-fm :alg 4)\n(pcm1 c)\n(sqr1 :pan left :lfo-rate 3 c)\n(noise :mode white0 c)',
       expected: ["E_TARGET", "E_TARGET", "E_TARGET", "E_TARGET"],
     },
+    // A point's curve is a sweep on every sample part: where the chip reads
+    // the range at key-on, the notes read where it has got to (the preview).
+    {
+      label: "a sample point's curve is a sweep where the range is read at key-on",
+      src: '(def-score :target pc88)\n(def-pcm s :file "/x.wav")\n(pcm1 s :len 4 :pcm-start (linear :from 0ms :to 40ms :len 1) c c :pcm-start none c)',
+      stops: ["RANGE_START"],
+      expected: [],
+    },
     // :snap is every pitched channel's: a sample part that pitches its voice
     // takes it with the other pitch words, one that does not refuses them all.
     {
@@ -1174,9 +1182,9 @@ async function main() {
       expected: [],
     },
     {
-      label: "the ADPCM-B reads a range point at key-on",
+      label: "the ADPCM-B reads a range point at key-on, a curve moving it between them",
       src: '(def-score :target pc88)\n(def-pcm k :file "/k.wav")\n(pcm1 k :pcm-start 8 c :pcm-len (linear :from 8 :to 16 :len 1) c)',
-      expected: ["W_TARGET"],
+      expected: [],
     },
     {
       label: "pc88's parts take pan where the chip has it",

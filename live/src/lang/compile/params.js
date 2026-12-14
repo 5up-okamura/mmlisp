@@ -113,16 +113,6 @@ export function writePcmPoint(target, keyword, op, valueNode, trackState, push, 
     // resolvePcmPointNow fills in; `now` is that pass's, and it takes it off.
     const frames = Number(rangeCurve.frames);
     const now = { keyword, ticks: Math.max(1, rangeCurve.lenFrames ? framesToTicks(frames, trackState.currentTempo) : frames) };
-    // A part that reads its range at key-on (the ADPCM-B's addresses) has no
-    // moving point: the sweep's start is the point.
-    if (trackState.part.pointSweeps === false) {
-      targetDiag(diagnostics, "warning",
-        `${keyword}: the ${trackState.part.label} reads its range at each note's key-on, so a curve is read as its start`,
-        src, trackName);
-      if (rangeCurve.dyn?.from != null) push("PARAM_FROM_VAL", { target, src: rangeCurve.dyn.from });
-      else push("PARAM_SET", { target, value: rangeCurve.from, now });
-      return;
-    }
     push("PARAM_SWEEP", { target, ...rangeCurve, now });
     return;
   }

@@ -40,8 +40,7 @@
 //   points    false: the part's notes have no :pcm-start/:loop-* range
 //   pitch     true: a sample part whose chip pitches the voice while it
 //             plays, so its notes take :pitch, :semi, (glide …) and their
-//             macros (not :snap); a soft-mixed voice plays its blob as baked
-//   pointSweeps false: a range is read at key-on, so a swept point is its start
+//             macros, and :snap; a soft-mixed voice plays its blob as baked
 //   settings  def-score keys only this part reads (`:pcm-voices`)
 //   sharePrio a rank where several parts are one channel's ways (the PC
 //             Engine's wave, noise and DDA): a score writes any of them, and

@@ -66,10 +66,11 @@ export const wordMethods = {
   // A sweep counted in a word's own units (the SSG's noise period and
   // envelope rate, a pulse's duty, a wave chip's LFO): whole steps, the word
   // written where it moves.
-  // `scale`: the steps a whole value's fraction (ENV_RATE's Hz).
-  _sweepUnits(ev, when, start, write, scale = 1) {
+  // `scale`: the steps a whole value's fraction (ENV_RATE's Hz, a sample
+  // point's milliseconds); `slot`: a slot's number as the word's value.
+  _sweepUnits(ev, when, start, write, scale = 1, slot) {
     const a = ev.args ?? {};
-    const df = this._curveFields(a, when);
+    const df = this._curveFields(a, when, slot);
     const from = Math.round(Number(df.from ?? start) * scale), to = Math.round(Number(df.to ?? from / scale) * scale);
     const len = this._sweepLen(a, when), loop = !!a.loop;
     const target = String(a.target ?? "").toUpperCase();

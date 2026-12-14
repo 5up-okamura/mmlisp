@@ -104,7 +104,6 @@ export const pceDda = {
   level: LEVEL,
   words: words(/^(?:RANGE|LOOP)_/, "PAN"),
   songWords: SONG_WORDS,
-  pointSweeps: false, // a note's points are read at its key-on
   bank: "frames",
   // The def at the note's pitch as DDA plays it: 5 bits at the timer's rate.
   audition(s, midi) {

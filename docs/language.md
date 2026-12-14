@@ -3199,8 +3199,9 @@ track's (moving while it sounds: a value, a curve, `(macro :pan …)`). The chip
 takes the pitch moves FM does — `:pitch`, `(glide …)`, `(macro :pitch …)`
 and `(macro :semi …)` — and `:snap`. A `shot` plays to the range's end, a `gate` note stops at its gate,
 a `loop` repeats the range until then. A range the track writes
-(`:pcm-start` …) is read at each key-on, rounded to 8 frames; a curve there
-is read as its start (`W_TARGET`).
+(`:pcm-start` …) is read at each key-on, rounded to 8 frames: a curve there
+moves the point from note to note, each reading where it has got to, and a
+note sounding keeps the range it started with.
 `rhythm1`–`rhythm6` play the six ROM rhythm sounds, named by the kits' roles
 (guide.md, the kits) — as many tracks as the kit has sounds, so each sound
 can have a track, its `:vol` and `:pan`, of its own:
@@ -3300,8 +3301,8 @@ the pitch moves FM does (`:pitch`, `(glide …)`, `(macro :pitch …)`,
 one linear gain, moving while it sounds. A `shot` plays to the range's end,
 a `gate` note is cut at its gate, a `loop` repeats the loop (`:loop-start`
 … within the range, the def's or the track's) until its gate and plays the
-rest out. A point the track writes is read at each key-on (a curve there is
-read as its start, `W_TARGET`). The eight voices sum and saturate at the
+rest out. A point the track writes is read at each key-on (a curve there
+moves it from note to note, as on `pc88`). The eight voices sum and saturate at the
 chip's 12 bits — eight loud voices clip, as they do on the machine. Play
 and WAV mix it with the FM as X68Sound (the players MXDRV runs in) does: a
 full-scale sample at vel 15 is 17 dB above one carrier at TL 0. The
