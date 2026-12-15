@@ -249,7 +249,9 @@ export function emitEditableNote(state, name, nominal, events, diagnostics, src,
   // A TIE takes the context as it is made: a PCM tie moves the head's off from
   // before it, and may split it, so it is neither at `start` nor alone after.
   state.editing = context;
+  state.noteNominal = nominal; // what an (echo …) after it is spaced by
   emitNoteForTrack(state, name, ticks, events, diagnostics, src, trackName);
+  state.noteNominal = null;
   state.editing = null;
   if (context) for (let i = start; i < events.length; i++) {
     if (events[i].cmd === "NOTE_ON" || events[i].cmd === "PCM_NOTE_ON") events[i]._edit = context;
@@ -332,6 +334,7 @@ function emitNoteForTrack(
     const fullPitch = noteName + trackState.defaultOct;
     if (h && h.sample === trackState.pcmSampleName && pitchToMidi(h.pitch) === pitchToMidi(fullPitch)) {
       h.segs.push(pushTie(trackState, events, lengthTicks, src));
+      tieRecentNote(trackState, lengthTicks);
       h.total += lengthTicks;
       placePcmTieOff(h, events);
       trackState.tick += lengthTicks;
@@ -343,6 +346,7 @@ function emitNoteForTrack(
     const prev = trackState.lastNotePitch;
     if (prev && pitchToMidi(cmpPitch) === pitchToMidi(String(prev))) {
       pushTie(trackState, events, lengthTicks, src);
+      tieRecentNote(trackState, lengthTicks);
       // Re-resolve the tied group head's gate against the full tied length. A
       // relative gate (`:gate-cut` / `:gate-ratio`) means "cut/fraction of the whole
       // tied note", not of just the first segment, so the key-off must land near
@@ -785,12 +789,22 @@ function pushPcmNote(trackState, events, note, src) {
   return { ev, off, hasMacros };
 }
 
-// Rolling history of recently emitted notes (max 9) for (echo …) replay.
-// pitch is absolute (includes octave), so the replay needs no octave bookkeeping.
-// A pcm note also keeps its sample and mode, which its replay plays again.
+// Rolling history of recently emitted notes (max 9) for (echo …) replay, as
+// mucom88 keeps it (measured against its renders): a rest is not in it, nor
+// is an echo's tap, and a tie's second half is the note again at the whole
+// tied length. pitch is absolute (includes octave), so the replay needs no
+// octave bookkeeping; `nominal` is the length as written (before shuffle),
+// what the taps are spaced by. A pcm note also keeps its sample and mode,
+// which its replay plays again.
 function pushRecentNote(trackState, pitch, length, gateSpec, vel, pcm = null) {
   const hist = (trackState.recentNotes ||= []);
-  hist.push({ pitch, length, gateSpec, vel, pcm });
+  hist.push({ pitch, length, nominal: trackState.noteNominal ?? length, gateSpec, vel, pcm });
+  if (hist.length > 9) hist.shift();
+}
+function tieRecentNote(trackState, length) {
+  const hist = trackState.recentNotes, last = hist?.at(-1);
+  if (!last) return;
+  hist.push({ ...last, length: last.length + length, nominal: last.nominal + (trackState.noteNominal ?? length) });
   if (hist.length > 9) hist.shift();
 }
 
@@ -804,11 +818,11 @@ export function emitEchoReplay(trackState, events, spec, back, src) {
   if (!hist.length) return;
   const note = hist[Math.max(0, hist.length - back)]; // clamp to the oldest note
   if (!note) return;
-  // mucom replays the echoed pitch at the *current* defaults (the `\` expansion
-  // substitutes the bare note name, inheriting the current length `l` and gate
-  // `q`), not the source note's length/gate. The taps are spaced by that
-  // length, which is also what an envelope's tap count divides by.
-  const nominal = trackState.defaultLength;
+  // mucom replays the echoed pitch at the length of the last note written
+  // (not the echoed note's, nor the current `l`) and the current gate `q`.
+  // The taps are spaced by that length, which is also what an envelope's
+  // tap count divides by.
+  const nominal = hist.at(-1).nominal;
   const gate = trackState.defaultGate;
   for (const tap of resolveTaps(spec, nominal, note.vel ?? 15)) {
     const len = resolveShuffleTicks(nominal, trackState); // a tap is a slot of the grid (§5.2)

@@ -4,8 +4,8 @@
 import { VEL_FINE } from "../../ir/levels.js";
 import { waveSteps, waveData } from "../../ir/ranges.js";
 import { wordOf, isPcmPoint } from "../../ir/words.js";
-import { compileTimeScalar, makeEvalCtx, readConstNumber, buildTempoSweep, wordSweep, isConstNumberNode, enterTrackSeeds, writeTrackSeed } from "./curves.js";
-import { pushDiag, nodeSrc, atomValue, parseNumberLike, describeNodeToken, pushUnknownDiag, parseIntLike } from "./diag.js";
+import { compileTimeScalar, makeEvalCtx, readConstNumber, readCount, buildTempoSweep, wordSweep, isConstNumberNode, enterTrackSeeds, writeTrackSeed } from "./curves.js";
+import { pushDiag, nodeSrc, atomValue, parseNumberLike, describeNodeToken, pushUnknownDiag } from "./diag.js";
 import { opSuffix, targetDiag, canonicalTarget, isPitchWord, pcmRejectsPitch, wordLacks, takesInline, takesMacro, isListWord, isPartList, modesOf, modeWordOf, readMode, symbolsOf, macroKeyword, isBodyWord } from "./keywords.js";
 import { isPerNoteLengthAtom, isRestAtom, isNoteAtom, resolveLengthNode, parseGateFamily, gateInvalid, framesToTicks, isOctShiftAtom, isVelShiftAtom, parseRestLength, parsePerNoteLength, parseLengthToken } from "./length.js";
 import { extractMacroStep, macroTargetGroup, clearMacroTarget, parseMacroSpec, macroOpOk, applyMacroEntryToState } from "./macros.js";
@@ -150,12 +150,11 @@ export function compileChannelBody(
         } else {
           // A counted go to it written in these items is (x N …) over the
           // section between (§13), the label its name: one loop, read by
-          // one reader. A count that is none is left to the go, which says so.
+          // one reader. A count that is no number is left to the go, which says so.
           const j = items.findIndex((n, k) => k > i && n?.kind === "list" && n.bracket === "()" && n.items.length === 3
             && atomValue(n.items[0]) === "go" && atomValue(n.items[1]) === id);
           const go = items[j];
-          const count = go && readConstNumber(go.items[2], evalEnv, [], trackName, nodeSrc(go), typedDefs);
-          if (Number.isInteger(count) && count >= 1) {
+          if (go && isConstNumberNode(go.items[2], evalEnv)) {
             const loop = { ...go, items: [{ ...go.items[0], value: "x" }, go.items[2], ...items.slice(i + 1, j)] };
             items = [...items.slice(0, i), loop, ...items.slice(j + 1)];
             continue;
@@ -931,11 +930,14 @@ export function compileChannelBody(
       // (break) inside the body emits LOOP_BREAK linked to this loop's id
       if (head === "x") {
         const countNode = node.items[1];
-        const countValue = isConstNumberNode(countNode, evalEnv)
-          ? readConstNumber(countNode, evalEnv, diagnostics, trackName, nodeSrc(node), typedDefs)
-          : null;
-        const maybeCount = countValue == null ? (countValue === undefined ? 1 : null) : Math.round(countValue);
+        const countValue = readCount(countNode, evalEnv, diagnostics, trackName, nodeSrc(node), typedDefs, { what: "(x N …)'s count", min: 0 });
+        const maybeCount = countValue === undefined ? 1 : countValue;
         const bodyStart = maybeCount !== null ? 2 : 1;
+        // No passes: nothing of it is written.
+        if (maybeCount === 0) {
+          i++;
+          continue;
+        }
         // "(x N)" has a space and parens, so no `#name` can spell it (§13).
         const loopId = `(x ${loopCounter.count++})`;
         const savedLoopId = trackState.currentLoopId;
@@ -1107,14 +1109,14 @@ export function compileChannelBody(
         }
         let repeat = null;
         if (node.items.length === 3) {
-          const r = readConstNumber(node.items[2], evalEnv, diagnostics, trackName, nodeSrc(node), typedDefs);
-          repeat = r == null || !Number.isInteger(r) ? null : r;
-          if (repeat === null || repeat < 1) {
+          // (Its section is written by now, in another form: a pass at least.)
+          repeat = readCount(node.items[2], evalEnv, diagnostics, trackName, nodeSrc(node), typedDefs, { what: "(go label N)'s count", min: 1 }) ?? null;
+          if (repeat === null) {
             pushDiag(
               diagnostics,
               "error",
               "E_GO_COUNT",
-              "go repeat count must be a positive integer",
+              "go's repeat count is a number: (go label N)",
               nodeSrc(node.items[0]),
               trackName,
             );
@@ -1268,7 +1270,7 @@ export function compileChannelBody(
         const tap = readTapArgs(head, items, evalEnv,
           makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs), diagnostics, trackName, nodeSrc(node), trackState.currentTempo);
         // The words must give one count of taps at the spacing: a delay's
-        // :time, an echo's :len.
+        // :time, an echo's last note's length.
         const oneCount = (spacing) => {
           // A tap's :pan is the channel's, so the channel must have one.
           const lacks = tap.spec.words.pan && wordLacks("PAN", ":pan", trackState);
@@ -1296,8 +1298,15 @@ export function compileChannelBody(
             pushDiag(diagnostics, "error", "E_DELAY_ARGS",
               "(delay …) needs :time T, the spacing of its taps", nodeSrc(items[0]), trackName);
           }
-        } else if (tap && oneCount(takeLength(trackState))) { // one spacing for all its taps
-          const back = Math.max(1, parseIntLike(tap.opts[":back"]) ?? 1);
+        } else if (tap && oneCount(trackState.recentNotes?.at(-1)?.nominal ?? 0)) { // spaced by the last note's length
+          // mucom's `\=n1`: the note n1 back, of the 9 the history holds.
+          const backNode = tap.optNodes[":back"];
+          const read = !backNode ? 1
+            : readCount(backNode, evalEnv, diagnostics, trackName, nodeSrc(backNode), typedDefs,
+              { what: "(echo …)'s :back, among the notes written (9 at most)", min: 1, max: Math.min(9, trackState.recentNotes?.length || 9) });
+          if (read === null)
+            pushDiag(diagnostics, "error", "E_ECHO_ARGS", "(echo …)'s :back is a number: :back 2", nodeSrc(backNode), trackName);
+          const back = read ?? 1;
           // Echo replays a note already written; before the first one it has
           // nothing to play — likely meant as (delay …), which is sticky.
           if (!trackState.recentNotes?.length)

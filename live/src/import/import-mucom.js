@@ -297,6 +297,9 @@ function tokenizeBody(body, state, warn, partLetter, macros, depth = 0) {
       state.lfoRun = op.t === "tie" || state.lfoSlur ? state.lfoRun + op.clocks : op.clocks;
       if (state.lfoOp) state.lfoOp.maxClocks = Math.max(state.lfoOp.maxClocks, state.lfoRun);
     }
+    // The last note's length, which an echo's tap takes (a tie runs it on).
+    if (op.t === "note" || op.t === "porta") state.echo.lastClocks = op.clocks;
+    else if (op.t === "tie") state.echo.lastClocks = (state.echo.lastClocks ?? 0) + op.clocks;
     if (op.t === "slur") state.lfoSlur = true;
     else if (op.t === "note" || op.t === "rest" || op.t === "porta") state.lfoSlur = false;
     // The last dithered length at each loop depth, for closeLoopDither.
@@ -690,6 +693,9 @@ function tokenizeBody(body, state, warn, partLetter, macros, depth = 0) {
     // n2 = volume reduction. A trailing `\` is one echo tap of the single note
     // n1 positions back at vel-n2 -> (echo 1 :vel+ -n2 :back n1). The compiler
     // replays that note (absolute pitch, so octaves come out right) and lengthens.
+    // As mucom88 renders it: with no `\=` the note is the one 2 back, `\=0`
+    // reads as 1 (10 and more is its error), and the tap is as long as the
+    // last note written, as MMLisp's is.
     if (c === "¥" || c === "\\") {
       i++;
       if (body[i] === "=") {
@@ -697,14 +703,12 @@ function tokenizeBody(body, state, warn, partLetter, macros, depth = 0) {
         const a = readInt() ?? 0;
         let b = 0;
         if (body[i] === ",") { i++; b = readInt() ?? 0; }
-        state.echo.back = Math.max(0, Math.min(9, a));
+        state.echo.back = Math.max(1, Math.min(9, a));
         state.echo.drop = Math.max(0, b);
         continue;
       }
-      const back = state.echo.back ?? 1;
-      // A tap takes the default length (MMLisp's (echo …) plays at :len):
       // `tapClocks`, for the bar markers alone.
-      if (back > 0) push({ t: "echo", back, drop: state.echo.drop ?? 0, tapClocks: noteClocks(null, 0, null, false, state), wc: state.wholeClocks });
+      push({ t: "echo", back: state.echo.back ?? 2, drop: state.echo.drop ?? 0, tapClocks: state.echo.lastClocks ?? noteClocks(null, 0, null, false, state), wc: state.wholeClocks });
       continue;
     }
 
@@ -1915,8 +1919,6 @@ function renderOps(ops, ctx, out, depth = 0) {
         }
         let form = `1 :vel+ ${plus}`;
         if (op.back !== 1) form += ` :back ${op.back}`;
-        // A tap plays at the score's :len, mucom's at the default length.
-        if (!ctx.inMacro && ctx.mucLen != null && ctx.len !== ctx.mucLen) { out.push(`:len ${ctx.mucLen}`); ctx.len = ctx.mucLen; }
         if (ctx.echoRegistry) {
           let name = ctx.echoRegistry.get(form);
           if (!name) { name = `ec${ctx.echoRegistry.size + 1}`; ctx.echoRegistry.set(form, name); }

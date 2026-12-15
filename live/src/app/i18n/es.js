@@ -108,7 +108,7 @@ export default {
     "loop waves": ["50712ec4", "Ondas que ciclan hasta el key-off —en una palabra de altura o de timbre sin release detrás, hasta la nota siguiente—, un periodo por :len; :phase, :rate y :mode shot les dan forma."],
     "noise curves": ["eaa09dd0", "Curvas aleatorias: en una macro, un delay, la palabra de una nota o un barrido en línea; MMLispDRV toca la secuencia de un barrido desde una tabla. :seed elige la secuencia: la de la curva, si no el :seed de la pista, si no (def-score :seed); :hold L mantiene cada valor durante la longitud L. Sin :len, noise es una sola extracción de su rango."],
     "curve options": ["be80586d", "Opciones que toda curva admite: extremos (A..B), duración, fase inicial, velocidad, bucle, y un retardo antes de empezar."],
-    "(echo …)": ["47a6015b", "Repite la última nota (o la que está B atrás) N veces al :len actual, cada vez más suave; consume tiempo."],
+    "(echo …)": ["c3ab9820", "Repite la última nota (o la que está B atrás) N veces, cada una tan larga como la última nota escrita y más suave; consume tiempo."],
     "(delay …)": ["8240e9e5", "Persistente: cada nota siguiente deja ecos a +k·T en los huecos que la parte deja, cortados en la siguiente nota escrita; el :gate de la nota seca les abre paso. Cada eco puede mover su altura (:semi+), su duración (:gate*) y su panorama (:pan, que se restituye tras él), cada uno leído como :vel+."],
     "(glide …)": ["8d15556c", "Portamento hacia cada nota siguiente a lo largo de T, desde el tono que suena (un T mayor que las notas se queda atrás); from fija el tono inicial del próximo glide."],
     "(x …)": ["26fd25b7", "Toca el cuerpo N veces (sin N, para siempre). El cuerpo se compila una sola vez: (x 4 c >) toca c c c c."],

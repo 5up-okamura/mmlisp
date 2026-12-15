@@ -2158,10 +2158,14 @@ returns quieter.
 
 One-shot at its position in the note stream (not sticky). Replays the single
 note `B` positions back (`:back 1` = the last note, the default; history depth
-9) — before the track's first note there is none (`W_ECHO_NO_NOTE`; the
-sticky form is `(delay …)`). The taps are spaced by — and play at — the
-**current** `:len`/`:gate` (mucom `\=` semantics), not the source note's, and
-occupy real time, so following notes shift back. A tap plays in the track's
+9, as mucom's `\=n1` — a `B` past 9, or past the notes written, is said and
+plays the furthest there is, `W_COUNT`; one that is no number is `E_ECHO_ARGS`) — before the track's first note there is none (`W_ECHO_NO_NOTE`; the
+sticky form is `(delay …)`). The taps are as long as **the last note
+written** — a tie's whole length; not the replayed note's, nor the current
+`:len` — at the current `:gate`, and occupy real time, so following notes
+shift back. The history is mucom's too: a rest is not in it, nor is a tap,
+and a tie's second half is the note again (`c d ~ d (echo 1 :vel+ -2 :back 2)`
+replays the d). A tap plays in the track's
 current voice, so a `def-mod :voice` (§9.4) selects it as it does a written
 note. On a pcm track a tap replays the note's own sample (and its `:mode`) at
 its pitch. On an FM3 operator track (`fm3-1`…`fm3-4`) a tap keys that
@@ -2261,8 +2265,14 @@ the phrase.
 - A count has no limit of the language's; MMLispDRV's stream counts to 255,
   so the MMB export refuses a longer loop (`E_MMB_LOOP_COUNT`) — write it as
   two loops, or one inside another.
-- `go` arity: label plus optional positive count (`E_GO_NO_LABEL`,
-  `E_GO_ARITY`, `E_GO_COUNT`). A `go` without a matching label is
+- **A count is a whole number** — a loop's passes, a tap form's taps
+  (§12), an echo's `:back`: a fraction is rounded as any written value is,
+  and one out of range is said (`W_COUNT`) and plays as the nearest in it.
+  `(x 0 …)` writes nothing of its body, as `(echo 0 …)` and `(delay 0 …)`
+  have no taps, and a count under 0 is 0; a `(go label N)` whose label is in
+  another form plays a pass at least.
+- `go` arity: label plus optional count (`E_GO_NO_LABEL`,
+  `E_GO_ARITY`; a count that is no number, `E_GO_COUNT`). A `go` without a matching label is
   `E_JUMP_UNRESOLVED`. A label is a compile-time name: the jump is a resolved
   offset, so `#label` itself costs nothing at runtime and emits no bytes.
 - A loop resumes **at** the label: what is written before it plays once, even

@@ -8,7 +8,7 @@
 
 import { sampleCurveUnit } from "../../ir/curves.js";
 import { clampForTarget } from "../../ir/words.js";
-import { readConstNumber, isConstNumberNode, requireCurveFrom } from "./curves.js";
+import { readConstNumber, readCount, isConstNumberNode, requireCurveFrom } from "./curves.js";
 import { pushDiag, atomValue, parseNumberLike } from "./diag.js";
 import { symbolsOf } from "./keywords.js";
 import { framesToTicks, resolveCurveHold } from "./length.js";
@@ -41,11 +41,8 @@ export function readTapArgs(form, items, env, ctx, diagnostics, trackName, src, 
     return null;
   };
   let j = 1;
-  const countValue = isConstNumberNode(items[j], env)
-    ? readConstNumber(items[j], env, diagnostics, trackName, src, ctx.typedDefs ?? null)
-    : null;
-  if (countValue === undefined) return null; // the evaluator has said why
-  const count = countValue === null ? null : Math.max(1, Math.round(countValue));
+  const count = readCount(items[j], env, diagnostics, trackName, src, ctx.typedDefs ?? null, { what: `(${form} N …)'s count`, min: 0 });
+  if (count === undefined) return null; // the evaluator has said why
   if (count !== null) j++;
   const words = {}, opts = {}, optNodes = {};
   for (; j < items.length; j += 2) {

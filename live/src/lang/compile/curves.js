@@ -84,6 +84,19 @@ export function isConstNumberNode(node, env) {
   const head = atomValue(node.items?.[0]);
   return node.kind === "list" && node.bracket === "()" && (isEvalHead(head) || head === "noise");
 }
+// A count — a loop's passes, a tap form's taps, an echo's :back — is a
+// whole number in `min`..`max`: a fraction is rounded as any written value
+// is, one out of range is said (W_COUNT) and plays as the nearest that is
+// in it. null: not a number; undefined: the evaluator has said why.
+export function readCount(node, env, diagnostics, trackName, src, typedDefs, { what, min, max = Infinity }) {
+  const v = readConstNumber(node, env, diagnostics, trackName, src, typedDefs);
+  if (v == null) return v;
+  const n = Math.round(v), fit = Math.max(min, Math.min(max, n));
+  if (fit !== n)
+    pushDiag(diagnostics, "warning", "W_COUNT",
+      `${what} is ${max === Infinity ? `${min} or more` : `${min}..${max}`}: ${n} plays as ${fit}`, src, trackName);
+  return fit;
+}
 export function readConstNumber(node, env, diagnostics, trackName, src, typedDefs = null) {
   if (!isConstNumberNode(node, env)) return null;
   if (node.kind === "atom") {

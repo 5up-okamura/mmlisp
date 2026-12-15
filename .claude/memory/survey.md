@@ -118,24 +118,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: Code. No score in the repo writes (a); every importer writes (b) as `#top … (go top)`, so a warning there would reach imported songs.
 - Proposal: (b) the same rewrite for an endless go in its label's form, once it is decided whether imported songs should hear W_LOOP_BAKES. (a) stays unless refused.
 
-### lang-forms 2 — The count is read differently by (x N) and (go label N) [copy]
-
-- Where: live/src/lang/compile/track.js:909-912, :1083-1098
-- Rule: A count is a positive integer (go: E_GO_COUNT).
-- Exception: (x N) only does Math.round and does not check. `(x 2.5 c)` is 3 times; `(x 0 …)` and `(x -2 …)` emit LOOP_END repeat 0 / -2 into the IR with no diagnostic. If evaluation fails it silently becomes 1 time.
-- Evidence: Confirmed by probe (LOOP_ENDx0, LOOP_ENDx-2, x2.5 → x3). language.md 2135 writes "positive count" for go's count only.
-- Proposal: Make one reader of the count (a positive integer, E_ otherwise). Stop x's rounding and its passing of 0 / negatives.
-- Check: x2.5→3, x0, x-2 confirmed. But "if evaluation fails it silently becomes 1 time" is inaccurate: readConstNumber emits a diagnostic and then it becomes 1 time (track.js:912). A non-numeric first element (`(x foo c)`) is treated as body, not a count, becoming an infinite loop, and E_UNKNOWN_ATOM is emitted.
-
-### lang-forms 3 — Each form has its own number reader (count, id, :back, :prio) [copy]
-
-- Where: live/src/lang/compile/taps.js:44-48 (tap count max(1, round)), track.js:1276 (:back parseIntLike), :1187-1189 (trig), :1454-1460 (param-set ?? 0), live/src/lang/mmlisp2ir.js:506-512 (:prio parseIntLike)
-- Rule: language.md §7.1 (856-860): a number decided at compile time takes an expression in any position.
-- Exception: `(echo 0 …)` and `(delay 0 …)` are silently 1 tap. `:back (+ 1 1)` does not read the expression and is silently 1 (replays the previous note). `:back 20` silently rounds to the oldest note. `:prio` is atoms only.
-- Evidence: Probe: `c d (echo 1 :vel+ -2 :back (+ 1 1))` replays d, and `:back 20` replays c, both with no diagnostic.
-- Proposal: Gather them into one readCount(node, {min, max, what}) (on top of readConstNumber). Out of range is said. Remove the silent rounding and defaults.
-- Check: Confirmed: echo 0 / delay 0 (with :time) → 1 tap, :back (+ 1 1) → 1, :back 20 → the oldest. An expression for :prio is not silent and says E_PRIO_INVALID (atoms only is correct). trig reads correctly with readConstNumber and is not an exception. language.md 852-860 lists the echo / delay count and the trig id as expression positions, and does not list :back or :prio.
-
 ### lang-forms 4 — W_LOOP_BAKES does not watch (go …) (counted or infinite) [unbuilt]
 
 - Where: live/src/lang/compile/per-note.js:224-252, track.js:933, :996, :1047 (called from the x branch only)

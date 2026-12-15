@@ -1002,9 +1002,49 @@ async function main() {
       expected: ["W_LOOP_BAKES"],
     },
     {
-      label: "a counted go keeps its own count's check, and closes its label",
-      src: "(fm1 #a c (go a 0) #b c (go b 2) #b d (go b 2))",
+      label: "a counted go closes its label; a count that is no number is the go's to say",
+      src: "(fm1 #b c (go b 2) #b d (go b 2) #a c (go a :x))",
       expected: ["E_GO_COUNT"],
+    },
+    // A count has one reader: rounded, and out of range said and played as
+    // the nearest in it.
+    {
+      label: "no passes and no taps write nothing; a count under 0 is 0, said",
+      src: "(fm1 c (x 0 d) #a e (go a 0) (echo 0 :vel+ -2) (x -1 f) (echo -1 :vel+ -2))",
+      sameAs: "(fm1 c)",
+      expected: ["W_COUNT", "W_COUNT"],
+    },
+    {
+      label: "a count's fraction is rounded, in every form",
+      src: "(fm1 (x 2.5 c) #a d (go a 1.6) e (echo 1.5 :vel+ -2 :back 1.6))",
+      sameAs: "(fm1 (x 3 c) (x 2 d) e (echo 2 :vel+ -2 :back 2))",
+      expected: [],
+    },
+    // (echo …) is mucom88's `\`, held to its renders: a tap is as long as
+    // the last note written, a rest and a tap are not in the history, a
+    // tie's second half is.
+    {
+      label: "an echo's taps are as long as the last note written, not the current :len",
+      src: "(fm1 :len 4 c d8 (echo 1 :vel+ -2) :len 2 (echo 2 :vel+ -2) e4 ~ e8 (echo 1 :vel+ -2))",
+      sameAs: "(fm1 :len 4 c d8 :vel+ -2 d8 d8 :vel+ -2 d8 :vel+ 4 e4 ~ e8 :vel+ -2 e4.)",
+      expected: [],
+    },
+    {
+      label: "an echo's history: no rest, no tap, a tie's second half again",
+      src: "(fm1 :len 8 c d _ e4 _ (echo 1 :vel* 1 :back 2) (echo 1 :vel* 1 :back 2) f ~ f (echo 1 :vel* 1 :back 2))",
+      sameAs: "(fm1 :len 8 c d _ e4 _ d4 d4 f ~ f f4)",
+      expected: [],
+    },
+    {
+      label: "an echo's :back is mucom's 1..9, among the notes written: past them the furthest plays, said",
+      src: "(fm1 c d (echo 1 :vel+ -2 :back 20) (echo 1 :vel+ -2 :back 0) (echo 1 :vel+ -2 :back (+ 1 1)))",
+      sameAs: "(fm1 c d (echo 1 :vel+ -2 :back 2) (echo 1 :vel+ -2 :back 1) (echo 1 :vel+ -2 :back 2))",
+      expected: ["W_COUNT", "W_COUNT"],
+    },
+    {
+      label: "an echo's :back that is no number is said",
+      src: "(fm1 c d (echo 1 :vel+ -2 :back foo))",
+      expected: ["E_ECHO_ARGS"],
     },
     // A point's curve is a sweep on every sample part: where the chip reads
     // the range at key-on, the notes read where it has got to (the preview).

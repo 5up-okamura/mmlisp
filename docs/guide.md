@@ -839,14 +839,14 @@ occupy real time, so later notes shift back. This is the opposite of `(delay
 `\=`; for an echo effect in your own score, write `(delay ...)`.
 
 ```text
-(echo N :vel+ step [:back B])      ; N taps at the current :len, each `step` further
+(echo N :vel+ step [:back B])      ; N taps as long as the last note, each `step` further
 (echo N :vel* ratio [:back B])
 (echo :vel+ [d1 d2 …] [:back B])   ; the taps themselves
-(echo :vel* (curve …) [:back B])   ; an envelope: its :len ÷ the current :len taps
+(echo :vel* (curve …) [:back B])   ; an envelope: its :len ÷ the last note's length taps
 ```
 
-- The value reads as in `(delay …)`; the taps are spaced by the current
-  `:len`.
+- The value reads as in `(delay …)`; the taps are spaced by the last
+  note's length.
 - `:back B` — replay the single note B positions back (`B=1` = the last note,
   the default).
 
@@ -1919,8 +1919,8 @@ than approximating:
   is written as the one move it makes. `:len` is chosen as the notes read,
   not copied from `l`: three notes of one length in a row write it once and
   go bare (`c+ d+ f g+` under `:len 8`), any other is written with its own
-  length — and it is the default length again before an echo tap or a
-  macro, which play at `:len`. A macro's def keeps its lengths as written.
+  length — and it is the default length again before a
+  macro, which plays at `:len` (an echo tap is as long as the last note). A macro's def keeps its lengths as written.
 - **Software LFO and detune** move the raw pitch word, so their cents depend
   on the note. An LFO that keeps the word in range is a triangle, however
   slow — one `lfoN` def a setting, its depth the mean of the twelve pitch

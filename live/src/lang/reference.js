@@ -685,7 +685,7 @@ export const REFERENCE = [
   {
     name: '(echo …)', aliases: ['repeat', ':back'], cat: 'effects', section: '§12', tracks: null,
     syntax: '(echo N :vel+ step | :vel* ratio [:back B])',
-    summary: 'Replays the last note (or the one B back) N times at the current :len, each quieter — it takes time.',
+    summary: 'Replays the last note (or the one B back) N times, each as long as the last note written and quieter — it takes time.',
     insert: '(echo 3 :vel+ -2)',
     example: '(fm1 :len 8 c (echo 3 :vel+ -3) e (echo 2 :vel* 0.6))',
   },
