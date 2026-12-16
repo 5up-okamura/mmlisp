@@ -89,12 +89,15 @@ Nuked-OPN2 only (the channel buffer; no ladder effect there):
   dropped.
 - `def-fm`'s `:pcmK [ops]` says the output: the patch on `fmN` puts `pcmK`
   on those operators of channel N; no such patch, the DAC. The digit is the
-  voice's. Two operators are the positive and the negative half, one the
-  whole sample on a bias, four (`:pcm1 [1 2 3 4]`) a finer scale (two a
-  polarity; not measured). So one voice of 4, two of 2, four of 1, or a mix
-  (`[1 2] [3] [4]`) are the patch's to write, not a mode. An operator the
-  patch gives no voice is an ordinary one (a running modulator over a held
-  sample).
+  voice's. Two voices at most, each on two operators (the positive and the
+  negative half: the voice to use, by ear the DAC's) or on one (the whole
+  sample on a bias: a transceiver's tone, an accent — the user's words).
+  Four operators a voice, four voices and their mixes are dropped
+  (2026-12-15). An operator the patch gives no voice is an ordinary one (a
+  running modulator over a held sample).
+- **One engine image**: two voices, two TL writes each, 8,403 Hz. A voice
+  on one operator sends its second write to `$2A` (the DAC is off, so it is
+  inert) and reads its own table; an unused voice sends both there.
 - Any channel, one rule. On fm3 each operator has its own F-number
   (`fm3-N`), which is what the two effects beyond the ring modulation need
   (a held operator beside a running one), a pitch a voice, and an easier
@@ -105,16 +108,57 @@ Nuked-OPN2 only (the channel buffer; no ladder effect there):
 - A sample's operator is never keyed (a note writes its F-number only; the
   other operators key as ever), and one that ran is held again where the
   patch is named again.
-- Its `:tlM` is the voice's level at full scale, `:vel` / `:vol` add to the
-  TL (0.75 dB, against the DAC voices' 6 dB rungs); `:pan` is the
-  channel's; the voices of a channel sum and clip, the headroom the
-  composer's. With CSM (Timer A keys every operator): a compile error.
-- A fourth voice (`pcm4`) waits on the load's measure: the engine has three.
+- **Levels are the DAC's 6 dB rungs**, a table page a rung (the user:
+  coarse is enough, the rate is the quality; adding to the TL in 0.75 dB
+  steps cost a quarter to a third of the rate). Eight rungs for two
+  operators (TL + 8 a rung: exact, the SNR kept — 30 dB full, 28 at −12 dB,
+  where the DAC has 26); four for one operator, its bias fixed and the swing
+  alone turned down (14 dB full, 7 at −12 dB; moving the bias with the level
+  keeps 13 dB but thumps at every change — heard, rejected). 12 pages in all,
+  what the clamp, the rungs and the ring leave. Its `:tlM` is not a register
+  write: the engine writes that TL every sample.
+- `:pan` is the channel's; the voices of a channel sum and clip, the
+  headroom the composer's. With CSM (Timer A keys every operator): a compile
+  error. A sample's operator has DT 0, anything else a compile error: detune
+  moves a held phase (Nuked: +255 drifted to 0, to −256 at DT 6 and 7) and
+  taking it off does not put it back.
+- What moves under it while it plays, heard on fm3 (2026-12-15): the three
+  effects above with their pitch and the modulator's TL swept; a sustain
+  rate written mid-note fades it (no key-on, so back only by a new hold);
+  the LFO's AMS as a tremolo. No word is refused but DT.
 
-**Not known.** The hold on hardware. The Z80's load: a voice saves the
-mix's saturating add and pays an address and a data write an operator a sample — up to eight for one
-voice of four — (and
-moves the DAC off its latched `$2A`), its block edges (start, loop, end)
-as a DAC voice's — guessed a little under the ~105 cycles a mixed voice
-adds, so voices × rate is about what it is now (some 3 at 10 kHz), not 24.
-Measure on a copy of the generator before promising a voice count.
+**The load, placed (2026-12-14).** A copy of the generator with the mix
+replaced — no ring, no `$2A`: a voice's byte, a table read and an address and
+a data write an operator, in the slot — placed and assembled by the real slot
+arithmetic at a 100% ceiling, single bank, NTSC, 960 pairs/s; not run on the
+emulator or a chip. The harness gives the shipped 249 / 354 / 538 for the DAC.
+
+| voices × operators | level a page (6 dB) | level added to the TL (0.75 dB) |
+| --- | --- | --- |
+| 1 × 1 | 14,492 Hz | 12,693 |
+| 1 × 2 | 12,217 | 9,371 |
+| 1 × 4 | 9,395 | 6,369 |
+| 2 × 1 | 10,717 | 8,860 |
+| 2 + 1 | 9,420 | 6,291 |
+| 2 × 2 | 8,403 | 5,272 |
+| 3 × 1 | 7,159 | 5,746 |
+| 2 + 1 + 1 | 6,556 | 4,951 |
+| 4 × 1 | 6,098 | 4,924 |
+
+(the DAC: 14,376 / 10,112 / 6,653 for 1 / 2 / 3.) An operator is 41–46
+cycles with the level a page, 63–80 added and saturated; a voice's pointer
+and edge pieces are the DAC's. The 0.75 dB level costs a quarter to a third
+of the rate; a page a level costs none, and the RAM the clamp, the rungs and
+the ring leave is 12 pages (a page a level for one or two operators, two for
+four). Four voices' edge places were tried at twelve, not searched whole,
+and its state block does not fit as laid (36 bytes of ops against $22).
+
+**The hold on a second emulator (2026-12-15).** A test ROM (the 68000
+writing the chip, Timer A as the sample clock at 8,878 Hz; not in the repo)
+on BlastEm: an operator of fm3 stopped 126 chip samples after key-on and one
+stopped at 378 hold for 4 s each, a 444 Hz square of their TL steady at both
+polarities; a recording on the two tracks the DAC's (correlation 0.993, the
+same level), on one 0.972 at −6.4 dB.
+
+**Not known.** The hold on hardware (the ROM is the test: Mega SG first); the banked images; where the engine
+does the hold's timed set-up (key-on, then F-number 0 at the peak).
