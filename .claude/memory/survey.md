@@ -110,13 +110,13 @@ Not read: driver-decisions.md, pcm.md, targets.md (if they hold relevant rulings
 
 Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero-length loop and for TEMPO_SET inside a sound effect, FM3 operator legato, whether `(name)` and a stray (break) occur in scores or importer output. The gates (check:*) were not run. The probes are only the compileMMLisp calls in /private/tmp/mmsurvey/t.mjs and /private/tmp/mmsurvey/t2.mjs.
 
-### lang-forms 1 — A go whose label is in another form, and an endless go, are not (x …) [copy]
+### lang-forms 1 — A go whose label is in another form is not (x …) [copy]
 
-- Where: live/src/lang/compile/track.js (the `go` form: labelPhase, the section compiled again for shuffle), live/src/lang/compile/layers.js convertCountedJumps
-- Rule: `#label … (go label N)` in one form is `(x N …)` (the label's reader rewrites it before the section compiles; since 2026-12-14).
-- Exception: (a) a counted go whose label is in another form of the channel, or in an outer list (a `let` around the go), is still MARKER + JUMP{repeat} converted after the merge: no W_LOOP_BAKES, no connection kept at a (break), W_SHUFFLE_LOOP in place of unrolling. (b) an endless `#a … (go a)` is not `(x …)`: `(x c c)` over a moving word says W_LOOP_BAKES, the go does not, and the go's shuffle unrolling is a copy of x's.
-- Evidence: Code. No score in the repo writes (a). (b) measured 2026-12-16 on a scratch copy (the label's reader rewriting an endless go in its items as a count-less `(x …)` whose loop id is the label's name): of the repo's 327 scores 18 write an endless go, their IR differs only in the MARKER's and JUMP's `src` (which the rewrite can keep), and no diagnostic is added. An endless x and an endless go compile to the same events for a `~` before the jump, a shuffle off its cycle and a (break) inside (probes); W_LOOP_BAKES is the one difference. import-song.js writes `#top … (go top)` in one form (rewritten), import-mucom.js its `#loop` and `(go loop)` in separate forms (not). Not measured: real imported songs.
-- Proposal: (b) the same rewrite for an endless go in its label's form: the loop id the label's name, the srcs kept, so the IR stays as it is; the go branch's copy of the shuffle unrolling and `labelsHere` go. (a) stays unless refused.
+- Where: live/src/lang/compile/track.js (the `go` form), live/src/lang/compile/layers.js convertCountedJumps
+- Rule: `#label … (go label [N])` in one form is `(x [N] …)` (the label's reader rewrites it before the section compiles).
+- Exception: a go whose label is in another form of the channel, or in an outer list (a `let` around the go), is still MARKER + JUMP, a counted one converted after the merge: no W_LOOP_BAKES, no connection kept at a (break), W_SHUFFLE_LOOP in place of unrolling.
+- Evidence: Code. No score in the repo writes it; import-mucom.js writes its `#loop` and `(go loop)` in separate forms.
+- Proposal: stays unless refused — one reader here needs a rewrite across forms.
 
 ### lang-forms 5 — Only shuffle unrolls a loop automatically [convenience]
 

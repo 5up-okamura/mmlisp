@@ -116,7 +116,6 @@ export function compileChannelBody(
       Object.assign(trackState, { writeWord, writingKeyOn, checking });
     }
   };
-  const labelsHere = new Map(); // #label id -> its index in these items
   let i = 0;
   while (i < items.length) {
     const node = items[i];
@@ -148,18 +147,21 @@ export function compileChannelBody(
             trackName,
           );
         } else {
-          // A counted go to it written in these items is (x N …) over the
-          // section between (§13), the label its name: one loop, read by
-          // one reader. A count that is no number is left to the go, which says so.
-          const j = items.findIndex((n, k) => k > i && n?.kind === "list" && n.bracket === "()" && n.items.length === 3
+          // A go to it written in these items is (x …) over the section
+          // between (§13): one loop, read by one reader. A counted one's
+          // label is its name alone; an endless one's stays the loop's id,
+          // which a go elsewhere may name. A count that is no number is
+          // left to the go, which says so.
+          const j = items.findIndex((n, k) => k > i && n?.kind === "list" && n.bracket === "()"
+            && (n.items.length === 2 || n.items.length === 3)
             && atomValue(n.items[0]) === "go" && atomValue(n.items[1]) === id);
           const go = items[j];
-          if (go && isConstNumberNode(go.items[2], evalEnv)) {
-            const loop = { ...go, items: [{ ...go.items[0], value: "x" }, go.items[2], ...items.slice(i + 1, j)] };
+          if (go && (go.items.length === 2 || isConstNumberNode(go.items[2], evalEnv))) {
+            const loop = { ...go, label: go.items.length === 2 ? node : null, goSrc: nodeSrc(go.items[0]),
+              items: [{ ...go.items[0], value: "x" }, ...go.items.slice(2), ...items.slice(i + 1, j)] };
             items = [...items.slice(0, i), loop, ...items.slice(j + 1)];
             continue;
           }
-          labelsHere.set(id, i);
           (trackState.labelPhase ??= new Map()).set(id, { phase: trackState.shufflePhase, shuffle: trackState.shuffle });
           events.push({
             tick: trackState.tick,
@@ -930,7 +932,9 @@ export function compileChannelBody(
       // (break) inside the body emits LOOP_BREAK linked to this loop's id
       if (head === "x") {
         const countNode = node.items[1];
-        const countValue = readCount(countNode, evalEnv, diagnostics, trackName, nodeSrc(node), typedDefs, { what: "(x N …)'s count", min: 0 });
+        // (`node.label`: an endless `#label … (go label)`, which has no count.)
+        const countValue = node.label ? null
+          : readCount(countNode, evalEnv, diagnostics, trackName, nodeSrc(node), typedDefs, { what: "(x N …)'s count", min: 0 });
         const maybeCount = countValue === undefined ? 1 : countValue;
         const bodyStart = maybeCount !== null ? 2 : 1;
         // No passes: nothing of it is written.
@@ -939,7 +943,7 @@ export function compileChannelBody(
           continue;
         }
         // "(x N)" has a space and parens, so no `#name` can spell it (§13).
-        const loopId = `(x ${loopCounter.count++})`;
+        const loopId = node.label ? atomValue(node.label).slice(1) : `(x ${loopCounter.count++})`;
         const savedLoopId = trackState.currentLoopId;
         // Only counted loops support (break); inside an infinite (x …) it still
         // binds to the innermost COUNTED loop around it (§13).
@@ -1058,13 +1062,14 @@ export function compileChannelBody(
         } else {
           const phaseIn = trackState.shufflePhase;
           const shuffleIn = trackState.shuffle;
-          events.push({ tick: trackState.tick, cmd: "MARKER", args: { id: loopId }, src: loopSrc });
+          if (node.label) (trackState.labelPhase ??= new Map()).set(loopId, { phase: phaseIn, shuffle: shuffleIn });
+          events.push({ tick: trackState.tick, cmd: "MARKER", args: { id: loopId }, src: node.label ? nodeSrc(node.label) : loopSrc });
           const bodyIdx = events.length;
           compileBody();
           // Off the cycle on the next pass: loop as many passes at a time as
           // it takes to come back.
           const k = shufflePasses(trackState, phaseIn, shuffleIn, events, bodyIdx);
-          if (k === null) shuffleLoopWarning(diagnostics, "(x …) body", loopSrc, trackName);
+          if (k === null) shuffleLoopWarning(diagnostics, node.label ? `#${loopId} section` : "(x …) body", loopSrc, trackName);
           if (k > 1) {
             const diagLen = diagnostics.length;
             for (let n = 1; n < k; n++) compileBody();
@@ -1073,7 +1078,7 @@ export function compileChannelBody(
           wordsOver.body();
           wordsOver.say(null, diagnostics, loopSrc, trackName);
           trackState.currentLoopId = savedLoopId;
-          events.push({ tick: trackState.tick, cmd: "JUMP", args: { to: loopId }, src: loopSrc });
+          events.push({ tick: trackState.tick, cmd: "JUMP", args: { to: loopId }, src: node.label ? node.goSrc : loopSrc });
         }
         i++;
         continue;
@@ -1124,23 +1129,13 @@ export function compileChannelBody(
             continue;
           }
         }
-        // A section that leaves the shuffle cycle elsewhere: an endless one
-        // written in these items loops as many passes at a time as it takes
-        // to come back, as (x …) does; any other cannot be copied here, so it
+        // A section that leaves the shuffle cycle elsewhere: its label is
+        // in another form (one in these items is (x …), which loops as many
+        // passes as it takes to come back), so it cannot be copied here and
         // is flagged.
-        const target0 = events.findIndex((e) => e.cmd === "MARKER" && e.args?.id === label);
         const atLabel = trackState.labelPhase?.get(label);
-        if (atLabel && atLabel.shuffle === trackState.shuffle && atLabel.phase !== trackState.shufflePhase) {
-          const at = labelsHere.get(label);
-          const k = target0 >= 0 ? shufflePasses(trackState, atLabel.phase, atLabel.shuffle, events, target0 + 1) : null;
-          if (repeat === null && at != null && k !== null) {
-            const diagLen = diagnostics.length;
-            for (let n = 1; n < k; n++)
-              compileChannelBody(items.slice(at + 1, i), trackState, events, diagnostics,
-                trackName, typedDefs, loopCounter, vals, evalEnv);
-            diagnostics.length = diagLen;
-          } else shuffleLoopWarning(diagnostics, `#${label} section`, nodeSrc(node.items[0]), trackName);
-        }
+        if (atLabel && atLabel.shuffle === trackState.shuffle && atLabel.phase !== trackState.shufflePhase)
+          shuffleLoopWarning(diagnostics, `#${label} section`, nodeSrc(node.items[0]), trackName);
         // A `~` before the jump connects to the label's first note.
         const target = events.findIndex(
           (e) => e.cmd === "MARKER" && e.args?.id === label,

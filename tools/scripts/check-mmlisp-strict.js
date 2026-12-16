@@ -997,6 +997,11 @@ async function main() {
       expected: [],
     },
     {
+      label: "an endless go in its label's form is (x …): it says a word that moves, and keeps its label",
+      src: "(fm1 :vel [15 10 5] #a c c (go a))\n(fm2 #a c (x 2 d) (go a) e (go a))",
+      expected: ["W_LOOP_BAKES"],
+    },
+    {
       label: "a counted go in its label's form says a word that moves, as (x N …) does",
       src: "(fm1 :vel [15 10 5] #a c c (go a 2))",
       expected: ["W_LOOP_BAKES"],

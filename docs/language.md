@@ -2238,8 +2238,9 @@ the phrase.
 | `(trig N)`     | `TRIG {code}`          | Music→game sync point: writes id `N` to the track's status byte (`E_TRIG_ARITY`, `E_TRIG_RANGE`) |
 
 - `#label … (go label N)` written in one form is `(x N …)` over the section
-  between, read as it is — its `(break)`, its shuffle, what it says of a
-  word that moves (`W_LOOP_BAKES`). The label and the `go` may live in
+  between, and `#label … (go label)` is `(x …)`, read as it is — its
+  `(break)`, its shuffle, what it says of a word that moves
+  (`W_LOOP_BAKES`). The label and the `go` may live in
   different forms of the same channel too: that one is rewritten post-merge
   into the same `LOOP_BEGIN`/`LOOP_END`, a section as written. The `#label` must **precede** the counted `go` (a backward
   jump); a forward counted `(go label N)` is unsupported (`E_GO_FORWARD_COUNT`).
@@ -2280,7 +2281,7 @@ the phrase.
   `#label` is not re-applied on the passes that loop back.
 - **A loop's body is written once** and played N times: what the compiler
   decides in it — a note's word moving note by note (§5.4) — is the first
-  pass's on every pass. `(x N …)`, or a `#label … (go label N)` in one form, over such a word says so (`W_LOOP_BAKES`);
+  pass's on every pass. `(x …)`, or a `#label … (go label)` in one form, counted or not, over such a word says so (`W_LOOP_BAKES`);
   `for` writes passes that differ (§7.5), a slot differs at run time (§8).
 - `(break)` binds to the innermost counted loop, also from inside an infinite
   loop nested in it. With no counted loop around it there is no final pass to
