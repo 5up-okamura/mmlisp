@@ -115,17 +115,8 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Where: live/src/lang/compile/track.js (the `go` form: labelPhase, the section compiled again for shuffle), live/src/lang/compile/layers.js convertCountedJumps
 - Rule: `#label … (go label N)` in one form is `(x N …)` (the label's reader rewrites it before the section compiles; since 2026-12-14).
 - Exception: (a) a counted go whose label is in another form of the channel, or in an outer list (a `let` around the go), is still MARKER + JUMP{repeat} converted after the merge: no W_LOOP_BAKES, no connection kept at a (break), W_SHUFFLE_LOOP in place of unrolling. (b) an endless `#a … (go a)` is not `(x …)`: `(x c c)` over a moving word says W_LOOP_BAKES, the go does not, and the go's shuffle unrolling is a copy of x's.
-- Evidence: Code. No score in the repo writes (a); every importer writes (b) as `#top … (go top)`, so a warning there would reach imported songs.
-- Proposal: (b) the same rewrite for an endless go in its label's form, once it is decided whether imported songs should hear W_LOOP_BAKES. (a) stays unless refused.
-
-### lang-forms 4 — W_LOOP_BAKES does not watch (go …) (counted or infinite) [unbuilt]
-
-- Where: live/src/lang/compile/per-note.js:224-252, track.js:933, :996, :1047 (called from the x branch only)
-- Rule: A loop body is written once and repeats with the first pass's values. If a word moves, say so.
-- Exception: `#a … (go a N)` and `#a … (go a)` bake silently.
-- Evidence: language-open.md's Open "W_LOOP_BAKES watches (x N …) only" (known. The same for uncounted go was confirmed by probe).
-- Proposal: Build the missing half. With one loop implementation it comes in automatically. On its own, put a snapshot of loopOverWords in the same place as track.js:138's labelPhase.
-- Check: Confirmed. language-open.md's Open writes only the counted go; the uncounted go's gap is not recorded in Open.
+- Evidence: Code. No score in the repo writes (a). (b) measured 2026-12-16 on a scratch copy (the label's reader rewriting an endless go in its items as a count-less `(x …)` whose loop id is the label's name): of the repo's 327 scores 18 write an endless go, their IR differs only in the MARKER's and JUMP's `src` (which the rewrite can keep), and no diagnostic is added. An endless x and an endless go compile to the same events for a `~` before the jump, a shuffle off its cycle and a (break) inside (probes); W_LOOP_BAKES is the one difference. import-song.js writes `#top … (go top)` in one form (rewritten), import-mucom.js its `#loop` and `(go loop)` in separate forms (not). Not measured: real imported songs.
+- Proposal: (b) the same rewrite for an endless go in its label's form: the loop id the label's name, the srcs kept, so the IR stays as it is; the go branch's copy of the shuffle unrolling and `labelsHere` go. (a) stays unless refused.
 
 ### lang-forms 5 — Only shuffle unrolls a loop automatically [convenience]
 
