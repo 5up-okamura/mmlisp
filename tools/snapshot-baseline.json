@@ -1727,6 +1727,22 @@
   "vgm": "78f93cbb30de571a",
   "mid": "bc2fcfa9a61fee89"
  },
+ "drv/tests/m4-shuffle-loop.mmlisp": {
+  "diagnostics": "e3b0c44298fc1c14",
+  "ir": "b7b60e202e5c0354",
+  "regs": "7470a0423d54f789",
+  "mmb": "8d68ce345c4284e0",
+  "vgm": "6361557f0dd80809",
+  "mid": "11bf7d12ce9ebcab"
+ },
+ "drv/tests/m4-shuffle-loop.mmlisp @pal": {
+  "diagnostics": "e3b0c44298fc1c14",
+  "ir": "451290ab33e9236a",
+  "regs": "7470a0423d54f789",
+  "mmb": "3bbd3cc4521bc856",
+  "vgm": "6361557f0dd80809",
+  "mid": "11bf7d12ce9ebcab"
+ },
  "drv/tests/m4-snap.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "8a2ec98bb276cd7b",

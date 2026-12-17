@@ -118,15 +118,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: Code. No score in the repo writes it; import-mucom.js writes its `#loop` and `(go loop)` in separate forms.
 - Proposal: stays unless refused — one reader here needs a rewrite across forms.
 
-### lang-forms 5 — Only shuffle unrolls a loop automatically [convenience]
-
-- Where: live/src/lang/compile/track.js:935-1030, :1032-1045, :1100-1116, live/src/lang/compile/notes.js:803-829
-- Rule: language-open.md: "A loop bakes, never unrolls on its own — the ROM is the composer's".
-- Exception: When the body ends partway through the shuffle cycle, the compiler writes out k passes (the remainder is a separate loop, (break) is kept on the last pass only), and uncounted go is treated the same. Only where it cannot be written out (counted go, a label in another form, a label inside the body, ending partway through a step) does W_SHUFFLE_LOOP make it "as written". One fact (the entry state differs per pass) has two answers.
-- Evidence: language.md §5.2 (504-515) describes it as the current spec (= agreed behavior). It disagrees with the ruling above. The unrolling to 2 passes ×2 was confirmed by probe.
-- Proposal: Option to move to the rule: shuffle too bakes in a loop (as written + W_SHUFFLE_LOOP, or merged into W_LOOP_BAKES). The composer writes (x 2 body body) or for. shufflePasses, dropLoopBreaks, labelPhase, loopBreakPhase and about 90 lines of track.js go away. The behavior changes, so it needs confirming. If kept, state "shuffle is the exception" on the ruling's side.
-- Check: Confirmed: `:len 16 :shuffle 66 (x 4 c c c)` → 6 notes ×2, an uncounted go is also written out as 2 passes, a counted go is W_SHUFFLE_LOOP. language.md §5.2 (504-515) writes it as the current spec, so treat it as a proposal to check an agreed behavior against the ruling.
-
 ### lang-forms 7 — Already ruled: E_GO_ACROSS_LOOP, a forward (go), the count 255, no resend for a :voice vector [driver-load]
 
 - Where: live/src/lang/compile/layers.js:465-538, track.js:98-104

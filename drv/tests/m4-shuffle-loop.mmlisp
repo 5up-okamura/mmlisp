@@ -1,0 +1,11 @@
+; A loop under :shuffle whose body is not whole cycles (language.md §5.2): it
+; is written as many passes at a time as it takes to come back to the cycle,
+; the passes left over after them — a pair's two, a groove's four, with a
+; (break), nested, an endless section — and what follows goes on from where
+; the last pass left. Every onset is where the same notes written out are.
+; (The groove plays after the pair's tracks end: two grids at once would
+; put key-ons a frame's rounding apart. Its steps are whole NTSC frames at
+; this tempo, as the pair's are, so the driver's frames are the preview's.)
+(fm1 :tempo 150 :shuffle 66 :len 16 (x 5 c d e) f (x 4 g a (break) b) > c8.)
+(fm3 :shuffle 66 :len 16 :oct 5 (x 2 (x 3 c d e) g) c8)
+(fm2 :shuffle [7 6 5 6] :len 16 :oct 3 _1 _1 (x 6 c e g) > c e8 #a c e g (go a))

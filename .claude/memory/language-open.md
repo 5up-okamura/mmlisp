@@ -81,7 +81,10 @@ The aim: what a composer tries should work — a value kind is refused in a
 position only where the driver's shape refuses it. Rulings from the talk:
 
 - **A loop bakes, never unrolls on its own** (W_LOOP_BAKES): the ROM is the
-  composer's; `for` or a slot make passes differ.
+  composer's; `for` or a slot make passes differ. What bakes is a value. The
+  shuffle's time does not: baked, a body that is not whole cycles drifts off
+  the other tracks, so it is written out, a cycle's steps of passes at most
+  (language.md §5.2; held by drv/tests/m4-shuffle-loop).
 - **`let` stays immutable.** `:p+ s` on a let name would spell a slot's
   `:swell+ 1` and do the opposite in a loop.
 - **A vector on a note's word steps by key-on**, not on a `:len` grid: a
