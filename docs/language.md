@@ -2242,8 +2242,9 @@ the phrase.
   `(break)`, its shuffle, what it says of a word that moves
   (`W_LOOP_BAKES`). The label and the `go` may live in
   different forms of the same channel too: that one is rewritten post-merge
-  into the same `LOOP_BEGIN`/`LOOP_END`, a section as written. The `#label` must **precede** the counted `go` (a backward
-  jump); a forward counted `(go label N)` is unsupported (`E_GO_FORWARD_COUNT`).
+  into the same `LOOP_BEGIN`/`LOOP_END`, a section as written. A counted `go` goes back: its count is the passes of the
+  section from the label to it, so the `#label` is written **before** it, and
+  a `go` ahead takes no count (`E_GO_FORWARD_COUNT`).
   Infinite `(go label)` may jump either direction: one ahead leaves out what
   it passes, one back is the track's loop — the first the track reaches, so
   what is written after it plays only if something jumps there.

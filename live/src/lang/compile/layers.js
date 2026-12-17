@@ -574,15 +574,15 @@ export function validateTrack(track, diagnostics) {
         track.scoreChannel,
       );
     } else if (j.args.repeat != null) {
-      // A counted `(go label N)` whose marker is forward: convertCountedJumps
-      // only rewrites *backward* counted jumps into LOOP_BEGIN/LOOP_END, and a
-      // forward one has no meaning. Drop it, so every JUMP in the IR is plain.
+      // A counted `(go label N)` whose marker is ahead: its count is the
+      // passes of the section from the label to it (convertCountedJumps), and
+      // there is none. Drop it, so every JUMP in the IR is plain.
       track.events.splice(track.events.indexOf(j), 1);
       pushDiag(
         diagnostics,
         "error",
         "E_GO_FORWARD_COUNT",
-        `forward counted jump unsupported: (go ${j.args.to} ${j.args.repeat}) — the marker must precede the go`,
+        `(go ${j.args.to} ${j.args.repeat}) plays the section from #${j.args.to} to it ${j.args.repeat} times, so #${j.args.to} is written before it: a go ahead takes no count`,
         j.src,
         track.scoreChannel,
       );

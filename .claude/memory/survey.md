@@ -118,23 +118,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: Code. No score in the repo writes it; import-mucom.js writes its `#loop` and `(go loop)` in separate forms.
 - Proposal: stays unless refused — one reader here needs a rewrite across forms.
 
-### lang-forms 7 — Already ruled: E_GO_ACROSS_LOOP, a forward (go), the count 255, no resend for a :voice vector [driver-load]
-
-- Where: live/src/lang/compile/layers.js:465-538, track.js:98-104
-- Rule: A go and its label are inside the same counted loop. A forward uncounted go is the language's. The count's upper limit is the MMB export's error. A :voice vector only switches.
-- Exception: —
-- Evidence: language-open.md "Flow and the stream's limits" (2026-12-02/03), ":voice … Agreed — it stays". language.md 2120-2134.
-- Proposal: Keep (do not re-propose).
-
-### lang-forms 8 — E_GO_FORWARD_COUNT [unbuilt]
-
-- Where: live/src/lang/compile/layers.js:523-535
-- Rule: A counted go is a loop over the span from the label to the go, so the label comes before it.
-- Exception: A forward (go label N) is made an error and the JUMP is dropped.
-- Evidence: language.md 2115-2116 "unsupported". The meaning (skip N times) is not defined, and there is no use for it.
-- Proposal: Keep. It is the edge of the rule itself, not an exception. Only change the wording from "unsupported" to "a counted go goes back".
-- Check: Confirmed by probe. The comment at layers.js:524-526 is "a forward one has no meaning", so it is the edge of the rule rather than unbuilt. The proposal (change only the wording) is sound.
-
 ### lang-forms 9 — E_TRIG_RANGE is the compiler saying the driver's byte-width limit [driver-load]
 
 - Where: live/src/lang/compile/track.js:1174-1209
