@@ -160,5 +160,11 @@ stopped at 378 hold for 4 s each, a 444 Hz square of their TL steady at both
 polarities; a recording on the two tracks the DAC's (correlation 0.993, the
 same level), on one 0.972 at −6.4 dB.
 
-**Not known.** The hold on hardware (the ROM is the test: Mega SG first); the banked images; where the engine
+**The hold on hardware (2026-12-17).** The same ROM on the Mega SG, its
+output recorded: both holds steady for their 4 s (the square's RMS within
+0.03% over eight windows, 444 Hz), the recording on two operators the DAC's
+(correlation 0.992, +0.8 dB), on one 0.981 at −6.1 dB. The Mega SG is an
+FPGA; a Model 1's chip has not run it.
+
+**Not known.** The banked images; where the engine
 does the hold's timed set-up (key-on, then F-number 0 at the peak).
