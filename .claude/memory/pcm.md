@@ -66,8 +66,8 @@ Nuked-OPN2 only (the channel buffer; no ladder effect there):
 - Key-on puts the phase back to 0, so the hold is lost; an operator let run
   and stopped again stops wherever it is. The peaks were reached 121 and
   377 chip samples after key-on at F-number 1024 block 2 (2.3 and 7 ms).
-  Opposite peaks on a channel with one F-number: MUL 1 against MUL 3, or
-  the operators keyed half a period apart (not tried).
+  Opposite peaks on a channel with one F-number: MUL 1 against MUL 3
+  (below).
 - Four carriers at full level clip at the channel's ±256.
 - What the FM words do under it (all found good by ear): the held
   operators let run at a note is a ring modulation; a modulator running
@@ -166,5 +166,32 @@ output recorded: both holds steady for their 4 s (the square's RMS within
 (correlation 0.992, +0.8 dB), on one 0.981 at −6.1 dB. The Mega SG is an
 FPGA; a Model 1's chip has not run it.
 
-**Not known.** The banked images; where the engine
-does the hold's timed set-up (key-on, then F-number 0 at the peak).
+**The hold's set-up is the converter's (decided 2026-12-17, measured
+2026-12-18).** Nothing in the engine: the sequencer sends one PCM command
+(the channel and its sample operators) where the patch is named, and the
+converter writes it as pairs — MUL 1 on the positive operators and MUL 3 on
+the negative, the running F-number, the key-on, one lap of pairs later
+F-number 0, then the patch's MUL. One F-number write stops every operator: at
+a quarter period MUL 1 is at 90° and MUL 3 at 270°. The key-on to the stop is
+a lap's pairs, a constant time from any slot, and the run stays in one grab
+(a late grab would put a frame inside it). The F-number makes a quarter
+period a lap: at F-number 517 block 1 (2,028 chip samples a period) the best
+wait is 499 chip samples, 8 short of the quarter.
+
+- Nuked: +255 / −256 on four operators at once (MUL 1 3 1 3); the MUL then
+  rewritten (5 0 15 2) and 4 s on, the same. A stop 16 samples off costs
+  nothing on MUL 1 and 4 of 256 on MUL 3, 48 off 4 and 28, 80 off 8 and 70:
+  the negative operator is three times as sharp.
+- fm3: its four F-numbers stopped a pair apart lose the hold (53 chip
+  samples apart: 246 −247 254 −178), so the set-up runs in the normal mode
+  (`$27` bit 6 off, the channel's one F-number), the operators' own
+  F-numbers at 0, then the bit back on: held, 4 s on the same, and an
+  operator then given its own F-number runs alone.
+- BlastEm, a second test ROM (not in the repo): the squares of both
+  operators after that set-up and a MUL rewrite are the first ROM's (the same
+  swing and DC, steady 4 s); the recording on them the DAC's (correlation
+  0.998, +0.02 dB), as on the two timed stops.
+
+**Not known.** The banked images; the one-write set-up on hardware (the
+second ROM is the test); the set-up timed by the engine's pairs, which needs
+the image; what bus stops inside the lap cost it.
