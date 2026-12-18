@@ -172,6 +172,12 @@ try {
   if (!said) throw new Error("the export hands back a file");
   if (!/300 passes.*400 passes/.test(said.message) || said.diagnostics?.filter((d) => d.code === "E_MMB_LOOP_COUNT").length !== 2) throw new Error(`the export says: ${said.message}`);
   if (!encodeSampleBank(ir, samples).sampleBank?.length) throw new Error("no sample bank for the preview");
+  // A trig id past the status byte's six bits likewise: said, not masked into another cue.
+  const trig = compileMMLisp(`(fm1 :len 4 c (trig 63) d (trig 64) e (trig -1))`, "loops.mmlisp", {});
+  if (trig.diagnostics.length) throw new Error("the compiler says a trig id the preview carries");
+  let ids = null;
+  try { encodeMmb(trig.ir); } catch (e) { ids = e.diagnostics?.filter((d) => d.code === "E_MMB_TRIG_ID").map((d) => d.message.match(/\(trig (-?\d+)\)/)?.[1]); }
+  if (ids?.join() !== "64,-1") throw new Error(`the export says trig ids ${ids}`);
 } catch (e) {
   failed++;
   console.error(`FAIL an export error is no file: ${e.message}`);

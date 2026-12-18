@@ -2235,7 +2235,7 @@ the phrase.
 | `(x N body…)`  | `LOOP_BEGIN`/`LOOP_END`| Counted loop sugar                          |
 | `(x body…)`    | `JUMP` (to a label)    | Infinite loop sugar                         |
 | `(break)`      | `LOOP_BREAK`           | On the final pass of the enclosing counted loop, exit here |
-| `(trig N)`     | `TRIG {code}`          | Music→game sync point: writes id `N` to the track's status byte (`E_TRIG_ARITY`, `E_TRIG_RANGE`) |
+| `(trig N)`     | `TRIG {code}`          | Music→game sync point: writes id `N` to the track's status byte (`E_TRIG_ARITY`; 0..63 on MMLispDRV, `E_MMB_TRIG_ID`) |
 
 - `#label … (go label N)` written in one form is `(x N …)` over the section
   between, and `#label … (go label)` is `(x …)`, read as it is — its
@@ -2289,7 +2289,7 @@ the phrase.
   exit, so it does nothing and is dropped with `W_BREAK_OUTSIDE_LOOP`. It takes
   no arguments (`E_BREAK_ARITY`).
 - **`(trig N)`** marks a position for the game to read. It emits the `TRIG`
-  opcode with an explicit id `N` (0..63), and the sequencer writes the track's
+  opcode with an explicit id `N`, and the sequencer writes the track's
   **status byte**: the id in bits 5-0 under a 2-bit firing counter in bits 7-6
   that runs 1→2→3→1 from 0 (opcodes.md §0x42). The game reads it with
   `MMLisp_trig(track_id)` and compares it with the byte it last saw — **any
@@ -2297,8 +2297,10 @@ the phrase.
   cue inside a loop does. `0x00` means the track has not passed a trigger yet,
   so it never looks like `(trig 0)`. Within one frame the last trigger wins
   (cross-track never drops), and reading does not clear it. `(trig N)` is never
-  a jump target, so it is exempt from label uniqueness. Auto-numbered `(trig)`
-  is not yet supported — give an explicit id.
+  a jump target, so it is exempt from label uniqueness. The id is a whole
+  number (`E_TRIG_ARITY` without one); the byte holds 0..63, so the MMB export
+  refuses another (`E_MMB_TRIG_ID`), while the Live log and a MIDI marker
+  (§19) carry any.
 - **A loop replays baked notes; compile-time state does not accumulate.** The
   body is compiled **once**, so state the compiler resolves (octave `>`/`<`,
   `:oct`, `:vel`, `:len`, `:gate`, …) is baked into that single pass and does

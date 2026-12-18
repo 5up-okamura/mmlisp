@@ -65,6 +65,10 @@ export const TRACK_FLAG = {
 // one a channel — and as many effect parts again.
 export const MAX_TRACKS = 32;
 
+// The ids a `(trig N)` has on the driver: the low six bits of a track's status
+// byte, under its firing counter (opcodes.md §0x42).
+export const TRIG_ID_MAX = 0x3f;
+
 // Channel id map (mmb.md §6.1), keyed by the canonical hardware channel name.
 export const CHANNEL_ID = {
   fm1: 0,

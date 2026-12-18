@@ -118,15 +118,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: Code. No score in the repo writes it; import-mucom.js writes its `#loop` and `(go loop)` in separate forms.
 - Proposal: stays unless refused — one reader here needs a rewrite across forms.
 
-### lang-forms 9 — E_TRIG_RANGE is the compiler saying the driver's byte-width limit [driver-load]
-
-- Where: live/src/lang/compile/track.js:1174-1209
-- Rule: Ruling: the upper limit of a stream byte is the MMB export's error, not the compiler's (the count 255 matter).
-- Exception: (trig N)'s 0..63 (MB_TSTAT's 6 bits) is a compiler error, and the same limit applies on a machine with no driver (`:target pc88`). trig itself passes silently on every machine, and the preview's onTrig and MIDI's markers use it.
-- Evidence: The 6 bits of opcodes.md §0x42 (stated in the message). language-open.md "A count past 255 is the MMB export's error". midi-plan.js:739, ir-player.js:1432. Probe: on pc88, (trig 3) has no diagnostic.
-- Proposal: Align the policy: say it in export-mmb like the count (E_MMB_…), or add to the ruling the reason only trig is said by the compiler. language.md 2159-2160's "Auto-numbered (trig) is not yet supported" describes something unbuilt, so remove it (docs are the present only).
-- Check: Confirmed: on both md and pc88 (trig 64) is E_TRIG_RANGE, and on pc88 (trig 3) has no diagnostic. language.md 2159-2160's "not yet supported" is still there too.
-
 ### lang-forms 10 — A (break) outside a counted loop is warned about and dropped [convenience]
 
 - Where: live/src/lang/mmlisp2ir.js:783-795
@@ -1343,10 +1334,10 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 
 ### driver 25 — The exporter's silent clamps are guards behind compiler rules [convenience]
 
-- Where: live/src/driver/export-mmb.js:320-323 (note 0..127), :1067 (trig & 0x3F), :1293, :1322, :1349 (sweep frames ≤ 0xFFFF), :594 (macro wait ≤ 254 steps), :1624 (pcmVoices & 3);  mmb.js:403-411 (duration > 65535 throws)
-- Rule: The compiler owns the range (E_NOTE_RANGE, E_TRIG_RANGE, E_PCM_VOICES); the wire carries what fits.
+- Where: live/src/driver/export-mmb.js:320-323 (note 0..127), :1293, :1322, :1349 (sweep frames ≤ 0xFFFF), :594 (macro wait ≤ 254 steps), :1624 (pcmVoices & 3);  mmb.js:403-411 (duration > 65535 throws)
+- Rule: The compiler owns the range (E_NOTE_RANGE, E_PCM_VOICES); the wire carries what fits.
 - Exception: Each is clamped or masked again without a word. A sweep longer than 65535 frames (18 min) and a note longer than 65535 ticks have no compiler rule: the first is cut silently, the second throws a bare RangeError.
-- Evidence: `(trig 99)` gives E_TRIG_RANGE and a note past the range E_NOTE_RANGE at compile; both still export.
+- Evidence: A note past the range is E_NOTE_RANGE at compile and still exports. (The trig id is no longer one of these: the export says it, E_MMB_TRIG_ID.)
 - Proposal: Keep the guards as they are. For the two with no upstream rule, either say them (one W_MMB_ code) or leave as unreachable in practice — the user's call; nothing is added just to be friendly.
 
 ### driver 26 — Format exceptions that stay [driver-load]

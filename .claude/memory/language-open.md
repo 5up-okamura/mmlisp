@@ -65,7 +65,8 @@
   a loop holding `L` out, the folds split at the loop point first.)
 - **A count past 255 is the MMB export's error, not the compiler's**: the
   limit is the stream's byte, and the preview and the other machines play
-  any count. The exporter does not split a long loop itself — a `(break)`
+  any count. A `(trig N)` id past the status byte's 0..63 likewise
+  (`E_MMB_TRIG_ID`): not clamped, a clamped id is another cue. The exporter does not split a long loop itself — a `(break)`
   and nested loops' ids would have to be rewritten.
 - **A curve the driver does not compute travels as a table** (2026-12-09,
   overturning "the driver gains no shapes": a sweep must sound as written on

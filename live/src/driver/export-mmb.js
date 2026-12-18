@@ -33,6 +33,7 @@ import {
   SECTION_FLAG,
   TRACK_FLAG,
   MAX_TRACKS,
+  TRIG_ID_MAX,
   OPCODE,
   TARGET_ID,
   targetWidth,
@@ -1139,9 +1140,14 @@ export function encodeMmb(ir, opts = {}) {
         case "TRIG":
           // `(trig N)` writes the track's trig status byte for the game to
           // read (opcodes.md §0x42).
+          // The byte holds an id of 0..63 under its firing counter: a
+          // longer one would reach the game as another cue.
+          if (!(a.code >= 0 && a.code <= TRIG_ID_MAX))
+            diag("error", "E_MMB_TRIG_ID",
+              `(trig ${a.code}): the driver's status byte holds an id of 0..${TRIG_ID_MAX}`, label);
           syncClock(ev.tick);
           stream.u8(OPCODE.TRIG);
-          stream.u8(a.code & 0x3f);
+          stream.u8(a.code & TRIG_ID_MAX);
           break;
         case "MARKER": {
           syncClock(ev.tick);

@@ -278,7 +278,7 @@ the flattened runtime schedule.
 | -------- | -------------------------- | --------------------------------------------------------------------------- |
 | `MARKER` | `{ id }`                   | Label from `#name`, or the anchor of an uncounted `(x …)` (`"(x N)"`) — a `JUMP` target; emits no stream bytes. |
 | `JUMP`   | `{ to }`                   | `to`: marker id. Followed where it is reached: one ahead leaves out what it passes, one back onto what has played is the track's loop. A counted `(go label N)` never reaches the IR as a `JUMP`: it becomes `LOOP_BEGIN`/`LOOP_END` (a forward one is `E_GO_FORWARD_COUNT` and dropped). |
-| `TRIG`   | `{ code }`                 | `(trig N)`: id 0..63 — a music→game sync point written to the track's status byte (opcodes.md §3.1). Never a jump target. |
+| `TRIG`   | `{ code }`                 | `(trig N)`: a whole id (0..63 on MMLispDRV, the MMB export's to say) — a music→game sync point written to the track's status byte (opcodes.md §3.1). Never a jump target. |
 
 ```json
 { "tick": 0,   "cmd": "MARKER", "args": { "id": "loop" } }

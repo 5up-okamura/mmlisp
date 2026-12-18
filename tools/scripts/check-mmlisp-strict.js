@@ -1046,6 +1046,19 @@ async function main() {
       sameAs: "(fm1 c d (echo 1 :vel+ -2 :back 2) (echo 1 :vel+ -2 :back 1) (echo 1 :vel+ -2 :back 2))",
       expected: ["W_COUNT", "W_COUNT"],
     },
+    // A trig's id is a whole number of the language's; a reader's ids are its
+    // own to say (the driver's 0..63 at the MMB export).
+    {
+      label: "a trig's id is a number, rounded, with no range on any machine",
+      src: "(fm1 c (trig 64) (trig 2.6) (trig (+ 60 40)) d)\n(sqr1 (trig 0) c (trig -1) d)",
+      sameAs: "(fm1 c (trig 64) (trig 3) (trig 100) d)\n(sqr1 (trig 0) c (trig -1) d)",
+      expected: [],
+    },
+    {
+      label: "a trig takes one id, a number",
+      src: "(fm1 c (trig) (trig foo) (trig 1 2) d)",
+      expected: ["E_TRIG_ARITY", "E_TRIG_ARITY", "E_TRIG_ARITY"],
+    },
     {
       label: "an echo's :back that is no number is said",
       src: "(fm1 c d (echo 1 :vel+ -2 :back foo))",

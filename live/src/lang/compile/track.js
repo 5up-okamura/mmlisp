@@ -1191,29 +1191,19 @@ export function compileChannelBody(
       }
 
       // Trigger: (trig N) — a music→game sync point. Emits TRIG with an
-      // explicit id N (0..63); the driver writes it into the track's
-      // 68k-readable status byte (opcodes.md §0x42) for the game to read.
+      // explicit id N, a whole number as any written value is. The ids a
+      // reader holds are its own: MMLispDRV's status byte has 0..63, said by
+      // the MMB export (opcodes.md §0x42); the log and a MIDI marker any.
       if (head === "trig") {
-        if (node.items.length !== 2) {
+        const t = node.items.length === 2
+          ? readConstNumber(node.items[1], evalEnv, diagnostics, trackName, nodeSrc(node), typedDefs)
+          : null;
+        if (t == null) {
           pushDiag(
             diagnostics,
             "error",
             "E_TRIG_ARITY",
-            "trig takes one id: (trig N), N = 0..63",
-            nodeSrc(node.items[0]),
-            trackName,
-          );
-          i++;
-          continue;
-        }
-        const t = readConstNumber(node.items[1], evalEnv, diagnostics, trackName, nodeSrc(node), typedDefs);
-        const code = t == null || !Number.isInteger(t) ? null : t;
-        if (code === null || code < 0 || code > 63) {
-          pushDiag(
-            diagnostics,
-            "error",
-            "E_TRIG_RANGE",
-            "trig id must be an integer 0..63 (MB_TSTAT is 6 bits)",
+            "trig takes one id, a number: (trig 3)",
             nodeSrc(node.items[0]),
             trackName,
           );
@@ -1223,7 +1213,7 @@ export function compileChannelBody(
         events.push({
           tick: trackState.tick,
           cmd: "TRIG",
-          args: { code },
+          args: { code: Math.round(t) },
           src: nodeSrc(node),
         });
         i++;
