@@ -14,7 +14,7 @@
 import { compileMMLisp } from "../../live/src/lang/mmlisp2ir.js";
 import { IRPlayer } from "../../live/src/player/ir-player.js";
 import { DrvPlayer } from "../../live/src/driver/drv-player.js";
-import { encodeMmb } from "../../live/src/driver/export-mmb.js";
+import { encodeMmb, encodeSampleBank } from "../../live/src/driver/export-mmb.js";
 
 const SECS = 6;
 function parts(src, port, addr) {
@@ -159,6 +159,22 @@ try {
 } catch (e) {
   failed++;
   console.error(`FAIL a held note let go takes its release: ${e.message}`);
+}
+// A loop past the driver's count: the export's error, and an error is no
+// file (every one of them said at once) — while the preview, which plays any
+// count, still gets the score's sample bank.
+try {
+  const { ir, diagnostics } = compileMMLisp(`(def-score :pcm-voices 1)\n(def-pcm s :file "/x.wav")\n(pcm1 s :len 16 (x 300 c))\n(fm1 :len 16 (x 400 c))`, "loops.mmlisp", {});
+  if (diagnostics.some((d) => d.severity === "error")) throw new Error("the compiler refuses a count the preview plays");
+  const samples = { s: { data: Float32Array.from({ length: 4000 }, (_, i) => Math.sin(i / 5) / 2), baseRate: 8000 } };
+  let said = null;
+  try { encodeMmb(ir, { samples }); } catch (e) { said = e; }
+  if (!said) throw new Error("the export hands back a file");
+  if (!/300 passes.*400 passes/.test(said.message) || said.diagnostics?.filter((d) => d.code === "E_MMB_LOOP_COUNT").length !== 2) throw new Error(`the export says: ${said.message}`);
+  if (!encodeSampleBank(ir, samples).sampleBank?.length) throw new Error("no sample bank for the preview");
+} catch (e) {
+  failed++;
+  console.error(`FAIL an export error is no file: ${e.message}`);
 }
 if (failed) process.exit(1);
 console.log(`check:loops ok — ${CASES.length} cases, ${SECS} s each, the preview's passes are the driver's; ${HELD.length} held notes play`);

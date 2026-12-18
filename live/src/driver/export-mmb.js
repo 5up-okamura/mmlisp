@@ -6,8 +6,9 @@ import { bankedEngineImage } from "./engine-banked-images.js";
 // docs/opcodes.md) the 68000 sequencer reads in place. Follows the
 // export-vgm.js pattern: pure function, IR in → Uint8Array out, plus a
 // diagnostics list for everything the stream cannot carry as written (a
-// slot-fed curve param baked to its init, a macro it cannot lower, a sample
-// with no baked entry) so the caller can warn instead of silently degrading.
+// slot-fed curve param baked to its init, a macro it cannot lower) so the
+// caller can warn instead of silently degrading. What the driver would play
+// otherwise than written is an error, and an error is no file: it throws.
 //
 // Key lowerings (see docs/opcodes.md):
 // - Time: tick-stamped IR events → delta/duration stream. NOTE_ON/REST/TIE/
@@ -343,6 +344,9 @@ function midiNote(pitch) {
  * @returns {{ bytes: Uint8Array, diagnostics: Array<{severity, code, message, track?}> }}
  * @throws {RangeError} when the event stream overflows the u16 offset space
  *   (one 32KB bank window; mmb.md §12).
+ * @throws {Error} when the score has an export error (a loop past the
+ *   driver's count, a note with no baked sample …): every error's message,
+ *   and `diagnostics` on the error.
  */
 // A (break) in a repeat-1 loop: its only pass is its last, so it always exits
 // there and nothing between it and the LOOP_END can ever play. The loop itself
@@ -376,45 +380,26 @@ function dropRepeatOneBreakTails(ir) {
   return { ...ir, tracks };
 }
 
-export function encodeMmb(ir, opts = {}) {
-  // MMB is MMLispDRV's, the Mega Drive's driver; another target's score is
-  // delivered as VGM (docs/roadmap.md).
-  const target = ir.metadata?.target;
-  if (target && target !== "md")
-    throw new Error(`MMB is the Mega Drive driver's format; a :target ${target} score exports as VGM`);
-  ir = dropRepeatOneBreakTails(ir);
+const scoreFrameHz = (ir) => (ir.metadata?.frameHz === FRAME_HZ_PAL ? FRAME_HZ_PAL : FRAME_HZ_NTSC);
+
+// A score's sample bank: the image it is baked for, its plan (the entries a
+// PCM_NOTE_ON names) and, for a score with a bank of its own, the bank. The
+// export's first step and all the preview needs (`encodeSampleBank`) — so a
+// limit of the event stream is never the bank's. `diagnostics` is the list the
+// plan's later lookups (`idFor`) keep writing to: the export takes it as its own.
+function scoreBank(ir, opts, frameHz, multibank = !!opts.multibank, auto = false) {
   const diagnostics = [];
   const diag = (severity, code, message, track = null) =>
     diagnostics.push({ severity, code, message, ...(track ? { track } : {}) });
-
-  // The video standard this score was COMPILED for (driver.md §3.3). Everything
-  // counted in frames — the tempo increment, macro and sweep lengths — is baked
-  // for it, and the header carries it so a loader can refuse a PAL score on an
-  // NTSC machine. It comes from the IR, not from an option: `Nf` note lengths
-  // are already ticks by now, so baking for a clock the compile did not target
-  // would silently retime them.
-  const frameHz = ir.metadata?.frameHz === FRAME_HZ_PAL ? FRAME_HZ_PAL : FRAME_HZ_NTSC;
-
-  // Sweep and tempo lengths go ticks → frames at the song's tempo at the
-  // event's tick (ir/timing.js songTempo).
-  const { bpmAt } = songTempo(ir.tracks, frameHz);
-  const valSlots = new Map(
-    (ir.metadata?.vals ?? []).map((v) => [v.name, v.slot]),
-  );
-  // The sample bank is PLANNED here, before the event stream, because baking
-  // splits one sample into several entries and PCM_NOTE_ON has to name the one
-  // its note belongs to (driver.md §14.2). `sampleIds` survives for diagnostics
-  // — it is what tells a bad `:sample` name from a note the plan skipped.
   // THE ENGINE IMAGE (docs/driver.md §5): one per PCM voice count,
   // each with its own DAC rate. The score's count is `metadata.pcmVoices` when
   // the compiler states it, otherwise the highest pcmN channel it uses — and
   // the bank is baked at that image's rate.
   const pcmVoices = scorePcmVoices(ir);
-  const multibank = !!opts.multibank;
   const rateHz = (multibank ? bankedEngineImage(Math.max(1, pcmVoices), frameHz) : engineImage(pcmVoices, frameHz)).rateHz;
-  // The single-bank bake below overflowed and re-entered here as multi-bank:
+  // The single-bank bake below overflowed and came back here as multi-bank:
   // say so, and at what rate — a one-voice song drops from 14.4 to 10.1 kHz.
-  if (opts.multibankAuto)
+  if (auto)
     diag("info", "I_MMB_MULTIBANK",
       `sample bank exceeds one 32 KB bank; exported as multi-bank PCM, baked at ${Math.round(rateHz)} Hz (docs/pcm-multibank.md)`);
   // A BUNDLE (drv/tools/bundle.mjs) hands every score the same builder, so N
@@ -433,6 +418,82 @@ export function encodeMmb(ir, opts = {}) {
   } else if (opts.samples) {
     bankPlan = buildSampleBank(ir, opts.samples, diag, collectPcmUsage(ir), rateHz);
   }
+  const usesPcm = (ir.tracks ?? []).some((t) =>
+    (t.events ?? []).some((e) => e.cmd === "PCM_NOTE_ON"),
+  );
+  // A bundled score's bank is finished once, by the bundle, after every score
+  // has planned into it: nothing of its own here.
+  let sampleBank = null;
+  if (usesPcm && opts.samples && !opts.bankBuilder) {
+    // The bank is its own window too: `pcm_note_on` reads the low u16 of an
+    // entry's offset and addresses blobs from the window base, so anything past
+    // 32KB wraps and plays another sample's bytes. Same wall as the MMB, and
+    // the same reserved way out (WIDE_OFFSETS, mmb.md §12) — refuse rather than
+    // ship a ROM that plays garbage. A mucom bank import is the usual way to
+    // hit it: trim `:frames`, drop unused samples, or lower `:rate`.
+    //
+    // THE BANK IS A WHOLE 32 KB, AND ITS TOP PAGE IS SILENCE (mmb.md §10). A
+    // PCM voice parks at window $FF00 when its sample ends and reads from there
+    // until the next start (driver.md §5.3), so bank offset $7F00..
+    // $7FFF must be zero (the bank holds signed bytes; 0 is silence) — whatever
+    // rescomp happens to place after the blob in ROM is not. That is why the
+    // payload may reach $7F00 only, and why the file is padded to $8000.
+    const SILENCE_PAGE = 0x7f00;
+    if (multibank) {
+      sampleBank = packBankedSamples(Uint8Array.from(bankPlan.bytes));
+    } else if (bankPlan.bytes.length > SILENCE_PAGE) {
+      if (opts.multibank !== false) return scoreBank(ir, opts, frameHz, true, true);
+      throw new RangeError(
+        `sample bank is ${bankPlan.bytes.length} bytes; exceeds the ${SILENCE_PAGE} bytes ` +
+          `below the 32KB window's silence page by ${bankPlan.bytes.length - SILENCE_PAGE}`,
+      );
+    } else {
+      sampleBank = new Uint8Array(0x8000);
+      sampleBank.set(bankPlan.bytes, 0);
+    }
+  }
+  return { pcmVoices, multibank, rateHz, bankPlan, sampleBank, usesPcm, diagnostics };
+}
+
+/**
+ * The score's sample bank alone — what the preview plays its PCM from. The
+ * same bake an export does, without the event stream.
+ * @returns {{ sampleBank: Uint8Array | null, pcmEntryIds: Record<string, number> | null }}
+ */
+export function encodeSampleBank(ir, samples) {
+  const { sampleBank, bankPlan } = scoreBank(dropRepeatOneBreakTails(ir), { samples }, scoreFrameHz(ir));
+  return { sampleBank, pcmEntryIds: bankPlan ? bankPlan.entryIds : null };
+}
+
+export function encodeMmb(ir, opts = {}) {
+  // MMB is MMLispDRV's, the Mega Drive's driver; another target's score is
+  // delivered as VGM (docs/roadmap.md).
+  const target = ir.metadata?.target;
+  if (target && target !== "md")
+    throw new Error(`MMB is the Mega Drive driver's format; a :target ${target} score exports as VGM`);
+  ir = dropRepeatOneBreakTails(ir);
+
+  // The video standard this score was COMPILED for (driver.md §3.3). Everything
+  // counted in frames — the tempo increment, macro and sweep lengths — is baked
+  // for it, and the header carries it so a loader can refuse a PAL score on an
+  // NTSC machine. It comes from the IR, not from an option: `Nf` note lengths
+  // are already ticks by now, so baking for a clock the compile did not target
+  // would silently retime them.
+  const frameHz = scoreFrameHz(ir);
+
+  // Sweep and tempo lengths go ticks → frames at the song's tempo at the
+  // event's tick (ir/timing.js songTempo).
+  const { bpmAt } = songTempo(ir.tracks, frameHz);
+  const valSlots = new Map(
+    (ir.metadata?.vals ?? []).map((v) => [v.name, v.slot]),
+  );
+  // The sample bank is PLANNED first, before the event stream, because baking
+  // splits one sample into several entries and PCM_NOTE_ON has to name the one
+  // its note belongs to (driver.md §14.2). `sampleIds` survives for diagnostics
+  // — it is what tells a bad `:sample` name from a note the plan skipped.
+  const { pcmVoices, multibank, rateHz, bankPlan, sampleBank, usesPcm, diagnostics } = scoreBank(ir, opts, frameHz);
+  const diag = (severity, code, message, track = null) =>
+    diagnostics.push({ severity, code, message, ...(track ? { track } : {}) });
   const sampleIds = new Map(
     (ir.metadata?.samples ?? []).map((s, i) => [s.name, i]),
   );
@@ -1005,7 +1066,8 @@ export function encodeMmb(ir, opts = {}) {
             break;
           }
           if (repeat > LOOP_COUNT_MAX) {
-            // Not clamped and passed: the track would come out short.
+            // An error, so no file (the exit below): 255 passes would be a
+            // shorter track. Clamped only to read on for the score's other errors.
             diag(
               "error",
               "E_MMB_LOOP_COUNT",
@@ -1537,43 +1599,7 @@ export function encodeMmb(ir, opts = {}) {
   // §5.4), so the control MMB stays small. buildSampleBank returns the whole bank image
   // (entry table + blobs); the host loads it into a bank and publishes its
   // number. The MMB references samples by id (PCM_NOTE_ON) as before.
-  const usesPcm = (ir.tracks ?? []).some((t) =>
-    (t.events ?? []).some((e) => e.cmd === "PCM_NOTE_ON"),
-  );
-  let sampleBank = null;
-  if (usesPcm && opts.samples && opts.bankBuilder) {
-    // Bundled: the bank is finished once, by the bundle, after every score has
-    // planned into it. Nothing to emit here.
-  } else if (usesPcm && opts.samples) {
-    // The bank is its own window too: `pcm_note_on` reads the low u16 of an
-    // entry's offset and addresses blobs from the window base, so anything past
-    // 32KB wraps and plays another sample's bytes. Same wall as the MMB, and
-    // the same reserved way out (WIDE_OFFSETS, mmb.md §12) — refuse rather than
-    // ship a ROM that plays garbage. A mucom bank import is the usual way to
-    // hit it: trim `:frames`, drop unused samples, or lower `:rate`.
-    //
-    // THE BANK IS A WHOLE 32 KB, AND ITS TOP PAGE IS SILENCE (mmb.md §10). A
-    // PCM voice parks at window $FF00 when its sample ends and reads from there
-    // until the next start (driver.md §5.3), so bank offset $7F00..
-    // $7FFF must be zero (the bank holds signed bytes; 0 is silence) — whatever
-    // rescomp happens to place after the blob in ROM is not. That is why the
-    // payload may reach $7F00 only, and why the file is padded to $8000.
-    if (multibank) {
-      sampleBank = packBankedSamples(Uint8Array.from(bankPlan.bytes));
-    } else {
-    const SILENCE_PAGE = 0x7f00;
-    if (bankPlan.bytes.length > SILENCE_PAGE) {
-      if (opts.multibank !== false)
-        return encodeMmb(ir, { ...opts, multibank: true, multibankAuto: true });
-      throw new RangeError(
-        `sample bank is ${bankPlan.bytes.length} bytes; exceeds the ${SILENCE_PAGE} bytes ` +
-          `below the 32KB window's silence page by ${bankPlan.bytes.length - SILENCE_PAGE}`,
-      );
-    }
-    sampleBank = new Uint8Array(0x8000);
-    sampleBank.set(bankPlan.bytes, 0);
-    }
-  } else if (usesPcm) {
+  if (usesPcm && !opts.samples) {
     diag(
       "warning",
       "W_MMB_NO_SAMPLE_BANK",
@@ -1669,6 +1695,14 @@ export function encodeMmb(ir, opts = {}) {
     file.bytes[at + 3] = (off >> 24) & 0xff;
     file.raw(s.payload);
   });
+
+  // AN ERROR IS NO FILE. Every error above is a score the driver would play
+  // otherwise than written (a shorter loop, another note's sample), so none
+  // of them hands bytes back: thrown as a size limit is, all of them at once,
+  // with the diagnostics for a caller that lists them.
+  const errors = diagnostics.filter((d) => d.severity === "error");
+  if (errors.length)
+    throw Object.assign(new Error(errors.map((d) => d.message).join("; ")), { diagnostics });
 
   // The whole MMB must fit one 32KB bank window (mmb.md §12);
   // WIDE_OFFSETS multi-bank streaming is reserved, not implemented.

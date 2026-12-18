@@ -215,6 +215,11 @@ export function buildBundle(manifest, { baseDir = ".", frameHz, multibankAuto = 
     }
   }
 
+  // An error is no bundle, as it is no file for one score (encodeMmb).
+  const errors = diagnostics.filter((d) => d.severity === "error");
+  if (errors.length)
+    throw Object.assign(new Error(errors.map((d) => d.message).join("; ")), { diagnostics });
+
   return {
     pcmVoices, rateHz, bank, entryCount, blobBytes: builder.blobLength,
     bankBytes: bankBytes.length, headroom: multibank ? (bank?.length ?? 0) - 0x8000 - builder.blobLength : SILENCE_PAGE - bankBytes.length,
@@ -288,6 +293,4 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   }
   for (const d of bundle.diagnostics) console.warn(`  ${d.severity}: ${d.message}`);
   console.log(`\nres/song.res:\n  ${resLines(bundle, bankName).join("\n  ")}`);
-  if (bundle.diagnostics.some((d) => d.severity === "error") ||
-      bundle.songs.some((s) => s.diagnostics.some((d) => d.severity === "error"))) process.exit(1);
 }

@@ -8,7 +8,7 @@
 //   "mmb"    the Mega Drive's soft-mix bank, as an .mmb ships it
 import { bakeAdpcmB } from "../machine/chips/adpcm-b.js";
 import { bakePcm8 } from "../machine/chips/msm6258.js";
-import { encodeMmb, collectPcmUsage } from "../driver/export-mmb.js";
+import { encodeSampleBank, collectPcmUsage } from "../driver/export-mmb.js";
 
 /**
  * The samples `ir` plays that are read from a file, as [{ def, path }] — what
@@ -81,7 +81,7 @@ export function bakeSampleBank(ir, blobs, target) {
   }
   const pcmVoices = ir.metadata?.pcmVoices ?? 0;
   if (kind !== "mmb" || !pcmVoices || !blobs) return { kind, bake: null, pcm: null, warnings: [] };
-  const { sampleBank, pcmEntryIds } = encodeMmb(ir, { samples: blobs, dedup: false }); // the bank only
+  const { sampleBank, pcmEntryIds } = encodeSampleBank(ir, blobs);
   const frameHz = ir.metadata?.frameHz ?? 60;
   const pcm = sampleBank ? { bank: sampleBank, entryIds: pcmEntryIds ?? {}, pcmVoices, frameHz } : null;
   return { kind, bake: pcm, pcm, warnings: [] };

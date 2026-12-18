@@ -1205,14 +1205,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: `:tl1+ 300` is written `62 11 2c` (+44) and `:pitch+ 40000` as `62 01 40 9c` (−25536); the IR holds 300 and 40000, which the preview adds and then clamps. The compiler gives no diagnostic.
 - Proposal: Saturate the delta to the target's width. Every i8 target's span is under 128 and the driver clamps at the write, so a saturated delta is the same result as the preview's.
 
-### driver 7 — The exporter has four ways to refuse, and an 'error' still writes the file [unclear]
-
-- Where: live/src/driver/export-mmb.js:377, :1552, :1652 (throw);  :992-1001, :1463, :2011, :421, :1990 (error diag, bytes returned);  live/app.js:5196-5197;  drv/tools/mmb-build.mjs:72-78
-- Rule: One rule for what an export error means.
-- Exception: File or bank too big and a non-md target throw. A loop count over 255, more than 32 tracks, more than 256 samples, a bank-rate mismatch and an unbaked note are 'error' diagnostics, but the bytes are returned and both callers write them. E_MMB_LOOP_COUNT's comment says 'Not clamped and passed: the track would come out short' and the next line clamps to 255 and passes. Other cases are warnings that drop data, or silent.
-- Evidence: app.js:5196 logs via reportMmbDiagnostics and saves; mmb-build.mjs throws on compile errors only (:59) and prints export diagnostics (:126). What settles it: the user's ruling on whether an export error withholds the file.
-- Proposal: One rule: an error diagnostic means no file (encodeMmb returns bytes null, or the callers check). The size throws become the same error form.
-
 ### driver 8 — The two-sweeps limit is said by the compiler, on every target [history]
 
 - Where: live/src/lang/compile/layers.js:51-73 (W_SWEEP_SLOTS), called at live/src/lang/mmlisp2ir.js:779;  live/src/driver/drv-player.js:2040-2045

@@ -433,6 +433,14 @@ toolchain, not in the ROM driver. What the loaders do check:
 
 An unknown opcode in a stream is still caught at play time (§13).
 
+**An export error is no file.** What the format cannot hold (a file or a
+bank past its window) and what the driver would play otherwise than written
+(a loop past its 255 passes, more tracks than it holds, a note with no baked
+sample) are refused alike: `encodeMmb` throws, with every error's message,
+and hands back no bytes — Live's export and its MMLispDRV play, the command
+line and the SGDK install write and play nothing. A warning says what was
+lowered, and the file is written.
+
 The obligations:
 
 1. Magic, version, `header_size` = 12, directory in ascending id order.

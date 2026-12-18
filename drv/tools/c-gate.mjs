@@ -106,19 +106,13 @@ function main() {
   // a bundle's songs come built, with the shared bank and the manifest's effects.
   const jobs = [];
   for (const score of scores) {
-    const { bytes: mmb, sampleBank, diagnostics } = buildMmb(score, { frameHz });
-    for (const d of diagnostics ?? []) {
-      if (d.severity === "error") throw new Error(`${d.code}: ${d.message}`);
-    }
+    const { bytes: mmb, sampleBank } = buildMmb(score, { frameHz });
     jobs.push({ name: basename(score), stem: basename(score, ".mmlisp"), mmb, sampleBank,
       sidecar: score.replace(/\.mmlisp$/, ".cmds.json") });
   }
   for (const manifestPath of bundles) {
     const { manifest, baseDir } = loadManifest(manifestPath);
     const bundle = buildBundle(manifest, { baseDir, frameHz });
-    const errs = [...bundle.diagnostics, ...bundle.songs.flatMap((s) => s.diagnostics)]
-      .filter((d) => d.severity === "error");
-    if (errs.length) throw new Error(`${manifestPath}: ${errs.map((d) => `${d.code}: ${d.message}`).join("; ")}`);
     for (const s of bundle.songs) {
       jobs.push({ name: `${basename(manifestPath)}:${s.name}`, stem: `${basename(manifestPath, ".json")}-${s.name}`,
         mmb: s.bytes, sampleBank: bundle.bank, sidecar: s.src.replace(/\.mmlisp$/, ".cmds.json") });

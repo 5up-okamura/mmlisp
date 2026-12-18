@@ -29,8 +29,7 @@ const seconds = Number(opt("--seconds", 10));
 const out = opt("--out", join(dirname(fileURLToPath(import.meta.url)), "..", "out", "pcm-render",
   `${basename(file, ".mmlisp")}.wav`));
 
-const { bytes, sampleBank, diagnostics } = buildMmb(file);
-for (const d of diagnostics ?? []) if (d.severity === "error") { console.error(d.message ?? d); process.exit(1); }
+const { bytes, sampleBank } = buildMmb(file);
 const player = new DrvPlayer();
 player.loadMMB(bytes, sampleBank);
 const image = engineImage(player._song.pcmVoices || 1);

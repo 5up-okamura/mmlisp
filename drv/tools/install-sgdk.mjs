@@ -208,12 +208,7 @@ let seList = []; // the score's effects (def-se), for inc/mmlisp_se.h
 if (opts.song) {
   const { buildMmb, seListOf } = await import("./mmb-build.mjs");
   const { bytes, sampleBank, ir, diagnostics } = buildMmb(opts.song, { seFile: opts.se, multibank: opts.multibank, frameHz: opts.frameHz });
-  // An export error is a score the driver cannot play as written (a note with
-  // no baked sample plays whatever entry it falls back to). Refuse it, as a
-  // bundle's errors are refused below, rather than install a ROM that sounds
-  // wrong with the reason scrolled past.
   for (const d of diagnostics) console.warn(`    ${d.severity}: ${d.message}`);
-  if (diagnostics.some((d) => d.severity === "error")) fail("the score has errors (above)");
   seList = seListOf(ir);
   const mmbPath = join(project, "res", "song.mmb");
   ensureDir(dirname(mmbPath));
@@ -263,9 +258,6 @@ if (opts.bundle) {
       `all on the ${bundle.pcmVoices}-voice image (a song change never reboots the Z80)`);
   }
   for (const d of bundle.diagnostics) console.warn(`    ${d.severity}: ${d.message}`);
-  if ([...bundle.diagnostics, ...bundle.songs.flatMap((s) => s.diagnostics)].some((d) => d.severity === "error")) {
-    fail("the bundle has errors (above)");
-  }
   bundleRes = resLines(bundle, bankName);
   // A song.res this run seeded declares the single song; make it declare the
   // bundle's instead. A project-owned one is told what to add, below.

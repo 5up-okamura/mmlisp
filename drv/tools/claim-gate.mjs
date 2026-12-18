@@ -99,10 +99,7 @@ const INVARIANT_FRAMES = 240;
 
 function slots(stem) {
   const path = join(tests, `${stem}.mmlisp`);
-  const { bytes: mmb, sampleBank, diagnostics } = buildMmb(path, { frameHz });
-  for (const d of diagnostics ?? []) {
-    if (d.severity === "error") throw new Error(`${stem}: ${d.code}: ${d.message}`);
-  }
+  const { bytes: mmb, sampleBank } = buildMmb(path, { frameHz });
   // A twin with its own sidecar runs its own schedule; otherwise both halves
   // share the case's, which belongs to the case rather than to the file.
   const own = join(tests, `${stem}.cmds.json`);
