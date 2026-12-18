@@ -46,9 +46,11 @@ export const YM = {
   // ym3438.c OPN2_DoRegWrite, from the die: `write_a_en` clears
   // `write_fm_data`). Run at the master clock there, an operator register's
   // write ($30-$9E) is lost when the next address is under 34 cycles away —
-  // two in five at 20 — and a channel's ($A0-$B6) under 17. The table's 39 and
-  // 22 are those with XGM2's margin.
-  //
+  // two in five at 20 — and a channel's ($A0-$B6) under 17; `landing` is
+  // those with XGM2's margin. The mode registers ($21-$2F, the key-on among
+  // them) take effect at once: a key-on sounds with the next address 5 cycles
+  // behind it.
+  landing: { "0x30-0x9e": 39, "0xa0-0xb6": 22 },
   // What the chip needs BETWEEN writes, in Z80 cycles — XGM2's hardware
   // measurement, read from its driver source (SGDK src/snd/xgm2). This table is
   // where the numbers live; docs/driver.md §5.1 states the rule. A settling time per

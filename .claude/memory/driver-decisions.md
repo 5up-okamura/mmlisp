@@ -35,25 +35,16 @@ Superseded engines: tags `archive/all-z80`, `archive/ring-engine`,
   BC; the image boots at level 0 with ROM bank 0 in the window;
   `ld a,(LUT>>8)` is a memory load — write `ld a,LUT>>8`.
 
-## Known fault: the DAC images drop operator writes on the chip's model
-
-Found 2026-12-18, not fixed. The expander's RAW arm puts the DAC's latch
-(`$2A`) back 20 cycles after the register's data; an operator register's data
-($30–$9E) waits in the chip up to 12 clocks for its slot, and an address
-write before then cancels it (Nuked-OPN2 `OPN2_DoRegWrite`; .claude/memory/
-pcm.md has the measure). The shipped images run at the master clock on Nuked
-lose a quarter to nearly half of their TL and AR writes (pcm1 71 and 114 of
-300, pcm2 129 and 121, pcm3 122 and 133); F-number and algorithm writes all
-land (17 cycles are enough, the arm gives 20). BlastEm and the Mega SG take
-every write — neither models the wait — so the fault is a real YM2612's or
-YM3438's, which nothing here has run on. The fix is the latch 39 cycles after
-the data (the arm's pad before it, not after) and `addressAfterData` on for
-every image; it moves the A piece, so the periods have to be placed again.
-
 ## How the gates fail
 
 - Cycle figures before commit `9c7c51f` are uncalibrated (the CPU model
   under-charged `(HL)`).
+- **BlastEm and the Mega SG take a write the chip drops.** An address
+  write inside the wait of the data before it cancels that data (config.mjs
+  `YM.landing`); until 2026-12-18 the RAW arm put the DAC's latch back 20 cycles
+  after the data, and Nuked at the master clock lost a quarter to half of
+  the TL and AR writes while both machines played every one. Only the
+  analyzer's rule sees it, and a real YM2612 has not run the engine.
 - **Keep more than one rate in a gate's case list**: a pad filler zeroed
   every other sample at one rate and passed at another.
 - Gates compare values, not timing (a 87 kHz burst feed passed every gate).

@@ -81,7 +81,7 @@ export function analyzeWrites(trace, cfg) {
   for (const [cycle, port, reg, , end] of trace.ym) writes.push({ cycle, port, reg, kind: "data", end });
   for (const [cycle, port, reg, end] of trace.ymAddr) writes.push({ cycle, port, reg, kind: "addr", end });
   writes.sort((a, b) => a.cycle - b.cycle || (a.kind === "addr" ? -1 : 1));
-  return checkWriteStream(writes, { addressAfterData: !!cfg.operators });
+  return checkWriteStream(writes);
 }
 
 /**
@@ -93,12 +93,12 @@ export function analyzeWrites(trace, cfg) {
  * here on its own and not inside either reader.
  *
  * @param writes {cycle, port, reg, kind, end?} in Z80 cycles, already in order;
- *   `end` is where the instruction ends — the write's strobe
- * @param opts.addressAfterData  hold every address write to the wait of the
- *   data write before it (config.mjs YM.wait): the data is in the chip but not
- *   yet in its register, and the address cancels it
+ *   `end` is where the instruction ends — the write's strobe. Where a stream
+ *   has it, every address write is held to the landing time of the data write
+ *   before it (config.mjs YM.landing): the data is in the chip but not yet in
+ *   its register, and the address cancels it
  */
-export function checkWriteStream(writes, { addressAfterData = false } = {}) {
+export function checkWriteStream(writes) {
   const problems = [];
   let waiting = null;           // the last data write, while it may still be cancelled
   const lastData = new Map();   // range -> cycle
@@ -127,7 +127,7 @@ export function checkWriteStream(writes, { addressAfterData = false } = {}) {
   const held = [null, null];    // latch group -> the upper register waiting to commit
   for (const w of writes) {
     if (w.kind === "addr") {
-      if (addressAfterData && waiting && w.end - waiting.end < waiting.need)
+      if (waiting && w.end - waiting.end < waiting.need)
         problems.push(`cycle ${w.cycle}: an address write ${w.end - waiting.end} cycles after the data for`
           + ` $${waiting.reg.toString(16)} (needs ${waiting.need}) — the chip drops that write`);
       waiting = null;
@@ -162,8 +162,9 @@ export function checkWriteStream(writes, { addressAfterData = false } = {}) {
       problems.push(`cycle ${w.cycle}: ${w.cycle - prev} cycles since the last ${r}`
         + ` write (needs ${need})`);
     lastData.set(r, w.cycle);
-    // A write that takes effect at once (the DAC's) leaves the one before it waiting.
-    if (need && w.end !== undefined) waiting = { reg: w.reg, end: w.end, need };
+    // A write that takes effect at once (the DAC's, a key-on) leaves the one before it waiting.
+    const land = YM.landing[r];
+    if (land && w.end !== undefined) waiting = { reg: w.reg, end: w.end, need: land };
   }
   return { writes: writes.length, problems };
 }

@@ -159,7 +159,7 @@ const hexW = (n) => `$${n.toString(16).padStart(4, "0")}`;
 // voice both.
 //
 // A TL WRITE WAITS IN THE CHIP FOR ITS OPERATOR'S SLOT, and an address write
-// that comes first cancels it (config.mjs YM.wait). So the second TL is read
+// that comes first cancels it (config.mjs YM.landing). So the second TL is read
 // before its register is named — into H, the page being done with — and the
 // address write lands 39 cycles after the first data write, the wait exactly.
 // The analyzer checks it on the run.
@@ -443,6 +443,8 @@ export function balanced(cc, arm0, what) {
 // the arm, and each arm's tail is padded so every path through xp_a costs the
 // same — checked by the selftest running all three, not by adding them up.
 const XP = { RAW_MIN: 0x22, PORT: 0x20 };
+/** The longest a RAW pair's data waits in the chip: an operator register's. */
+const RAW_SETTLE = Math.max(...Object.values(YM.landing));
 
 /**
  * Pad several arms to ONE length. Each arm is `{ops, fixed}` — its own ops
@@ -491,10 +493,16 @@ function expanderRoutines(cfg) {
     op(["xp_p0:", `ld   (${hex(YM.addr0)}),a`], 13, { what: "RAW: the register, to the current port" }),
     op("ld   a,(ix+1)", 19, { what: "the value" }),
     op(["xp_p1:", `ld   (${hex(YM.data0)}),a`], 13),
-    // The operator mix writes its own address before every byte: no latch to keep.
-    ...(cfg.operators ? [] : [op(`ld   a,${hex(YM.R_DAC)}`, 7),
-      op(`ld   (${hex(YM.addr0)}),a`, 13, { what: "the DAC's latch, put back in the same step" })]),
   ];
+  // The operator mix writes its own address before every byte: no latch to
+  // keep. The DAC's goes back in the same step, but NOT AT ONCE: the data just
+  // written waits in the chip for its register's slot, and an address write
+  // before then cancels it (config.mjs YM.landing). So the arm's pad comes BEFORE
+  // the latch, not after — the cycles the arm had spare are the wait.
+  const latch = cfg.operators ? [] : [
+    op(`ld   a,${hex(YM.R_DAC)}`, 7),
+    op(`ld   (${hex(YM.addr0)}),a`, 13, { what: "the DAC's latch, put back in the same step" })];
+  const rawOwn = raw.length;
   // Path costs from the fetch to the common exit:
   //   store:  cp 7 + jr 7 + cp 7 + jr 7 + store + jr 12
   //   port:   cp 7 + jr 7 + cp 7 + jr 12 + port + jr 12
@@ -505,8 +513,13 @@ function expanderRoutines(cfg) {
   const [padS, padP, padR, target] = balanceArms([
     { ops: store, fixed: 7 + 7 + 7 + 7 + 12 },
     { ops: port, fixed: 7 + 7 + 7 + 12 + 12 },
-    { ops: raw, fixed: 7 + 12 }]);
-  const cS = cost(store) + 7 + 7 + 7 + 7 + 12, cP = cost(port) + 7 + 7 + 7 + 12 + 12, cR = cost(raw) + 7 + 12;
+    { ops: raw, fixed: 7 + 12 + cost(latch) }]);
+  // From the data write's end to the address write's: what balanceArms added
+  // to the arm (it appends its extra to `ops`), the pad, the latch.
+  const settle = cost(raw.slice(rawOwn)) + cost(padR) + cost(latch);
+  if (latch.length && settle < RAW_SETTLE)
+    throw new Error(`the RAW arm puts the DAC's latch back ${settle} cycles after the data (needs ${RAW_SETTLE})`);
+  const cS = cost(store) + 7 + 7 + 7 + 7 + 12, cP = cost(port) + 7 + 7 + 7 + 12 + 12, cR = cost(raw) + cost(latch) + 7 + 12;
   const L = [];
   const emit = (ops) => { for (const o of ops) for (const l of o.asm) L.push(l.endsWith(":") ? l : `        ${l}`); };
   L.push("; ── The expander, piece A: fetch a pair and run one padded arm ──────────");
@@ -523,7 +536,7 @@ function expanderRoutines(cfg) {
   emit(port); emit(padP);
   L.push("        jr   xp_done");
   L.push("xp_raw:");
-  emit(raw); emit(padR);
+  emit(raw); emit(padR); emit(latch);
   L.push("xp_done:");
   L.push("        ret");
   L.push("");

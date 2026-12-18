@@ -586,7 +586,12 @@ PCM normally plays on `pcm1`, which is also its FM/PSG writer.
 - **YM writes.** The pair expander (§6.1) runs at fixed slots of the lap. The
   generator's analyzer checks the whole schedule against the YM2612's
   per-register settling times — including the BUSY each slot's own DAC write
-  raises — so the engine polls nothing.
+  raises — so the engine polls nothing. A register's data waits in the chip
+  for its slot to come round — an operator's (`$30`–`$9E`) up to 34 Z80
+  cycles, a channel's (`$A0`–`$B6`) 17 — and an address write before then
+  cancels it, so the expander puts the DAC's address back 39 cycles or more
+  after a register's data, and the analyzer holds every address write to the
+  wait of the data before it.
 
 ### 5.2 RAM map
 

@@ -214,9 +214,9 @@ write before then cancels it — lost when the next address is under 34 Z80
 cycles away, a channel's ($A0–$B6) under 17. So the mix reads a voice's
 second TL before it names the register (39 cycles from the first data write:
 8 cycles a sample, 8,403 → 8,248 Hz), and the analyzer holds every address
-write to the wait of the data before it (`addressAfterData`, the operator
-image only). The image end to end there, the hold sent as pairs: a full
-square on a voice is +255 / −256, every write taken.
+write to the wait of the data before it, on every image. The image end to
+end there, the hold sent as pairs: a full square on a voice is +255 / −256,
+every write taken.
 
 **The hold through the engine's pairs.** Key-on and F-number 0 a lap of pairs
 apart (8 pairs, 413 chip samples): the peaks' middle is F-number 637 block 1
