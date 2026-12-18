@@ -105,6 +105,10 @@ export class Machine {
     };
     this.grabs = [...grabs].sort((a, b) => a.at - b.at);
     this.grabIdx = 0;
+    // The chip writes of the instruction in flight: each gets the cycle the
+    // instruction ENDS at as its last field — where the write strobe is, which
+    // the instruction's start is 7 or 13 cycles before, by the store's form.
+    this.stepWrites = [];
 
     this.cpu = new Z80Cpu({
       read: (a) => this.read(a & 0xffff),
@@ -165,6 +169,7 @@ export class Machine {
       const port = a === YM.addr0 ? 0 : 1;
       this.addr[port] = d;
       this.trace.ymAddr.push([this.instrStart, port, d]);
+      this.stepWrites.push(this.trace.ymAddr.at(-1));
       return;
     }
     if (a === YM.data0 || a === YM.data1) {
@@ -192,6 +197,7 @@ export class Machine {
       return;
     }
     this.trace.ym.push([this.instrStart, port, reg, d]);
+    this.stepWrites.push(this.trace.ym.at(-1));
     if (port === 0 && reg === YM.R_DACEN)
       this.trace.dacEnable.push([this.instrStart, (d & 0x80) ? 1 : 0]);
     if (port === 0 && (reg === YM.R_TIMER_A_HI || reg === YM.R_TIMER_A_LO
@@ -286,6 +292,10 @@ export class Machine {
       this.windowReads = 0;
       const c = cpu.step();
       this.cycles += c + this.windowReads * this.cfg.windowWait;
+      if (this.stepWrites.length) {
+        for (const w of this.stepWrites) w.push(this.cycles);
+        this.stepWrites.length = 0;
+      }
       this.advanceTimers();
     }
     return this.cycles;

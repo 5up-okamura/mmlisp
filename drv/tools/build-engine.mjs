@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assemble } from "./z80asm.mjs";
 import { buildConfig, PCM1_READY_MARK, PCM1_SILENCE, PCM1_OP_LIMIT, PCMN_L, NV_MAX_VOICES } from "../engine/config.mjs";
-import { generate, LP_LIGHT_AT } from "../engine/gen-stream.mjs";
+import { generate, lightAt, startAt, opWriteLabels } from "../engine/gen-stream.mjs";
 
 /** Pairs in the engine's pair page. */
 export const FIFO_PAIRS = 128;
@@ -43,6 +43,23 @@ export function lightImageConfig(voices) {
     xpSteps: Math.max(8, Math.ceil(LIGHT_WIRE * lapSeconds)) });
 }
 
+// ── THE OPERATOR IMAGE (.claude/memory/pcm.md, "PCM on FM operators") ──────
+//
+// One image: two voices on the held operators of one FM channel. Its period is
+// the highest the generator places at the 100% ceiling (the slot that carries
+// the mix and the expander's A piece is full).
+export const OPS_IMAGE = { voices: 2, period: 434, lapBlocks: 4 };
+
+export function opsImageConfig() {
+  const img = OPS_IMAGE;
+  const sampleMaster = img.period * 15;
+  const lapSeconds = (img.lapBlocks * 16 * sampleMaster) / 53693175;
+  return buildConfig({ voices: img.voices, operators: true, complete: true, pairs: true, signedSource: true,
+    workTarget: LIGHT_WORK_TARGET, meanTarget: LIGHT_WORK_TARGET,
+    sampleMaster, lapBlocks: img.lapBlocks,
+    xpSteps: Math.max(8, Math.ceil(LIGHT_WIRE * lapSeconds)) });
+}
+
 /**
  * HOW MANY IDLE PAIRS MUST FOLLOW A GENERATION PAIR before the next staged
  * store for the same voice (docs/driver.md §6.1), computed from THIS image's slots.
@@ -58,7 +75,7 @@ export function lightImageConfig(voices) {
  */
 function idleAfterGeneration(cfg, sites) {
   const n = cfg.cycleSlots, B = cfg.blockSamples;
-  const [pSG, pEG, pAP] = LP_LIGHT_AT[cfg.voices];
+  const [pSG, pEG, pAP] = lightAt(cfg);
   const aSlots = sites.map((x) => x.a);
   const slotsAt = (v, bv) => {
     const out = [];
@@ -78,7 +95,7 @@ function idleAfterGeneration(cfg, sites) {
   };
   let worst = 0;
   for (let v = 0; v < cfg.voices; v++) {
-    const sg = slotsAt(v, pSG), eg = slotsAt(v, pEG), ap = slotsAt(v, pAP), st = slotsAt(v, 0);
+    const sg = slotsAt(v, pSG), eg = slotsAt(v, pEG), ap = slotsAt(v, pAP), st = slotsAt(v, startAt(cfg));
     for (const a of aSlots) {
       const startApply = nextAfter(ap, nextAfter(sg, a));
       worst = Math.max(worst, stepsBetween(a, nextAfter(st, startApply)));
@@ -102,7 +119,7 @@ export function lightDescriptor(cfg, gen, symbols, bytes) {
     lead: cfg.lead,
     blockSamples: cfg.blockSamples,
     voiceOffsets: cfg.voiceOffsets,
-    lightAt: LP_LIGHT_AT[cfg.voices],
+    lightAt: lightAt(cfg),
     xpSlots: sites.map((x) => x.a),
     idleAfterGen: idleAfterGeneration(cfg, sites),
     lutPage: cfg.ram.lut[0] >> 8,
@@ -118,24 +135,46 @@ export function lightDescriptor(cfg, gen, symbols, bytes) {
     binSize: bytes.length,
     codeEnd: symbols.get("code_end"),
     stamp: cfg.stamp,
+    // The operator image: where the host writes the song's output before the
+    // Z80 runs — each voice's two TL registers, the address port's low byte
+    // beside each ($00 / $02) and the data port's ($01 / $03).
+    ...(cfg.operators ? {
+      operators: true,
+      opReg: Array.from({ length: cfg.voices }, (_, v) => opWriteLabels(v).map((l) => symbols.get(l) + 1)),
+      opAddrPort: Array.from({ length: cfg.voices }, (_, v) => opWriteLabels(v).map((l) => symbols.get(`${l}p`) + 1)).flat(),
+      opDataPort: symbols.get("mopdata") + 1,
+      // The hold's F-number (block 1): its quarter period is a lap — the
+      // key-on and the stop are a lap of pairs apart — less the 2 chip samples
+      // found on Nuked (engine-gate.mjs --hold-scan: the peaks' middle).
+      holdFnum: Math.round(2 ** 20 / (4 * ((cfg.cycleSlots * cfg.profile.sampleMaster) / cfg.machine.fmSampleMaster - 2))),
+    } : {}),
   };
 }
+
+/** The operator image: `buildLightImage`'s shape. */
+export const buildOpsImage = (opts = {}) => buildLightImage(OPS_IMAGE.voices, { ...opts, operators: true });
 
 /**
  * One light image: `{ bytes, cfg, gen, symbols, descriptor }`.
  * `fault: "mis-cost"` puts one uncosted `nop` in the mix — the gate's TIME
- * negative, nothing else.
+ * negative, nothing else. `fault: "early-address"` (the operator image) names
+ * a voice's second register before its TL is read — the same cycles and the
+ * same bytes, 32 cycles after the first data write: the gate's WRITES negative.
  */
-export function buildLightImage(voices, { fault = null } = {}) {
-  const cfg = lightImageConfig(voices);
+export function buildLightImage(voices, { fault = null, operators = false } = {}) {
+  const cfg = operators ? opsImageConfig() : lightImageConfig(voices);
   const gen = generate(cfg);
+  const name = operators ? "operator" : `${voices}-voice light`;
   if (gen.slots.some((s) => s.row.pad < 0) || gen.placement.worst.workPct > 100 * LIGHT_WORK_TARGET)
-    throw new Error(`the ${voices}-voice light image no longer places at period ${LIGHT_IMAGES[voices].period}`
+    throw new Error(`the ${name} image no longer places at period ${cfg.periodCycles}`
       + ` (worst ${gen.placement.worst.workPct}%) — re-run npm run light-study`);
   let text = gen.text;
   if (fault === "mis-cost") {
     text = text.replace(/^mix_one:$/m, "mix_one:\n        nop");
     if (text === gen.text) throw new Error("the mis-cost fault found no mix_one");
+  } else if (fault === "early-address") {
+    text = text.replace(/^( +ld   h,\(hl\)\n)(mop0b: .*\nmop0bp: .*\n)/m, "$2$1");
+    if (text === gen.text) throw new Error("the early-address fault found no second write");
   } else if (fault) throw new Error(`unknown image fault ${fault}`);
   const dir = mkdtempSync(join(tmpdir(), "mmlisp-light-"));
   let built;
@@ -146,6 +185,6 @@ export function buildLightImage(voices, { fault = null } = {}) {
   } finally { rmSync(dir, { recursive: true, force: true }); }
   const bytes = Uint8Array.from(built.bytes);
   if (bytes.length > cfg.ram.lut[1])
-    throw new Error(`the ${voices}-voice light image is ${bytes.length} B, past the level pages`);
+    throw new Error(`the ${name} image is ${bytes.length} B, past the level pages`);
   return { bytes, cfg, gen, symbols: built.symbols, descriptor: lightDescriptor(cfg, gen, built.symbols, bytes) };
 }

@@ -71,3 +71,46 @@ export function buildRungs() {
     for (let b = 0; b < 256; b++) out[p * 256 + b] = bias(rung(sourceValue(b, true), p));
   return out;
 }
+
+// ── THE OPERATOR PAGES (.claude/memory/pcm.md, "PCM on FM operators") ────
+//
+// A held operator puts out 255 × 2^(−TL/8) of the channel's 9 bits, so a page
+// takes a SIGNED source byte and gives the TL nearest the level wanted.
+//
+//   pages 0..7   a voice on TWO operators, one page for both: the positive
+//                operator reads it at the byte, the negative at the byte's
+//                complement, so entry k is the magnitude k and the half that
+//                is not the sample's is silent. Page 0 is silence and page
+//                7 − r the rung r = 0..6: TL + 8 a rung, exactly 6 dB.
+//   pages 8..11  a voice on ONE operator: the sample on a bias of half the
+//                scale. Page 8 is the bias alone and page 11 − r the rung
+//                r = 0..2, the swing turned down and the bias where it is (a
+//                bias that moved with the level thumps).
+export const OP_PAGES = 12;
+export const OP_PAIR_PAGES = 8;
+export const OP_TL_OFF = 127;
+/** What a held operator at `tl` puts out, of 255. */
+export const opLevel = (tl) => 255 * 2 ** (-tl / 8);
+const tlNearest = (target) => {
+  let best = OP_TL_OFF;
+  for (let tl = 0; tl < OP_TL_OFF; tl++)
+    if (Math.abs(opLevel(tl) - target) < Math.abs(opLevel(best) - target)) best = tl;
+  return best;
+};
+const OP_BIAS = 255 / 2;
+/** The TL page `page` makes of the byte at index `b` (the operator reads it there). */
+export function opTl(b, page) {
+  const s = sourceValue(b, true);
+  if (page < OP_PAIR_PAGES) {
+    if (page === 0 || s <= 0) return OP_TL_OFF;
+    return Math.min(OP_TL_OFF, tlNearest((255 * s) / 128) + 8 * (OP_PAIR_PAGES - 1 - page));
+  }
+  if (page === OP_PAIR_PAGES) return tlNearest(OP_BIAS);
+  return tlNearest(OP_BIAS + (s / 128) * (OP_BIAS - 1) * 2 ** -(OP_PAGES - 1 - page));
+}
+export function buildOpPages() {
+  const out = new Uint8Array(OP_PAGES * 256);
+  for (let p = 0; p < OP_PAGES; p++)
+    for (let b = 0; b < 256; b++) out[p * 256 + b] = opTl(b, p);
+  return out;
+}

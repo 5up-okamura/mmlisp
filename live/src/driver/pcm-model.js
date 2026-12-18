@@ -242,6 +242,74 @@ export class PcmEngineModel {
   }
 }
 
+// ── The operator engine ───────────────────────────────────────────────────
+// The operator image (drv/engine, the operator profile): the same voices and
+// the same edge, but no DAC — a voice's byte goes through its level page to
+// two TL registers, the held operators of one FM channel. A held operator
+// puts out 255 × 2^(−TL/8), so a page gives the TL nearest the level wanted:
+// pages 0..7 a voice on two operators (the positive reads the page at the
+// byte, the negative at its complement; 0 silence, 7 − r the 6 dB rung r),
+// pages 8..11 a voice on one (the sample on a bias of half the scale; 8 the
+// bias alone, 11 − r the rung r with the bias where it is).
+const OP_PAGES = 12, OP_PAIR_PAGES = 8;
+/** The TL of an operator that is off. */
+export const PCM_OP_TL_OFF = 127;
+const opLevel = (tl) => 255 * 2 ** (-tl / 8);
+const opTlNearest = (target) => {
+  let best = PCM_OP_TL_OFF;
+  for (let tl = 0; tl < PCM_OP_TL_OFF; tl++)
+    if (Math.abs(opLevel(tl) - target) < Math.abs(opLevel(best) - target)) best = tl;
+  return best;
+};
+/** The TL level page `page` (0..11) gives at index `b`, a signed byte. */
+export function pcmOpTl(b, page) {
+  const s = signed(b);
+  if (page < OP_PAIR_PAGES) {
+    if (page <= 0 || s <= 0) return PCM_OP_TL_OFF;
+    return Math.min(PCM_OP_TL_OFF, opTlNearest((255 * s) / 128) + 8 * (OP_PAIR_PAGES - 1 - page));
+  }
+  if (page === OP_PAIR_PAGES) return opTlNearest(255 / 2);
+  return opTlNearest(255 / 2 + (s / 128) * (255 / 2 - 1) * 2 ** -(OP_PAGES - 1 - page));
+}
+const OP_TL = new Uint8Array(OP_PAGES * 256);
+for (let p = 0; p < OP_PAGES; p++) for (let b = 0; b < 256; b++) OP_TL[p * 256 + b] = pcmOpTl(b, p);
+
+export class PcmOpsModel extends PcmEngineModel {
+  constructor(image, bank) {
+    super(image, bank);
+    /** The two TLs each voice wrote in the last slot. */
+    this.tl = Array.from({ length: image.voices }, () => [PCM_OP_TL_OFF, PCM_OP_TL_OFF]);
+  }
+
+  /**
+   * One engine slot: the mix first — it is the output — then the edge pieces,
+   * START with WRAP after the block's last mix. Returns `tl`.
+   */
+  slot(pair = null) {
+    const img = this.img, s = this.slotIndex++;
+    const B = img.blockSamples, b = (s + img.lead) % B, V = img.voices;
+    for (let v = 0; v < V; v++) {
+      const a = this.ptr[v];
+      if (a < PCM_WINDOW) throw new Error(`voice ${v} reads Z80 RAM at $${a.toString(16)}`);
+      const x = this.bank[a - PCM_WINDOW], at = (this.page[v] - img.lutPage) * 256;
+      this.tl[v][0] = OP_TL[at + x];
+      this.tl[v][1] = OP_TL[at + (x ^ 0xff)];
+      this.ptr[v] = (a + 1) & 0xffff;
+    }
+    const [pSG, pEG, pAP] = img.lightAt;
+    for (let v = 0; v < V; v++) {
+      const p = (((b - img.voiceOffsets[v]) % B) + B) % B;
+      if (p === pSG) this.pieceGen(v, "START", "LAST_START", "START_MASK");
+      if (p === pEG) this.pieceGen(v, "RETARGET", "LAST_END", "APPLY_MASK");
+      if (p === pAP) this.pieceApply(s, v);
+      if (p === B - 2) this.pieceCompare(v);
+      if (p === B - 1) { this.pieceWrap(v); this.pieceStart(s, v); }
+    }
+    if (pair && this.xp.has(s % img.lapSamples)) this.store(pair[0], pair[1]);
+    return this.tl;
+  }
+}
+
 // ── The engine driven by COMMANDS ─────────────────────────────────────────
 // What a live player needs: the slot-format PCM commands (driver.md §6.3)
 // applied the way the host converter would put them on the wire — the level

@@ -40,6 +40,15 @@ export const YM = {
   CTL_LOAD_A: 0x01, CTL_LOAD_B: 0x02, CTL_ENA_A: 0x04, CTL_ENA_B: 0x08,
   CTL_RESET_A: 0x10, CTL_RESET_B: 0x20, CTL_CH3_CSM: 0x80,
   ST_FLAG_A: 0x01, ST_FLAG_B: 0x02, ST_BUSY: 0x80,
+  // What the chip needs after a DATA write before the NEXT ADDRESS write, in
+  // Z80 cycles: the data waits in the chip for its register's slot to come
+  // round, and an address write before then cancels it (Nuked-OPN2
+  // ym3438.c OPN2_DoRegWrite, from the die: `write_a_en` clears
+  // `write_fm_data`). Run at the master clock there, an operator register's
+  // write ($30-$9E) is lost when the next address is under 34 cycles away —
+  // two in five at 20 — and a channel's ($A0-$B6) under 17. The table's 39 and
+  // 22 are those with XGM2's margin.
+  //
   // What the chip needs BETWEEN writes, in Z80 cycles — XGM2's hardware
   // measurement, read from its driver source (SGDK src/snd/xgm2). This table is
   // where the numbers live; docs/driver.md §5.1 states the rule. A settling time per
@@ -100,6 +109,28 @@ export const RAM_NV = (voices) => ({
 });
 export const NV_LEVELS = 8;
 export const NV_MAX_VOICES = 3;
+
+// ── THE OPERATOR PROFILE (reasons in .claude/memory/pcm.md) ────────────────
+//
+// The same voices, played on the held operators of one FM channel: a held
+// operator's TL is a DAC, so the mix writes each voice's byte to TL registers
+// and there is no `$2A`, no ring and no clamp. Two voices, two TL writes each
+// (a voice on two operators: its positive and its negative half; on one: the
+// second write goes where it does nothing). Twelve level pages where the
+// clamp, the rungs and the ring were: a page takes a SIGNED source byte and
+// gives a TL (lut.mjs buildOpPages).
+export const RAM_OPS = {
+  size: 0x2000,
+  code: [0x0000, 0x1100],
+  lut: [0x1100, 0x1d00],    // 12 TL pages
+  fifo: [0x1d00, 0x1e00],
+  state: [0x1e00, 0x1e60],
+  pub: [0x1e60, 0x1e80],
+  glob: [0x1f00, 0x1f80],
+  stack: [0x1f80, 0x2000],
+};
+export const OPS_LEVELS = 12;
+export const OPS_VOICES = 2;
 
 // THE STATE BLOCK LIVES IN THE GLOBALS PAGE, at glob + $30, for two reasons.
 // The expander's store handler maps a pair `{op, val}` with op < $22 onto
@@ -224,6 +255,9 @@ export function buildConfig({
   lapBlocks = null,
   // Expander steps a lap (each consumes one pair).
   xpSteps = 16,
+  // THE OPERATOR PROFILE: the voices on one FM channel's held operators
+  // (RAM_OPS). Two voices.
+  operators = false,
 } = {}) {
   if (!sampleMaster) throw new Error("the DAC period `sampleMaster` (master clocks) is required");
   const p = { name: `m${sampleMaster}`, sampleMaster };
@@ -272,7 +306,8 @@ export function buildConfig({
   if (!complete) throw new Error("the N-voice pair profile is a complete build");
   if (!(voices >= 1 && voices <= NV_MAX_VOICES)) throw new Error(`the N-voice profile takes 1..${NV_MAX_VOICES} voices`);
   if (!signedSource) throw new Error("the N-voice rung pages take signed source bytes");
-  const levels = NV_LEVELS;
+  if (operators && voices !== OPS_VOICES) throw new Error(`the operator profile has ${OPS_VOICES} voices`);
+  const levels = operators ? OPS_LEVELS : NV_LEVELS;
   // THE LEAD IS 18, one more than a schedule without the block edge would take,
   // for the same reason 17 was chosen over 16: the block phase decides which
   // slot carries the edge, and with 17 the START piece (156 cycles, before the
@@ -282,7 +317,7 @@ export function buildConfig({
   if (lead === blockSamples + 1) lead = blockSamples + 2;
   // The light images share ONE map whatever their voice count, so nothing the
   // host or the exporter addresses moves between them (docs/driver.md §5.2).
-  const ram = RAM_NV(NV_MAX_VOICES);
+  const ram = operators ? RAM_OPS : RAM_NV(NV_MAX_VOICES);
   if ((ram.lut[1] - ram.lut[0]) >> 8 !== levels)
     throw new Error(`the RAM map has ${(ram.lut[1] - ram.lut[0]) >> 8} level pages, not ${levels}`);
   const regions = Object.entries(ram).filter(([k]) => k !== "size")
@@ -319,6 +354,8 @@ export function buildConfig({
     samplesPerFrame: machine.frameMaster / p.sampleMaster,
     timerB, timerBfm, timerBcycles, timerBsamples,
     timerAfm, timerAcycles, timerAna: 1024 - timerAfm,
+    // Named only where it is set, so the DAC images keep their stamps.
+    ...(operators ? { operators: true } : {}),
   };
   cfg.stamp = createHash("sha256").update(JSON.stringify(cfg,
     (k, v) => (k === "stamp" ? undefined : v))).digest("hex").slice(0, 12);
@@ -336,6 +373,7 @@ export const stampLine = (c) =>
   + ` levels ${c.levels} lut ${hexAddr(c.ram.lut?.[0])}..${hexAddr(c.ram.lut?.[1])}`
   + `${c.ram.phase ? ` phase ${hexAddr(c.ram.phase[0])}` : ""}`
   + ` work ${(c.workTarget * 100).toFixed(1)}%/${(c.meanTarget * 100).toFixed(1)}%`
-  + (c.production ? " production" : "") + (c.signedSource ? " signed-src" : "");
+  + (c.production ? " production" : "") + (c.signedSource ? " signed-src" : "")
+  + (c.operators ? " operators" : "");
 
 const hexAddr = (v) => (v === undefined ? "-" : `$${v.toString(16).padStart(4, "0")}`);

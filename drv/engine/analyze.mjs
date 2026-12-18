@@ -78,10 +78,10 @@ export function analyzeWrites(trace, cfg) {
   const writes = [];
   for (let i = 0; i < trace.dacCycle.length; i++)
     writes.push({ cycle: trace.dacCycle[i], port: 0, reg: YM.R_DAC, kind: "data" });
-  for (const [cycle, port, reg] of trace.ym) writes.push({ cycle, port, reg, kind: "data" });
-  for (const [cycle, port, reg] of trace.ymAddr) writes.push({ cycle, port, reg, kind: "addr" });
+  for (const [cycle, port, reg, , end] of trace.ym) writes.push({ cycle, port, reg, kind: "data", end });
+  for (const [cycle, port, reg, end] of trace.ymAddr) writes.push({ cycle, port, reg, kind: "addr", end });
   writes.sort((a, b) => a.cycle - b.cycle || (a.kind === "addr" ? -1 : 1));
-  return checkWriteStream(writes);
+  return checkWriteStream(writes, { addressAfterData: !!cfg.operators });
 }
 
 /**
@@ -92,10 +92,15 @@ export function analyzeWrites(trace, cfg) {
  * have to be judged by the same arithmetic, which is why the table walk lives
  * here on its own and not inside either reader.
  *
- * @param writes {cycle, port, reg, kind} in Z80 cycles, already in order
+ * @param writes {cycle, port, reg, kind, end?} in Z80 cycles, already in order;
+ *   `end` is where the instruction ends — the write's strobe
+ * @param opts.addressAfterData  hold every address write to the wait of the
+ *   data write before it (config.mjs YM.wait): the data is in the chip but not
+ *   yet in its register, and the address cancels it
  */
-export function checkWriteStream(writes) {
+export function checkWriteStream(writes, { addressAfterData = false } = {}) {
   const problems = [];
+  let waiting = null;           // the last data write, while it may still be cancelled
   const lastData = new Map();   // range -> cycle
   const lastAddr = [null, null];
   // THE FREQUENCY LATCH IS A SECOND, SEPARATE THING TO PROTECT.
@@ -121,7 +126,14 @@ export function checkWriteStream(writes) {
   const groupOf = (r) => (r >= 0xa8 && r <= 0xae ? 1 : 0);   // reg_ac : reg_a4
   const held = [null, null];    // latch group -> the upper register waiting to commit
   for (const w of writes) {
-    if (w.kind === "addr") { lastAddr[w.port] = w; continue; }
+    if (w.kind === "addr") {
+      if (addressAfterData && waiting && w.end - waiting.end < waiting.need)
+        problems.push(`cycle ${w.cycle}: an address write ${w.end - waiting.end} cycles after the data for`
+          + ` $${waiting.reg.toString(16)} (needs ${waiting.need}) — the chip drops that write`);
+      waiting = null;
+      lastAddr[w.port] = w;
+      continue;
+    }
     const a = lastAddr[w.port];
     if (!a || a.reg !== w.reg) {
       problems.push(`cycle ${w.cycle}: data for $${w.reg.toString(16)} with`
@@ -150,6 +162,8 @@ export function checkWriteStream(writes) {
       problems.push(`cycle ${w.cycle}: ${w.cycle - prev} cycles since the last ${r}`
         + ` write (needs ${need})`);
     lastData.set(r, w.cycle);
+    // A write that takes effect at once (the DAC's) leaves the one before it waiting.
+    if (need && w.end !== undefined) waiting = { reg: w.reg, end: w.end, need };
   }
   return { writes: writes.length, problems };
 }

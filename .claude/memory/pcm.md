@@ -42,10 +42,15 @@
 - Reverse at playback: zero bank cost but a new piece in every layer; worth
   it only if a composer wants direction as a performance control.
 
-## PCM on FM operators — designed, not built (2026-12-05)
+## PCM on FM operators — the engine image built, the rest not (2026-12-18)
 
-The user stopped this at the design ("設計までにする"). The language below is
-agreed; nothing of it is in the compiler, the players or the driver.
+The language below is agreed. Built: the generator's operator profile
+(`buildConfig({operators})`, `buildOpsImage`), its model (`PcmOpsModel`) and
+its cases in `engine:gate`. Not built: the image in the mirrors and the SGDK
+host, the converter's hold, the sequencer's command, the exporter's bake and
+level pages, the language, the players (the Live chip build spends two
+samples on a write: it cannot take four TL writes a PCM sample), the banked
+images.
 
 **The method.** An operator at F-number 0 holds its phase, so it puts out a
 DC level and its TL is a DAC: 0.75 dB steps, 255 × 2^(−TL/8) on the
@@ -95,9 +100,18 @@ Nuked-OPN2 only (the channel buffer; no ladder effect there):
   Four operators a voice, four voices and their mixes are dropped
   (2026-12-15). An operator the patch gives no voice is an ordinary one (a
   running modulator over a held sample).
-- **One engine image**: two voices, two TL writes each, 8,403 Hz. A voice
-  on one operator sends its second write to `$2A` (the DAC is off, so it is
-  inert) and reads its own table; an unused voice sends both there.
+- **One engine image**: two voices, two TL writes each, 8,248 Hz (period
+  434). A voice on one operator sends its second write to `$2A` (the DAC is
+  off, so it is inert) and reads its own table; an unused voice sends both
+  there. Where the writes go — the four registers and the channel's port —
+  the host writes into the image before the Z80 runs (the descriptor's
+  `opReg`, `opAddrPort`, `opDataPort`); the engine has no switch for it.
+- No ring, so the mix is the output and is each slot's first work; START is
+  one piece with WRAP after the block's last mix (TURN, 126 cycles), or the
+  sample clock would slip a START's length once a block. The study's 8,403
+  Hz let it slip. Twelve level pages at `$1100–$1CFF`: 0–7 two operators (0
+  silence, 7 − r the rung), 8–11 one (8 the bias alone, 11 − r the rung r =
+  0..2).
 - Any channel, one rule. On fm3 each operator has its own F-number
   (`fm3-N`), which is what the two effects beyond the ring modulation need
   (a held operator beside a running one), a pitch a voice, and an easier
@@ -192,6 +206,23 @@ wait is 499 chip samples, 8 short of the quarter.
   swing and DC, steady 4 s); the recording on them the DAC's (correlation
   0.998, +0.02 dB), as on the two timed stops.
 
+**The chip drops a write whose register is named too soon (2026-12-18).**
+Nuked-OPN2 run at the master clock (a scratch build with `OPN2_Write` and
+`OPN2_Clock` out; the Live build has neither): an operator register's data
+($30–$9E) waits for its operator's slot, up to 12 chip clocks, and an address
+write before then cancels it — lost when the next address is under 34 Z80
+cycles away, a channel's ($A0–$B6) under 17. So the mix reads a voice's
+second TL before it names the register (39 cycles from the first data write:
+8 cycles a sample, 8,403 → 8,248 Hz), and the analyzer holds every address
+write to the wait of the data before it (`addressAfterData`, the operator
+image only). The image end to end there, the hold sent as pairs: a full
+square on a voice is +255 / −256, every write taken.
+
+**The hold through the engine's pairs.** Key-on and F-number 0 a lap of pairs
+apart (8 pairs, 413 chip samples): the peaks' middle is F-number 637 block 1
+(`holdFnum`: a quarter period of a lap less 2 chip samples), ±20 of it still
+254 of 255.
+
 **Not known.** The banked images; the one-write set-up on hardware (the
-second ROM is the test); the set-up timed by the engine's pairs, which needs
-the image; what bus stops inside the lap cost it.
+second ROM is the test); what bus stops inside the lap cost the hold; the
+expander's A piece (151 cycles) is what binds the rate.

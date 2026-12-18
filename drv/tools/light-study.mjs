@@ -1,6 +1,6 @@
 // THE LIGHT ENGINE STUDY: the periods build-engine.mjs's LIGHT_IMAGES ship.
 //
-//   npm run light-study -- [--voices 1,2,3] [--target 1.0]
+//   npm run light-study -- [--voices 1,2,3,ops] [--target 1.0]
 //        [--wire 960] [--lap-max 430080]
 //
 // The highest DAC rate the generator PLACES for one, two and three voices:
@@ -8,18 +8,20 @@
 // six-piece edge (gen-stream.mjs). `--target` is the work ceiling a slot may be
 // filled to; 1.0 is the edge (a slot with no pad at all). `--wire` is the
 // pairs a second the expander is sized for (steps a lap = ceil(wire × lap)).
+// `ops` is the operator image (build-engine.mjs OPS_IMAGE): two voices on an
+// FM channel's held operators.
 // A point is placed AND assembled, not run: `npm run engine:gate` runs the
 // images build-engine.mjs makes from these periods.
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildConfig } from "../engine/config.mjs";
+import { buildConfig, OPS_VOICES } from "../engine/config.mjs";
 import { generate, edgeCost, expanderCost } from "../engine/gen-stream.mjs";
 import { assemble } from "./z80asm.mjs";
 
 const argv = process.argv.slice(2);
 const arg = (n, d) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1] : d; };
-const VOICES = arg("voices", "1,2,3").split(",").map(Number);
+const VOICES = arg("voices", "1,2,3,ops").split(",").map((v) => (v === "ops" ? v : Number(v)));
 const TARGET = Number(arg("target", 1.0));
 const WIRE = Number(arg("wire", 960));
 const LAP_MAX_MASTER = Number(arg("lap-max", 430080));
@@ -31,7 +33,8 @@ export function lightConfig(voices, period, { target = TARGET, wire = WIRE, lapM
   if (lapBlocks < 2) return null;
   const lapS = (lapBlocks * 16 * sampleMaster) / MASTER;
   const xpSteps = Math.max(8, Math.ceil(wire * lapS));
-  return { voices, complete: true, pairs: true, signedSource: true,
+  return { ...(voices === "ops" ? { voices: OPS_VOICES, operators: true } : { voices }),
+    complete: true, pairs: true, signedSource: true,
     workTarget: target, meanTarget: target, sampleMaster, lapBlocks, xpSteps };
 }
 

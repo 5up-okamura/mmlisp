@@ -1,7 +1,13 @@
 // THE LIGHT ENGINE GATE (docs/driver.md §12.4).
 //
-//   node tools/engine-gate.mjs [--voices 1,2,3] [--case NAME] [--seconds S]
+//   node tools/engine-gate.mjs [--voices 1,2,3,ops] [--case NAME] [--seconds S]
 //   node tools/engine-gate.mjs --negatives      the gate's own faults must fail
+//   node tools/engine-gate.mjs --hold-scan      the hold's peaks over a range of F-numbers
+//
+// `ops` is the operator image (two voices on the held operators of one FM
+// channel): its output is the mix's TL writes, graded the same five ways, and
+// a sixth — HOLD: the set-up that stops the operators at their peaks, sent as
+// pairs and heard on Nuked-OPN2.
 //
 // Each light image runs in the JS instruction model (tools/machine.mjs) with a
 // host that writes {op,val} pairs into the FIFO page once a frame, as the
@@ -20,17 +26,19 @@
 //
 // Negatives (--negatives): `mis-cost` (an uncosted `nop` in the mix: TIME),
 // `wrap` (a reference that wraps instead of saturating: VALUE on the clip
-// case), `idle` (no IDLE pairs after a generation: INTENT on the adjacent case).
-import { buildLightImage } from "./build-engine.mjs";
+// case), `idle` (no IDLE pairs after a generation: INTENT on the adjacent case),
+// `early-address` (the operator image names a register while the write before
+// it is still waiting in the chip: WRITES).
+import { buildLightImage, buildOpsImage } from "./build-engine.mjs";
 import { Machine, traceMeta } from "./machine.mjs";
 import { analyzeTime, analyzeWrites } from "../engine/analyze.mjs";
-import { buildRungs, buildClamp, rung, sourceValue, bias } from "../engine/lut.mjs";
-import { PcmEngineModel, pcmOp, pcmLoopPoints, pcmShotPoints, pcmPageOfShift, pcmRung,
+import { buildRungs, buildClamp, rung, sourceValue, bias, buildOpPages, OP_PAGES } from "../engine/lut.mjs";
+import { PcmEngineModel, PcmOpsModel, pcmOpTl, PCM_OP_TL_OFF, pcmOp, pcmLoopPoints, pcmShotPoints, pcmPageOfShift, pcmRung,
   PCM_SILENCE_ADDR, PCM_SILENCE_BYTE, PCM_WINDOW } from "../../live/src/driver/pcm-model.js";
 
 const argv = process.argv.slice(2);
 const arg = (n, d) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1] : d; };
-const VOICES = arg("voices", "1,2,3").split(",").map(Number);
+const VOICES = arg("voices", "1,2,3,ops").split(",").map((v) => (v === "ops" ? v : Number(v)));
 const ONLY = arg("case", null);
 const SECONDS = Number(arg("seconds", 2));
 const NEGATIVES = argv.includes("--negatives");
@@ -53,6 +61,25 @@ place("short", Array.from({ length: 40 }, (_, i) => 100 - i * 5));
 place("tone", Array.from({ length: 4000 }, (_, i) => Math.round(110 * Math.sin(2 * Math.PI * i / 37)
   * (i < 800 ? i / 800 : 1))));
 if (cursor > 0x7f00) throw new Error("the test samples reach the silence page");
+
+// ── The operator image's output for the gate: fm3, as the host would write it ─
+// Voice 0 on the operators at $4E (positive) and $4A (negative), voice 1 on
+// $42 and $46, port 0.
+const OPS_OUT = { port: 0, ch: 2, regs: [[0x4e, 0x4a], [0x42, 0x46]] };
+function opsBytes(built) {
+  const d = built.descriptor, bytes = Uint8Array.from(built.bytes);
+  d.opReg.forEach((pair, v) => pair.forEach((at, i) => { bytes[at] = OPS_OUT.regs[v][i]; }));
+  for (const at of d.opAddrPort) bytes[at] = OPS_OUT.port * 2;
+  bytes[d.opDataPort] = OPS_OUT.port * 2 + 1;
+  return bytes;
+}
+/** The cycle each slot's output left at: the DAC write, or voice 0's first TL. */
+const outCycles = (m, desc) => (desc.operators
+  ? m.trace.ym.filter(([, port, reg]) => port === OPS_OUT.port && reg === OPS_OUT.regs[0][0]).map((x) => x[0])
+  : m.trace.dacCycle);
+/** What each of the operator image's four registers was written, in order. */
+const opsWritten = (m) => OPS_OUT.regs.map((pair) => pair.map((reg) =>
+  m.trace.ym.filter(([, port, r]) => port === OPS_OUT.port && r === reg).map((x) => x[3])));
 
 // ── The host's commands, as the converter will write them (design §2.1) ────
 // Every command is its staged stores, then its generation, then idleAfterGen
@@ -118,7 +145,7 @@ function script(kind, desc, frames, opts) {
   if (kind === "levels") {
     for (let v = 0; v < V; v++) at(2, c.start(v, "tone", { loop: [800, 4000], page: 7 }));
     for (let f = 5, k = 0; f < frames; f += 3, k++)
-      for (let v = 0; v < V; v++) at(f, c.level(v, (k + 2 * v) % 8));
+      for (let v = 0; v < V; v++) at(f, c.level(v, (k + 2 * v) % (desc.operators ? OP_PAGES : 8)));
   }
   if (kind === "clip") {
     for (let v = 0; v < V; v++) at(2, c.start(v, "square", { loop: [0, 1200], page: 7 }));
@@ -149,10 +176,11 @@ function runCase(built, kind, { seconds, fault }) {
   const frames = Math.round(seconds * 60);
   const items = script(kind, desc, frames, { idle: fault !== "idle" });
   const fifoAddrs = Array.from({ length: 256 }, (_, i) => desc.fifo + i);
-  const m = new Machine(cfg, { bytes: built.bytes, symbols: built.symbols }, { rom: BANK, watch: fifoAddrs });
+  const ops = !!desc.operators;
+  const m = new Machine(cfg, { bytes: ops ? opsBytes(built) : built.bytes, symbols: built.symbols }, { rom: BANK, watch: fifoAddrs });
   m.trace.meta = traceMeta(cfg, { case: kind });
-  while (!m.trace.dacCycle.length) m.run(m.cycles + 200);
-  const dac0 = m.trace.dacCycle[0];
+  while (!outCycles(m, desc).length) m.run(m.cycles + 200);
+  const dac0 = outCycles(m, desc)[0];
   // The queue: every command's pairs, in order, released at its frame.
   const queue = [];
   for (const { frame, cmd } of items.sort((a, b) => a.frame - b.frame))
@@ -178,10 +206,10 @@ function runCase(built, kind, { seconds, fault }) {
   m.hostNext = dac0 + cfg.frameCycles;
   m.run(dac0 + (frames + 20) * cfg.frameCycles);
   const fails = [];
-  const dac = m.trace.dacCycle, n = dac.length;
+  const dac = outCycles(m, desc), n = dac.length;
 
   // ── TIME ─────────────────────────────────────────────────────────────
-  const time = analyzeTime(m.trace, cfg);
+  const time = analyzeTime({ dacCycle: dac, grabs: m.trace.grabs }, cfg);
   if (time.gapMin !== Math.floor(cfg.periodCycles) || time.gapMax !== Math.ceil(cfg.periodCycles))
     fails.push(`TIME intervals ${time.gapMin}..${time.gapMax}, the slot is ${cfg.periodCycles}`);
   if (Math.abs(time.rateErrPct) > 0.001) fails.push(`TIME rate ${time.meanRateHz} Hz (${time.rateErrPct}%)`);
@@ -214,10 +242,19 @@ function runCase(built, kind, { seconds, fault }) {
   if (queue.length) fails.push(`PAIRS ${queue.length} pairs never left the host's queue`);
 
   // ── VALUE: the model, fed what the expander read ─────────────────────
-  const model = new PcmEngineModel(desc, BANK, { saturate: fault !== "wrap" });
-  let valueFails = 0;
+  const model = ops ? new PcmOpsModel(desc, BANK) : new PcmEngineModel(desc, BANK, { saturate: fault !== "wrap" });
+  const tls = ops ? opsWritten(m) : null;
+  let valueFails = 0, nonSilent = 0;
   for (let s = 0; s < n; s++) {
     const want = model.slot(consumed.get(s) ?? null);
+    if (ops) {
+      const got = tls.map((pair) => pair.map((seq) => seq[s]));
+      if (got.flat().some((x) => x !== PCM_OP_TL_OFF)) nonSilent++;
+      if (s < n - 1 && String(got) !== String(want) && valueFails++ < 3)
+        fails.push(`VALUE slot ${s} (block pos ${(s + desc.lead) % 16}): TLs ${got}, model ${want}`);
+      continue;
+    }
+    if (m.trace.dacValue[s] !== PCM_SILENCE_BYTE) nonSilent++;
     if (m.trace.dacValue[s] !== want && valueFails++ < 3)
       fails.push(`VALUE slot ${s} (block pos ${(s + desc.lead) % 16}): DAC ${m.trace.dacValue[s]}, model ${want}`);
   }
@@ -248,8 +285,8 @@ function runCase(built, kind, { seconds, fault }) {
   if (settle.problems.length) fails.push(...settle.problems.slice(0, 3).map((p) => `WRITES ${p}`));
   if (m.trace.stray.length) fails.push(`STRAY ${m.trace.stray.length} writes outside every device`);
   if (m.trace.dacEnable.length) fails.push("WRITES the image wrote $2B — the DAC enable is the sequencer's");
+  if (ops && m.trace.dacCycle.length) fails.push("WRITES the operator image wrote $2A with its output on the operators");
 
-  const nonSilent = m.trace.dacValue.filter((x) => x !== PCM_SILENCE_BYTE).length;
   if (kind !== "idle" && !nonSilent) fails.push("VALUE the case never made a sound");
   if (kind === "idle" && nonSilent) fails.push(`VALUE ${nonSilent} non-silent bytes with nothing playing`);
   return { fails, time, n, nonSilent, pairs: wroteOrder.length, commands: intents.length };
@@ -260,6 +297,15 @@ function tablesAgree(built) {
   const problems = [];
   const at = (sym) => built.symbols.get(sym);
   const lut = built.cfg.ram.lut[0], clamp = built.cfg.ram.clamp?.[0];
+  if (built.cfg.operators) {
+    const pages = buildOpPages();
+    for (let p = 0; p < OP_PAGES && problems.length < 2; p++)
+      for (let b = 0; b < 256; b++)
+        if (built.bytes[lut + p * 256 + b] !== pages[p * 256 + b] || pcmOpTl(b, p) !== pages[p * 256 + b]) {
+          problems.push(`TABLE level page ${p} byte ${b}`); break;
+        }
+    return problems;
+  }
   const rungs = buildRungs();
   for (let p = 0; p < 8 && problems.length < 2; p++)
     for (let b = 0; b < 256; b++) {
@@ -274,17 +320,98 @@ function tablesAgree(built) {
   return problems;
 }
 
+// ── HOLD: the operators stopped at their peaks, by pairs ─────────────────
+//
+// The set-up as the converter will send it (.claude/memory/pcm.md): the
+// channel's patch, MUL 1 on the positive operators and MUL 3 on the negative,
+// the running F-number, the key-on and — a lap of pairs later, a constant time
+// from any slot — F-number 0, in one grab. Then the patch's MUL and fm3's own
+// mode. The chip is Nuked-OPN2, fed the engine's writes at their cycles; then
+// each operator is read alone at TL 0, and has to stand at its peak.
+//
+// The engine's own TL writes are left out of the feed: this build of the chip
+// spends two samples on a write, and four a PCM sample would run its clock
+// ahead. VALUE holds those writes, and WRITES that the chip takes them.
+const HOLD_MIN = 250;   // of 255: a stop a little off the peak still passes
+function holdPairs(desc, fnum) {
+  const ch = OPS_OUT.ch, pos = OPS_OUT.regs.map((r) => r[0] - 0x40), neg = OPS_OUT.regs.map((r) => r[1] - 0x40);
+  const patch = [[0x20, OPS_OUT.port], [0x28, ch], [0xb0 + ch, 0x07], [0xb4 + ch, 0xc0]];
+  for (const o of [...pos, ...neg])
+    patch.push([0x50 + o, 31], [0x60 + o, 0], [0x70 + o, 0], [0x80 + o, 0x0f], [0x90 + o, 0]);
+  for (const [hi, lo] of [[0xad, 0xa9], [0xae, 0xaa], [0xac, 0xa8]]) patch.push([hi, 0], [lo, 0]);
+  const before = [[0x27, 0x00], ...pos.map((o) => [0x30 + o, 1]), ...neg.map((o) => [0x30 + o, 3])];
+  const run = [[0xa4 + ch, 0x08 | (fnum >> 8)], [0xa0 + ch, fnum & 0xff], [0x28, 0xf0 | ch],
+    ...Array.from({ length: desc.stepsPerLap - 2 }, () => [0, 0]), [0xa4 + ch, 0], [0xa0 + ch, 0]];
+  const after = [...pos.map((o) => [0x30 + o, 5]), ...neg.map((o) => [0x30 + o, 2]), [0x27, 0x40]];
+  return { patch, before, run, after };
+}
+
+async function runHold(built, fnum = built.descriptor.holdFnum) {
+  const { cfg, descriptor: desc } = built;
+  const m = new Machine(cfg, { bytes: opsBytes(built), symbols: built.symbols }, { rom: BANK });
+  while (!outCycles(m, desc).length) m.run(m.cycles + 200);
+  const dac0 = outCycles(m, desc)[0];
+  const h = holdPairs(desc, fnum);
+  const frames = [];                                   // each is one grab
+  for (let i = 0; i < h.patch.length; i += PAIRS_PER_GRAB) frames.push(h.patch.slice(i, i + PAIRS_PER_GRAB));
+  frames.push(h.before, h.run, h.after);
+  if (frames.some((f) => f.length > PAIRS_PER_GRAB)) throw new Error("a hold frame does not fit one grab");
+  let H = null, frame = 0;
+  m.host = { every: cfg.frameCycles, fn: (ram) => {
+    const C = ram[desc.fifoLo] >> 1;
+    if (H === null || ((H - C) & 127) > 64 || H === C) H = (C + AHEAD) & 127;
+    const writes = [];
+    for (const p of frames[frame++] ?? []) {
+      writes.push([desc.fifo + 2 * H, p[0]], [desc.fifo + 2 * H + 1, p[1]]);
+      H = (H + 1) & 127;
+    }
+    return writes;
+  } };
+  m.hostNext = dac0 + cfg.frameCycles;
+  m.run(dac0 + (frames.length + 4) * cfg.frameCycles);
+  const { default: createNukedModule } = await import("../../live/nuked-opn2.js");
+  const ym = await createNukedModule();
+  ym._nopn_init(); ym._nopn_reset();
+  const chPtr = ym._nopn_get_channel_buffer_ptr();
+  const WRITE_SAMPLES = 2;                             // what nopn_write_reg clocks the chip
+  const chip = (cycle) => Math.floor((cycle * cfg.machine.z80Div) / cfg.machine.fmSampleMaster);
+  const mine = new Set(OPS_OUT.regs.flat());
+  let t = 0;
+  const render = (n) => { for (; n > 0; n -= 4096) ym._nopn_render(Math.min(n, 4096)); };
+  const write = (port, reg, val) => { ym._nopn_write_reg(port, reg, val); t += WRITE_SAMPLES; };
+  for (const [cycle, port, reg, val, end] of m.trace.ym) {
+    if (port === OPS_OUT.port && mine.has(reg)) continue;
+    const at = chip(end ?? cycle);
+    if (at > t) { render(at - t); t = at; }
+    write(port, reg, val);
+  }
+  for (const reg of mine) write(OPS_OUT.port, reg, PCM_OP_TL_OFF);
+  render(4 * 53267);                                   // …and it stands there
+  const levels = OPS_OUT.regs.map((pair) => pair.map((reg) => {
+    write(OPS_OUT.port, reg, 0); render(8);
+    const x = new Int16Array(ym.HEAP16.buffer, chPtr, 8 * 6)[7 * 6 + OPS_OUT.ch];   // the last sample: the TL is in by then
+    write(OPS_OUT.port, reg, PCM_OP_TL_OFF); render(8);
+    return x;
+  }));
+  const fails = [];
+  levels.forEach(([pos, neg], v) => {
+    if (pos < HOLD_MIN || neg > -HOLD_MIN) fails.push(`HOLD voice ${v}'s operators stand at ${pos} and ${neg}, not the two peaks`);
+  });
+  return { fails, levels };
+}
+
 function runImage(voices, { seconds = SECONDS, only = ONLY, fault = null, log = console.log } = {}) {
-  const built = buildLightImage(voices, { fault: fault === "mis-cost" ? "mis-cost" : null });
-  const d = built.descriptor;
+  const imgFault = { fault: fault === "mis-cost" || fault === "early-address" ? fault : null };
+  const built = voices === "ops" ? buildOpsImage(imgFault) : buildLightImage(voices, imgFault);
+  const d = built.descriptor, name = voices === "ops" ? "ops " : `pcm${voices}`;
   let failed = 0;
   const tables = tablesAgree(built);
-  if (tables.length) { failed++; for (const t of tables) log(`FAIL  pcm${voices} ${t}`); }
+  if (tables.length) { failed++; for (const t of tables) log(`FAIL  ${name} ${t}`); }
   for (const kind of CASES) {
     if (only && kind !== only) continue;
     const r = runCase(built, kind, { seconds, fault });
     if (r.fails.length) failed++;
-    log(`${r.fails.length ? "FAIL" : "ok  "}  pcm${voices} ${d.rateHz.toFixed(1)} Hz ${kind.padEnd(9)}`
+    log(`${r.fails.length ? "FAIL" : "ok  "}  ${name} ${d.rateHz.toFixed(1)} Hz ${kind.padEnd(9)}`
       + ` ${r.n} samples, ${r.nonSilent} sounding · gap ${r.time.gapMin}..${r.time.gapMax}`
       + ` · ${r.commands} PCM commands, ${r.pairs} pairs`);
     for (const f of r.fails.slice(0, 5)) log(`      ! ${f}`);
@@ -294,19 +421,29 @@ function runImage(voices, { seconds = SECONDS, only = ONLY, fault = null, log = 
 
 if (NEGATIVES) {
   // Each fault must make the gate fail on the case built to catch it.
-  const expect = [["mis-cost", "idle", "TIME"], ["wrap", "clip", "VALUE"], ["idle", "adjacent", "INTENT"]];
+  const expect = [["mis-cost", "idle", "TIME"], ["wrap", "clip", "VALUE"], ["idle", "adjacent", "INTENT"],
+    ["early-address", "idle", "WRITES"]];
   let bad = 0;
   for (const [fault, kind, what] of expect)
     for (const v of VOICES) {
-      if (fault === "wrap" && v === 1) continue;           // one voice has nothing to saturate
+      if (fault === "wrap" && (v === 1 || v === "ops")) continue;   // nothing to saturate: one voice, or no sum
+      if (fault === "early-address" && v !== "ops") continue;
       const lines = [];
       const r = runImage(v, { only: kind, fault, log: (l) => lines.push(l) });
       const caught = r.failed > 0 && lines.some((l) => l.includes(`! ${what}`));
       if (!caught) bad++;
-      console.log(`${caught ? "ok  " : "FAIL"}  fault ${fault.padEnd(8)} pcm${v} ${kind}: ${caught ? `${what} caught it` : "the gate passed a broken build"}`);
+      console.log(`${caught ? "ok  " : "FAIL"}  fault ${fault.padEnd(13)} ${v === "ops" ? "ops" : `pcm${v}`} ${kind}: ${caught ? `${what} caught it` : "the gate passed a broken build"}`);
     }
   if (bad) { console.log(`\nFAIL: ${bad} fault(s) went unnoticed`); process.exit(1); }
   console.log("\nevery fault is caught");
+  process.exit(0);
+}
+
+if (argv.includes("--hold-scan")) {
+  // What F-number the hold wants: the operators' levels over a range of them.
+  const built = buildOpsImage(), mid = built.descriptor.holdFnum;
+  for (let f = mid - 60; f <= mid + 60; f += 6)
+    console.log(`F-number ${f}${f === mid ? " *" : "  "} ${(await runHold(built, f)).levels.map((l) => l.join(" / ")).join(" · ")}`);
   process.exit(0);
 }
 
@@ -314,6 +451,13 @@ let failed = 0;
 for (const v of VOICES) {
   const r = runImage(v);
   failed += r.failed;
+  if (v === "ops" && (!ONLY || ONLY === "hold")) {
+    const built = buildOpsImage();
+    const h = await runHold(built);
+    if (h.fails.length) failed++;
+    console.log(`${h.fails.length ? "FAIL" : "ok  "}  ops  hold      F-number ${built.descriptor.holdFnum}: the operators stand at ${h.levels.map((l) => l.join(" / ")).join(" · ")} of 255`);
+    for (const f of h.fails) console.log(`      ! ${f}`);
+  }
 }
-console.log(`\n${failed ? `FAIL: ${failed} case(s)` : "every case passes"} · light images ${VOICES.map((v) => `pcm${v}`).join(" ")}`);
+console.log(`\n${failed ? `FAIL: ${failed} case(s)` : "every case passes"} · light images ${VOICES.map((v) => (v === "ops" ? v : `pcm${v}`)).join(" ")}`);
 process.exit(failed ? 1 : 0);

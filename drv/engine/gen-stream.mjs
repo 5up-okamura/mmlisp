@@ -23,7 +23,7 @@
 // point inside a 358-cycle slot: a quarter of the period. Reserving it in
 // EVERY slot to make it safe is 25% of the budget for an event that happens once every 167 samples.
 import { stampLine, GLOB, YM, PCM1_SILENCE, PCM1_READY_MARK, pcm1Base, PCMN_L } from "./config.mjs";
-import { buildClamp, CLAMP_SIZE, lutPages, pageIsALevel, SILENCE, buildRungs } from "./lut.mjs";
+import { buildClamp, CLAMP_SIZE, lutPages, pageIsALevel, SILENCE, buildRungs, buildOpPages, OP_PAIR_PAGES } from "./lut.mjs";
 import { op, cost, laySlot, placementTable, padTo } from "./schedule.mjs";
 
 const hex = (n) => `$${n.toString(16)}`;
@@ -50,15 +50,20 @@ function slotWork(cfg, slotIndex, xpPlan = null) {
   // the voices' edges collide least (LP_LIGHT_AT, searched over the piece
   // costs); COMPARE, WRAP and START are fixed at b14, b15 and b0 by the END
   // contract.
-  const [pSG, pEG, pAP] = LP_LIGHT_AT[cfg.voices];
-  at.forEach((bv, v) => { if (bv === 0) work.push(...lpEdgeStart(cfg, v)); });
+  //
+  // THE OPERATOR PROFILE HAS NO RING, so the mix IS the output and has to come
+  // at the same cycle of every slot: it is the slot's first work, and START —
+  // which the DAC images run before the b0 mix — is one piece with WRAP, after
+  // the b15 mix (TURN). Between the same two mixes, so the same edge.
+  const [pSG, pEG, pAP] = lightAt(cfg);
+  if (!cfg.operators) at.forEach((bv, v) => { if (bv === 0) work.push(...lpEdgeStart(cfg, v)); });
   work.push(...callMix(cfg));
   at.forEach((bv, v) => {
     if (bv === pSG) work.push(...lpEdgeStartGen(cfg, v));
     if (bv === pEG) work.push(...lpEdgeEndGen(cfg, v));
     if (bv === pAP) work.push(...lpEdgeApply(cfg, v));
     if (bv === B - 2) work.push(...lpEdgeCompare(cfg, v));
-    if (bv === B - 1) work.push(...lpEdgeWrap(cfg, v));
+    if (bv === B - 1) work.push(...(cfg.operators ? lpEdgeTurn(cfg, v) : lpEdgeWrap(cfg, v)));
   });
   if (xpPlan) work.push(...(xpPlan.get(slotIndex) ?? []));
   return work;
@@ -97,6 +102,7 @@ function slotWork(cfg, slotIndex, xpPlan = null) {
 // moves on by whole addresses (`inc de` for voice 0 — `inc e` alone would wrap
 // the source at a page, and the gate catches it).
 const mixRoutine = (cfg) => {
+  if (cfg.operators) return opMixRoutine(cfg);
   const N = cfg.voices, ww = cfg.windowWait;
   const ops = [
     op("        exx", 4, { what: "to the mixer's register set" }),
@@ -138,6 +144,59 @@ const mixRoutine = (cfg) => {
 };
 const hexW = (n) => `$${n.toString(16).padStart(4, "0")}`;
 
+// ── THE OPERATOR MIX (.claude/memory/pcm.md, "PCM on FM operators") ───────
+//
+// A voice's byte goes through its level page to a TL register, twice: at the
+// byte for the positive operator and at its complement for the negative, one
+// page for both (lut.mjs). Nothing is summed — the channel sums its operators.
+// BC' is the data port for the life of the run.
+//
+// WHERE THE WRITES GO IS THE SONG'S, and the host writes it into the image
+// before the Z80 runs (the descriptor's `opReg`, `opAddrPort`, `opDataPort`):
+// the register of each write and the port of the channel. As assembled every
+// write goes to `$2A` on port 0, which with the DAC off does nothing — and
+// that is where a voice on one operator leaves its second write, and an unused
+// voice both.
+//
+// A TL WRITE WAITS IN THE CHIP FOR ITS OPERATOR'S SLOT, and an address write
+// that comes first cancels it (config.mjs YM.wait). So the second TL is read
+// before its register is named — into H, the page being done with — and the
+// address write lands 39 cycles after the first data write, the wait exactly.
+// The analyzer checks it on the run.
+export const opWriteLabels = (v) => [`mop${v}a`, `mop${v}b`];
+const opMixRoutine = (cfg) => {
+  const ww = cfg.windowWait;
+  const ops = [op("        exx", 4, { what: "to the mixer's register set" })];
+  for (let v = 0; v < cfg.voices; v++) {
+    const [la, lb] = opWriteLabels(v);
+    const name = (label, first) => [
+      op(`${label}:  ld   a,${hex(YM.R_DAC)}`, 7, { what: `voice ${v}'s ${first ? "first" : "second"} register — the host's` }),
+      op(`${label}p: ld   (${hex(YM.addr0)}),a`, 13, { what: "…on the channel's port" }),
+    ];
+    ops.push(...(v === 0
+      ? [op("        ld   a,(de)", 7 + ww, { what: `voice 0's byte through the 68k window (7 + ${ww})` }),
+        op("        inc  de", 6)]
+      : [op(`mv${v}:    ld   hl,${hexW(0xff00)}`, 10, { what: `voice ${v}'s pointer — the operand IS the pointer` }),
+        op("        ld   a,(hl)", 7 + ww, { what: `voice ${v}'s byte (7 + ${ww})` }),
+        op("        inc  hl", 6),
+        op(`        ld   (mv${v}+1),hl`, 16)]),
+      op("        ld   l,a", 4),
+      ...name(la, true),
+      op(`mix_v${v}: ld   h,0`, 7, { what: `voice ${v}'s level page — SELF-MODIFIED at its edge` }),
+      op("        ld   a,(hl)", 7, { what: "signed in, a TL out" }),
+      op("        ld   (bc),a", 7, { what: "the operator's level: the sample" }),
+      op("        ld   a,l", 4),
+      op("        cpl", 4, { what: "the other half reads the page at the complement" }),
+      op("        ld   l,a", 4),
+      op("        ld   h,(hl)", 7, { what: "its TL, held while the first write lands" }),
+      ...name(lb, false),
+      op("        ld   a,h", 4),
+      op("        ld   (bc),a", 7));
+  }
+  ops.push(op("        exx", 4), op("        ret", 10));
+  return ops;
+};
+
 /** The edge pieces' costs, for the study's report. */
 export const edgeCost = (cfg) => Array.from({ length: cfg.voices }, (_, v) => ({
   startGen: cost(lpEdgeStartGen(cfg, v)), endGen: cost(lpEdgeEndGen(cfg, v)),
@@ -169,6 +228,9 @@ export const edgeCost = (cfg) => Array.from({ length: cfg.voices }, (_, v) => ({
 // bytes are read at b13 and b0, and the host's three-IDLE rule after a
 // generation bump keeps the next staged store behind the edge.
 export const LP_LIGHT_AT = { 1: [11, 12, 13], 2: [11, 12, 13], 3: [1, 12, 13] };
+/** Where a voice's three light pieces sit in its block, and its START. */
+export const lightAt = (cfg) => LP_LIGHT_AT[cfg.voices];
+export const startAt = (cfg) => (cfg.operators ? cfg.blockSamples - 1 : 0);
 const lpS = (cfg, key, v) => `$${(pcm1Base(cfg) + PCMN_L[key](v)).toString(16)}`;
 
 // THE TWO GENERATION PIECES ARE BRANCH-FREE, AND READ THE GENERATION ONCE.
@@ -261,6 +323,43 @@ const lpEdgeStart = (cfg, v) => [
   ], `voice ${v}: no start pending`),
   op("exx", 4),
 ];
+
+// TURN, the operator profile's last piece: WRAP and START as one, after the
+// block's last mix. The level page for the next block; then a pending start
+// sends the pointer to the staged source, and otherwise a park sends it to
+// WRAP — a start wins, as START after WRAP does. Three arms of one length.
+const lpEdgeTurn = (cfg, v) => {
+  const n = edgeSeq++;
+  const setPtr = (key) => (v === 0
+    ? [op(`ld   de,(${lpS(cfg, key, 0)})`, 20)]
+    : [op(`ld   hl,(${lpS(cfg, key, v)})`, 16), op(`ld   (mv${v}+1),hl`, 16)]);
+  const start = [...setPtr("stSrc"), op("xor  a", 4), op(`ld   (${lpS(cfg, "startMask", v)}),a`, 13, { what: "consumed" })];
+  const park = [...setPtr("liveWrap")];
+  const none = [];
+  // Path costs from the first `jr` to the common exit:
+  //   park:   jr 7 + ld 13 + or 4 + jr 7 + park + jr 12
+  //   none:   jr 7 + ld 13 + or 4 + jr 12 + jr 12
+  //   start:  jr 12 + start          (placed last: no jr)
+  const [padP, padN, padS, target] = balanceArms([
+    { ops: park, fixed: 7 + 13 + 4 + 7 + 12 },
+    { ops: none, fixed: 7 + 13 + 4 + 12 + 12 },
+    { ops: start, fixed: 12 }]);
+  const lines = (ops) => ops.flatMap((o) => o.asm);
+  return [
+    op(`ld   a,(${lpS(cfg, "level", v)})`, 13, { what: `voice ${v} edge: turn (the level, the wrap, the start)` }),
+    op(`ld   (mix_v${v}+1),a`, 13),
+    op("exx", 4),
+    op(`ld   a,(${lpS(cfg, "startMask", v)})`, 13),
+    op("or   a", 4),
+    op([`jr   nz,turns${n}`,
+      `ld   a,(${lpS(cfg, "parkMask", v)})`, "or   a", `jr   z,turnn${n}`,
+      ...lines(park), ...lines(padP), `jr   turnd${n}`,
+      `turnn${n}:`, ...lines(none), ...lines(padN), `jr   turnd${n}`,
+      `turns${n}:`, ...lines(start), ...lines(padS),
+      `turnd${n}:`], target, { what: "three arms of one length: start, park, neither" }),
+    op("exx", 4),
+  ];
+};
 
 // THE CALL IS COSTED WITH THE ROUTINE INSIDE IT. A slot's pad is what the slot
 // has left, and what it has left includes everything the call runs — 17 for the
@@ -392,8 +491,9 @@ function expanderRoutines(cfg) {
     op(["xp_p0:", `ld   (${hex(YM.addr0)}),a`], 13, { what: "RAW: the register, to the current port" }),
     op("ld   a,(ix+1)", 19, { what: "the value" }),
     op(["xp_p1:", `ld   (${hex(YM.data0)}),a`], 13),
-    op(`ld   a,${hex(YM.R_DAC)}`, 7),
-    op(`ld   (${hex(YM.addr0)}),a`, 13, { what: "the DAC's latch, put back in the same step" }),
+    // The operator mix writes its own address before every byte: no latch to keep.
+    ...(cfg.operators ? [] : [op(`ld   a,${hex(YM.R_DAC)}`, 7),
+      op(`ld   (${hex(YM.addr0)}),a`, 13, { what: "the DAC's latch, put back in the same step" })]),
   ];
   // Path costs from the fetch to the common exit:
   //   store:  cp 7 + jr 7 + cp 7 + jr 7 + store + jr 12
@@ -442,6 +542,9 @@ function expanderRoutines(cfg) {
 
 export const expanderCost = (cfg) => expanderRoutines(cfg);
 
+/** What every slot carries beside its work: the DAC write and the next sample's fetch. */
+const slotFixed = (cfg) => (cfg.operators ? 0 : 7 + 11);
+
 /**
  * THE N-VOICE SITE PLAN: `cfg.xpSteps` steps spread evenly over the lap, each
  * A piece in the first slot at or after its even position that still has room
@@ -454,7 +557,7 @@ function nvExpanderPlan(cfg) {
   const n = cfg.cycleSlots, S = cfg.xpSteps;
   const room = [];
   for (let i = 0; i < n; i++) {
-    const used = 7 + 11 + (i === n - 1 ? 10 : 0) + cost(slotWork(cfg, i));
+    const used = slotFixed(cfg) + (i === n - 1 ? 10 : 0) + cost(slotWork(cfg, i));
     room.push(Math.floor(cfg.workTarget * cfg.slotCycles[i % cfg.groupSlots]) - used);
   }
   // Even spacing first; where the heavy slots push the last steps off the end
@@ -520,9 +623,16 @@ export function generate(cfg, extraWork = null, bootExtra = null, slotDead = nul
   P(`; ${stampLine(cfg)}`);
   P(";");
   P("; GENERATED by drv/engine/gen-stream.mjs — do not edit.");
-  P(`; The light engine: ${cfg.voices} PCM voice${cfg.voices > 1 ? "s" : ""} software-mixed through the 68k`);
-  P("; window into a 256 B ring the DAC is fed from, one sample an output slot,");
-  P("; with the 68000's {op,val} pairs consumed at fixed slots of the lap.");
+  if (cfg.operators) {
+    P(`; The light engine, operator profile: ${cfg.voices} PCM voices read through the 68k`);
+    P("; window and written to TL registers — the held operators of one FM");
+    P("; channel are the DAC — one sample an output slot, with the 68000's");
+    P("; {op,val} pairs consumed at fixed slots of the lap.");
+  } else {
+    P(`; The light engine: ${cfg.voices} PCM voice${cfg.voices > 1 ? "s" : ""} software-mixed through the 68k`);
+    P("; window into a 256 B ring the DAC is fed from, one sample an output slot,");
+    P("; with the 68000's {op,val} pairs consumed at fixed slots of the lap.");
+  }
   P(";");
   P(`; Sample period ${cfg.periodNum}/${cfg.periodDen} = ${cfg.periodCycles} Z80 cycles`);
   P(`; Group        ${cfg.groupSlots} slots = ${cfg.groupCycles} cycles EXACTLY (no residue to accumulate)`);
@@ -530,15 +640,15 @@ export function generate(cfg, extraWork = null, bootExtra = null, slotDead = nul
   P("");
   P(`YM_ADDR0    equ ${hex(YM.addr0)}`);
   P(`YM_DATA0    equ ${hex(YM.data0)}`);
-  P(`LUT         equ ${hex(cfg.ram.lut[0])}       ; ${cfg.levels} rung pages (lut.mjs)`);
+  P(`LUT         equ ${hex(cfg.ram.lut[0])}       ; ${cfg.levels} level pages (lut.mjs)`);
   if (cfg.ram.clamp)
     P(`CLAMP       equ ${hex(cfg.ram.clamp[0])}       ; ${CLAMP_SIZE} B — the saturating add, as a table`);
-  P(`RING        equ ${hex(cfg.ram.ring[0])}       ; 256 B — the finished samples`);
+  if (cfg.ram.ring) P(`RING        equ ${hex(cfg.ram.ring[0])}       ; 256 B — the finished samples`);
   P(`PCM_STATE   equ ${hex(pcm1Base(cfg))}       ; the voices' state, in the globals (config.mjs PCMN_L)`);
   P(`PCM_SILENCE equ ${hex(PCM1_SILENCE)}       ; where a parked voice reads`);
   P(`FIFO        equ ${hex(cfg.ram.fifo[0])}       ; 128 {op,val} pairs the 68000 writes`);
   P(`WINDOW      equ $8000              ; the 68k bank window the source lives in`);
-  P(`LEAD        equ ${cfg.lead}                  ; the build cursor runs this far ahead`);
+  if (!cfg.operators) P(`LEAD        equ ${cfg.lead}                  ; the build cursor runs this far ahead`);
   // Every global's offset comes from config's GLOB table, which is the only
   // place a live byte of this region is named.
   const gh = (n) => `$${n.toString(16).padStart(2, "0")}`;
@@ -580,15 +690,18 @@ export function generate(cfg, extraWork = null, bootExtra = null, slotDead = nul
       P(`        ld   (PCM_STATE+${ST.level(v)}),a`);
       P(`        ld   (mix_v${v}+1),a`);
     }
-    P("        ld   hl,RING");
-    P("        ld   b,0");
-    P("bootsil:");
-    P(`        ld   (hl),${hex(SILENCE)}`);
-    P("        inc  l");
-    P("        djnz bootsil");
+    if (!cfg.operators) {
+      P("        ld   hl,RING");
+      P("        ld   b,0");
+      P("bootsil:");
+      P(`        ld   (hl),${hex(SILENCE)}`);
+      P("        inc  l");
+      P("        djnz bootsil");
+    }
     P("        exx");
     P("        ld   de,PCM_SILENCE");
-    P("        ld   bc,RING+LEAD");
+    if (cfg.operators) P("mopdata: ld   bc,YM_DATA0        ; the channel's data port — the host's");
+    else P("        ld   bc,RING+LEAD");
     P("        ld   hl,0");
     P("        exx");
     P("        xor  a");
@@ -629,19 +742,27 @@ export function generate(cfg, extraWork = null, bootExtra = null, slotDead = nul
   P(`        ld   a,${hex(PCM1_READY_MARK)}`);
   P(`        ld   (PCM_STATE+${PCMN_L.ready}),a`);
   P("");
-  P("; The DAC's address latch is written ONCE. Every slot writes data only,");
-  P("; and any slot that disturbs the address port puts it back itself.");
-  P(`        ld   a,${hex(YM.R_DAC)}`);
-  P("        ld   (YM_ADDR0),a");
-  P("        ld   hl,RING");
-  P("        ld   de,YM_DATA0");
-  P("        ld   a,(hl)             ; prime the first sample");
+  if (cfg.operators) {
+    P("");
+    P("; ── The output loop ───────────────────────────────────────────────────");
+    P("; Each slot BEGINS with the mix, whose TL writes are the output: the");
+    P("; interval between two of them is the slot's length whatever else the");
+    P("; slot carries.");
+  } else {
+    P("; The DAC's address latch is written ONCE. Every slot writes data only,");
+    P("; and any slot that disturbs the address port puts it back itself.");
+    P(`        ld   a,${hex(YM.R_DAC)}`);
+    P("        ld   (YM_ADDR0),a");
+    P("        ld   hl,RING");
+    P("        ld   de,YM_DATA0");
+    P("        ld   a,(hl)             ; prime the first sample");
 
-  P("        inc  l");
-  P("");
-  P("; ── The output loop ───────────────────────────────────────────────────");
-  P("; Each slot BEGINS with the DAC write, so the interval between two writes");
-  P("; is the slot's length whatever else the slot carries.");
+    P("        inc  l");
+    P("");
+    P("; ── The output loop ───────────────────────────────────────────────────");
+    P("; Each slot BEGINS with the DAC write, so the interval between two writes");
+    P("; is the slot's length whatever else the slot carries.");
+  }
   P("stream:");
 
   for (let i = 0; i < cfg.cycleSlots; i++) {
@@ -649,7 +770,7 @@ export function generate(cfg, extraWork = null, bootExtra = null, slotDead = nul
     // DE holds the data port for the life of the run: `ld (de),a` is 7 cycles
     // where the absolute store is 13, and the DAC write is the one instruction
     // that happens on every single sample.
-    const dacWrite = op("ld   (de),a", 7,
+    const dacWrite = cfg.operators ? op([], 0, { what: "the mix is the output" }) : op("ld   (de),a", 7,
       { writes: [{ port: 0, kind: "data", reg: YM.R_DAC }], what: "DAC sample" });
     // `slotDead` may return a register list or a {dead, stack} filler spec.
     const d0 = slotDead ? slotDead(i) : DEAD_DEFAULT;
@@ -664,8 +785,8 @@ export function generate(cfg, extraWork = null, bootExtra = null, slotDead = nul
     // nothing showed.)
     const isLast = i === cfg.cycleSlots - 1;
     const tail = [
-      op("ld   a,(hl)", 7, { clobbers: ["a"], what: "next sample" }),
-      op("inc  l", 4, { what: "cursor (256 B page, wraps free)" }),
+      ...(cfg.operators ? [] : [op("ld   a,(hl)", 7, { clobbers: ["a"], what: "next sample" }),
+        op("inc  l", 4, { what: "cursor (256 B page, wraps free)" })]),
       ...(isLast ? [op("jp   stream", 10, { what: "loop" })] : []),
     ];
     const laid = laySlot({ index: i, cycles, dacWrite, work, tail, fill: padFill });
@@ -692,11 +813,17 @@ export function generate(cfg, extraWork = null, bootExtra = null, slotDead = nul
     for (let i = 0; i < clamp.length; i += 16)
       P(`        db   ${[...clamp.slice(i, i + 16)].join(",")}`);
   }
-  P(`        ds   ${hex(cfg.ram.lut[0])}-$, 0     ; up to the rung tables`);
-  P(`; ${cfg.levels} pages of 256 bytes: page 0 is silence and page ${cfg.levels - 1} is`);
-  P(`; bit-exact unity; page ${cfg.levels - 1} - r is the 6 dB rung s >> r (lut.mjs).`);
-  P("; A page takes a SIGNED source byte and gives a BIASED one.");
-  const lut = buildRungs();
+  P(`        ds   ${hex(cfg.ram.lut[0])}-$, 0     ; up to the level tables`);
+  if (cfg.operators) {
+    P(`; ${cfg.levels} pages of 256 bytes, a SIGNED source byte in and a TL out: pages 0..${OP_PAIR_PAGES - 1}`);
+    P(`; a voice on two operators (0 silence, ${OP_PAIR_PAGES - 1} - r the 6 dB rung r), pages ${OP_PAIR_PAGES}..${cfg.levels - 1}`);
+    P(`; a voice on one (${OP_PAIR_PAGES} its bias alone, ${cfg.levels - 1} - r the rung r) (lut.mjs).`);
+  } else {
+    P(`; ${cfg.levels} pages of 256 bytes: page 0 is silence and page ${cfg.levels - 1} is`);
+    P(`; bit-exact unity; page ${cfg.levels - 1} - r is the 6 dB rung s >> r (lut.mjs).`);
+    P("; A page takes a SIGNED source byte and gives a BIASED one.");
+  }
+  const lut = cfg.operators ? buildOpPages() : buildRungs();
   for (let i = 0; i < lut.length; i += 16)
     P(`        db   ${[...lut.slice(i, i + 16)].join(",")}`);
   // The light image ends at the last rung page: the ring and everything
