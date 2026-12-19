@@ -73,6 +73,12 @@
   MMLispDRV too). 256 points, 8-bit, 64 = 0 / 192 = 1 (opcodes.md §8.2). Only
   a slot-fed `:rate` is still lowered, said at export (`W_MMB_CURVE_LOWERED`).
 - **A forward `(go)` is the language's**, not an error: every reader jumps.
+- **A form with no partner is a warning where it has a harmless reading, an
+  error where it has none**: a `(break)` with no counted loop around it has
+  no last pass to leave, does nothing and is dropped (`W_BREAK_OUTSIDE_LOOP`)
+  — so one def with a `(break)` serves inside a loop and outside — as a `~`
+  with no note is (`W_TIE_NOTHING`); a `(go)` with no label has nowhere to
+  go (`E_JUMP_UNRESOLVED`). Not two answers to one case.
 - **`$time` in the preview counts 60 a second**: its whole frame clock is
   NTSC, PAL being a bake for the driver. Only the wording was wrong.
 

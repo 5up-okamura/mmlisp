@@ -239,25 +239,30 @@ warps the span they divide, §5.2). Everything that takes no time goes
 between them — `>` `<` `:vel` `:tl1` `:gate`, a voice or sample, `(macro …)`,
 `(delay …)`, `~` — takes no share, and applies to what follows, inside the
 tuplet and on after it, as anywhere in the stream. A `def` of notes plays its
-notes, each a share:
+notes, each a share; so does a computed `(note p)`, and a `(t …)` inside is
+one share, divided again:
 
 ```lisp
 (fm1 :len 2
   (t :vel 12 c :vel 8 d :vel 10 e)  ; accents; f below is at :vel 10
   (t c ~ e d)                       ; a slur inside the slot
+  (t c (t d e) g)                   ; c and g a third each, d and e a sixth
   :len 4 f)
 ```
 
+`(let …)`, `(for …)` and `(if …)` (§7) go in as anywhere: the notes they
+come to are the tuplet's, so `(t (for [i 0..4] c))` is five to the slot.
+Each is read once, before the tuplet's first note.
+
 What would stop the slot dividing evenly is `E_UNKNOWN_TUPLET_ELEM`:
 
-- a length: `c8`, `_8`, `(note …)`, `(echo …)`, which takes time of its own,
-  and `:len`;
+- a length: `c8`, `_8`, `(note p len)`, `(echo …)`, which takes time of its
+  own, and `:len`;
 - a change of grid, `:shuffle` or `:shuffle-base`: set it before the tuplet;
-- a loop or a nested tuplet: `(x …)` replays one pass, whose shares the next
-  pass may not divide alike, and `(t …)` is not one note's share;
-- a jump: `(go …)`, `(break)`, a `#label`;
-- `(for …)`, `(if …)`, `(let …)`: the count of notes has to be known before the
-  first one plays.
+- a loop: `(x …)` replays one pass, and the slot's remainder is spread over
+  the notes, not the passes — five to a slot of 96 ticks are 19 19 19 19 20;
+  `(for …)` writes the passes out;
+- a jump: `(go …)`, `(break)`, a `#label`.
 
 A `(t)` with no note or rest is `E_TUPLET_EMPTY`.
 

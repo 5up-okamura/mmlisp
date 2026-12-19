@@ -26,19 +26,42 @@ function writtenLengths(node, trackState, ctx, env, what, signed = false) {
   return elems.length ? elems.map((n) => resolveLengthNode(n, trackState, ctx, env, what, signed)) : null;
 }
 
-// A tuplet's next share of its slot.
-function tupletShare(state) {
-  const t = state.tuplet;
-  t.acc += t.total;
-  const share = Math.floor(t.acc / t.n);
-  t.acc -= share * t.n;
-  return share;
+// A tuplet's body with its let / for / if folded: the runs of items between
+// them, each with the env it compiles in and the lets that open at it. Each
+// is evaluated once, here — a test or a binding may draw, so counting the
+// notes and playing them must read the one evaluation. `runs.bad` when one
+// did not evaluate (its diagnostic is said).
+function tupletRuns(items, env, ctxAt, runs = [], opening = []) {
+  let run = [];
+  const flush = () => { if (run.length) runs.push({ items: run, env, opens: opening.splice(0) }); run = []; };
+  const body = (n) => n.items.slice(2).filter((c) => c.kind !== "comment");
+  for (let k = 0; k < items.length; k++) {
+    const it = items[k], head = it.kind === "list" && it.bracket === "()" ? atomValue(it.items[0]) : null;
+    if (head === "let") {
+      flush();
+      const e = evalLet(it, env, ctxAt(it));
+      if (e) { opening.push(e); tupletRuns(body(it), e, ctxAt, runs, opening); } else runs.bad = true;
+    } else if (head === "for") {
+      flush();
+      const envs = evalFor(it, env, ctxAt(it));
+      if (envs) for (const e of envs) tupletRuns(body(it), e, ctxAt, runs, opening); else runs.bad = true;
+    } else if (head === "if") {
+      flush();
+      const branch = evalIf(it, env, ctxAt(it));
+      if (branch) tupletRuns(branch, env, ctxAt, runs, opening); else runs.bad = true;
+    } else {
+      run.push(it);
+      if (atomValue(it)?.startsWith(":") && k + 1 < items.length) run.push(items[++k]); // its value is no item
+    }
+  }
+  flush();
+  return runs;
 }
 
-// Forms a tuplet's body refuses (language.md, Tuplets): a note with a length of
-// its own or time of its own, a loop that would replay one pass's shares, a
-// jump in or out of the slot, and what hides the count of notes until it runs.
-const TUPLET_REFUSED_FORMS = new Set(["note", "echo", "t", "x", "go", "break", "for", "if", "let"]);
+// Forms a tuplet's body refuses (language.md, Tuplets): time of its own, a
+// loop that would replay one pass's shares (the remainder is spread over the
+// notes, not the passes) and a jump in or out of the slot.
+const TUPLET_REFUSED_FORMS = new Set(["echo", "x", "go", "break"]);
 
 // The notes and rests of a tuplet's body, each a share of the slot — the
 // shares must be known before the first is played — or -1 when it can't be one.
@@ -53,6 +76,11 @@ function tupletNotes(items, diagnostics, trackName) {
     if (it.kind === "list") {
       const head = atomValue(it.items[0]);
       if (TUPLET_REFUSED_FORMS.has(head)) refuse(`(${head} …) cannot go in a tuplet`, it);
+      else if (head === "t") n++; // a tuplet in one share
+      else if (head === "note") {
+        if (it.items.filter((c) => c.kind !== "comment").length === 2) n++;
+        else refuse("(note p len): a tuplet's notes and rests take no length — each is an equal share of the :len slot", it);
+      }
       continue;
     }
     if (/^:len[+*-]?$/.test(v)) refuse(`${v}: a tuplet divides the :len it starts with`, it);
@@ -770,8 +798,7 @@ export function compileChannelBody(
 
       // Rest atom: "_", "_4", "_4.", "_14t", "_16f"
       if (isRestAtom(val)) {
-        const nominal = trackState.tuplet ? tupletShare(trackState)
-          : val === "_" ? takeLength(trackState) : parseRestLength(val, trackState.defaultLength, trackState.currentTempo);
+        const nominal = val === "_" ? takeLength(trackState) : parseRestLength(val, trackState.defaultLength, trackState.currentTempo);
         const ticks = resolveShuffleTicks(
           nominal,
           trackState, diagnostics, nodeSrc(node), trackName,
@@ -816,7 +843,7 @@ export function compileChannelBody(
 
       // Bare note: c, d, e, f, g, a, b (with optional + or -)
       if (isNoteAtom(val)) {
-        emitEditableNote(trackState, val, trackState.tuplet ? tupletShare(trackState) : takeLength(trackState),
+        emitEditableNote(trackState, val, takeLength(trackState),
           events, diagnostics, nodeSrc(node), trackName);
         i++;
         continue;
@@ -908,22 +935,26 @@ export function compileChannelBody(
         continue;
       }
 
-      // Tuplet: (t elem …) divides one current :len slot among its notes and
-      // rests using Bresenham distribution (remainders spread evenly). The
-      // body is an ordinary channel body but for where its notes get a length.
+      // Tuplet: (t elem …) divides one slot among its notes and rests using
+      // Bresenham distribution (remainders spread evenly): the current :len,
+      // or inside a tuplet that one's next share. The body is an ordinary
+      // channel body but for where its notes get a length (takeLength).
       if (head === "t") {
         const elems = node.items.slice(1).filter((ev) => ev?.kind !== "comment");
-        const n = tupletNotes(elems, diagnostics, trackName);
-        if (n === 0) {
-          pushDiag(diagnostics, "error", "E_TUPLET_EMPTY", "(t …) needs at least one note or rest", nodeSrc(node), trackName);
-          i++;
-          continue;
-        }
+        const runs = tupletRuns(elems, evalEnv, (it) => valueCtx(null, vals, diagnostics, trackName, nodeSrc(it), typedDefs));
+        const counts = runs.map((r) => tupletNotes(r.items, diagnostics, trackName));
+        const n = runs.bad || counts.includes(-1) ? -1 : counts.reduce((sum, c) => sum + c, 0);
+        if (n === 0) pushDiag(diagnostics, "error", "E_TUPLET_EMPTY", "(t …) needs at least one note or rest", nodeSrc(node), trackName);
+        const outer = trackState.tuplet;
+        const total = takeLength(trackState);
         if (n > 0) {
-          trackState.tuplet = { total: takeLength(trackState), n, acc: 0 };
-          compileChannelBody(elems, trackState, events, diagnostics, trackName, typedDefs, loopCounter, vals, evalEnv);
-          trackState.tuplet = null;
-        } else trackState.tick += takeLength(trackState); // refused: the rest of the score stays in place
+          trackState.tuplet = { total, n, acc: 0 };
+          for (const r of runs) {
+            for (const e of r.opens) e.origin = trackState.tick; // where a curve it names starts (§5.4)
+            compileChannelBody(r.items, trackState, events, diagnostics, trackName, typedDefs, loopCounter, vals, r.env);
+          }
+          trackState.tuplet = outer;
+        } else trackState.tick += total; // refused or empty: the rest of the score stays in place
         i++;
         continue;
       }

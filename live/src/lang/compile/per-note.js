@@ -332,8 +332,19 @@ export function loopOverWords(trackState) {
 // spacing for all its taps). A note that writes its length reads nothing, and
 // uses nothing up.
 
-/** The length a reader takes: `:len` now, moved on if it moves. */
+/**
+ * The length a reader takes: `:len` now, moved on if it moves — or, in a
+ * tuplet, its next share of the slot (the remainder spread evenly), which is
+ * what makes a note, a rest, a computed note and a tuplet inside alike there.
+ */
 export function takeLength(trackState) {
+  const t = trackState.tuplet;
+  if (t) {
+    t.acc += t.total;
+    const share = Math.floor(t.acc / t.n);
+    t.acc -= share * t.n;
+    return share;
+  }
   const terms = trackState.held?.get("len");
   if (terms) {
     // (Said where the terms were written: a reader has no place of its own.)

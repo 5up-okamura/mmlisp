@@ -118,24 +118,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: Code. No score in the repo writes it; import-mucom.js writes its `#loop` and `(go loop)` in separate forms.
 - Proposal: stays unless refused — one reader here needs a rewrite across forms.
 
-### lang-forms 10 — A (break) outside a counted loop is warned about and dropped [convenience]
-
-- Where: live/src/lang/mmlisp2ir.js:783-795
-- Rule: A flow form with no partner is an error (a go with no label is E_JUMP_UNRESOLVED).
-- Exception: A (break) with no partner is dropped with W_BREAK_OUTSIDE_LOOP and compilation continues.
-- Evidence: The code's comment: "a score that carries one (a mucom import whose `[` never closed) still plays".
-- Proposal: Move it to the same error as go, and have the mucom importer not write one. Check the importer's output first.
-- Check: The behavior is confirmed. The purpose is not history: language.md 2146-2149 writes it as design, "there is no last pass, so it does nothing and is dropped", and the code's comment gives the reason, "so that an imported song still plays". W_TIE_NOTHING (a ~ with no partner) is the same "warn and drop", so there are 2 kinds of answer for a form with no partner (E_JUMP_UNRESOLVED and a warning).
-
-### lang-forms 11 — A tuplet refuses even forms that fold at compile time [unbuilt]
-
-- Where: live/src/lang/compile/track.js:37-66 (TUPLET_REFUSED_FORMS, tupletNotes)
-- Rule: language.md §3: a tuplet's body is an ordinary channel body, and its notes and rests divide the slot equally.
-- Exception: (let …), (for …), (if …), a (note p) with no length, and a nested (t …) are E_UNKNOWN_TUPLET_ELEM. The reason is "the count is not known in advance", but let / for / if fold at compile time, so the count is known. It refuses because what it counts is the tokens as spelled.
-- Evidence: language.md 259-260. tupletNotes counts items syntactically. Probe: `(t (note 60) d e)` and `(t (let [a 1] c d) e)` are refused.
-- Proposal: Change the counting to "compile the body once emptily and count the notes and rests that sounded". let / for / if / a lengthless (note p) pass as the rule says. The refusals to keep are things with their own length (c8, (note p len), (echo), :len), flow (x, go, break, #label) and :shuffle. A nested (t) is to be confirmed separately as a question of the rule.
-- Check: The refusal of let / for / if / (note p) / a nested (t) is confirmed. language.md 255-262's reason is "the count is not known in advance", but a def is counted because it is already expanded, and only let / for / if are an artifact of an implementation that counts the spelling → unbuilt rather than convenience.
-
 ### lang-forms 14 — fm3-csm-rate's numeric Hz shorthand is a second note path [convenience]
 
 - Where: live/src/lang/compile/track.js:826-847, :60

@@ -251,7 +251,7 @@ step 6 dB; voices sum and hard-clip. `:fx` effects, baked in order: `gain`
   up. Rebalance, `(x 4 c > c <)`. A word moving note by note plays the first
   pass's values every pass (`W_LOOP_BAKES`): `for` for passes that differ.
 - `(e g a)` is not a tuplet — write `(t e g a)`.
-- A tuplet's body is a channel body whose notes each take an equal share: `:vel`, `:tl1`, voices, `~` all go in. Refused: lengths (`c8`, `:len`, `:shuffle`, `(note …)`, `(echo …)`), `(x …)`, `(t …)`, jumps, `(for …)`, `(if …)`, `(let …)` — set `:len` before it.
+- A tuplet's body is a channel body whose notes each take an equal share: `:vel`, `:tl1`, voices, `~` all go in, and so do `(note p)`, `(let …)`, `(for …)`, `(if …)` and a `(t …)` inside (one share, divided again). Refused: lengths (`c8`, `:len`, `:shuffle`, `(note p len)`, `(echo …)`), `(x …)` (write `(for …)`) and jumps — set `:len` before it.
 - A def named like a note or length (`a`–`g`, `e8`) is `E_DEF_NAME`, as a
   `let` name is. Pick words (`riff`, `root`).
 - `:prio` goes right after the channel name, nowhere else.

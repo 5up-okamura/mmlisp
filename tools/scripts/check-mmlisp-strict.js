@@ -70,12 +70,47 @@ async function main() {
       src: "(fm1 :tempo 120 :len 4 (t c8 d e))",
       expected: ["E_UNKNOWN_TUPLET_ELEM"],
     },
-    ...[":len 8", ":shuffle 70", ":shuffle-base 16", "(note c 8)", "(echo 2 :vel+ -1)", "(x 2 c)", "(t c d)",
-      "#a", "(go a)", "(for i 1..2 c)", "(if 1 c)", "(let (x 1) c)"].map((body) => ({
+    ...[":len 8", ":shuffle 70", ":shuffle-base 16", "(note 60 8)", "(echo 2 :vel+ -1)", "(x 2 c)",
+      "#a", "(go a)", "(for [i 0..1] c8)", "(if 1 (x 2 c))", "(let [k 1] :len 8 c)"].map((body) => ({
       label: `tuplet refuses ${body}`,
       src: `(fm1 :tempo 120 :len 4 (t c ${body} d) e)`,
       expected: ["E_UNKNOWN_TUPLET_ELEM"],
     })),
+    // In a tuplet, what reads a length takes a share: a note, a rest, a
+    // computed note, a tuplet inside. let / for / if are folded first, once.
+    {
+      label: "a for in a tuplet is its passes written out, the remainder spread over them",
+      src: "(fm1 :len 4 (t (for [i 0..4] :vel (+ 5 i) c)) g)",
+      sameAs: "(fm1 :len 4 (t :vel 5 c :vel 6 c :vel 7 c :vel 8 c :vel 9 c) g)",
+      expected: [], onsets: [0, 19, 38, 57, 76, 96],
+    },
+    {
+      label: "a let, an if a note and a computed note in a tuplet",
+      src: "(fm1 :len 4 :oct 4 (t (let [k 64] c (note k) (for [i 0..1] (if (> i 0) g _)))) g)",
+      sameAs: "(fm1 :len 4 :oct 4 (t c e _ g) g)",
+      expected: [],
+    },
+    {
+      label: "a tuplet in a tuplet is one share, divided again",
+      src: "(def q (t d e))\n(fm1 :len 2 (t c q g) (t c (t d e d e d e d) g))",
+      expected: [], onsets: [0, 64, 96, 128, 192, 256, 265, 274, 283, 292, 301, 310, 320],
+    },
+    {
+      label: "a let outside a tuplet and inside it are one",
+      src: "(fm1 :len 4 c (t d (let [k (linear :from 0 :to 12 :len 4)] :vel k e f)) g)",
+      sameAs: "(fm1 :len 4 c (t d :vel 0 e :vel 4 f) :vel 8 g)",
+      expected: [],
+    },
+    {
+      label: "a let that fails in a tuplet says itself alone, and the slot is kept",
+      src: "(fm1 :len 4 (t c (let [c 1] d)) g)",
+      expected: ["E_LET_NAME"], onsets: [96],
+    },
+    {
+      label: "an empty tuplet in a tuplet keeps its share",
+      src: "(fm1 :len 4 (t c (t) e) g)",
+      expected: ["E_TUPLET_EMPTY"], onsets: [0, 64, 96],
+    },
     {
       label: "a voice named with _ is no rest in a tuplet",
       src: "(def-fm _lead :alg 4) (fm1 :tempo 120 :len 4 (t _lead c d) e)",
