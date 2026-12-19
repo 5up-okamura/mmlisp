@@ -31,6 +31,7 @@
 // it is still waiting in the chip: WRITES).
 import { buildLightImage, buildOpsImage } from "./build-engine.mjs";
 import { Machine, traceMeta } from "./machine.mjs";
+import { PairsModel, PCM_HOLD, pairsCfgForImage } from "./pairs-model.mjs";
 import { analyzeTime, analyzeWrites } from "../engine/analyze.mjs";
 import { buildRungs, buildClamp, rung, sourceValue, bias, buildOpPages, OP_PAGES } from "../engine/lut.mjs";
 import { PcmEngineModel, PcmOpsModel, pcmOpTl, PCM_OP_TL_OFF, pcmOp, pcmLoopPoints, pcmShotPoints, pcmPageOfShift, pcmRung,
@@ -320,55 +321,52 @@ function tablesAgree(built) {
   return problems;
 }
 
-// ── HOLD: the operators stopped at their peaks, by pairs ─────────────────
+// ── HOLD: the operators stopped at their peaks, by the converter's pairs ──
 //
-// The set-up as the converter will send it (.claude/memory/pcm.md): the
-// channel's patch, MUL 1 on the positive operators and MUL 3 on the negative,
-// the running F-number, the key-on and — a lap of pairs later, a constant time
-// from any slot — F-number 0, in one grab. Then the patch's MUL and fm3's own
-// mode. The chip is Nuked-OPN2, fed the engine's writes at their cycles; then
+// A frame of the channel's patch and a PCM_HOLD, through the converter's
+// model (pairs-model.mjs, the twin of 68k/mmlpairs.c — mmlpairs.h THE HOLD)
+// and the image: CH3 in its special mode, so the hold is made in the normal
+// one. The chip is Nuked-OPN2, fed the engine's writes at their cycles; then
 // each operator is read alone at TL 0, and has to stand at its peak.
 //
 // The engine's own TL writes are left out of the feed: this build of the chip
 // spends two samples on a write, and four a PCM sample would run its clock
 // ahead. VALUE holds those writes, and WRITES that the chip takes them.
 const HOLD_MIN = 250;   // of 255: a stop a little off the peak still passes
-function holdPairs(desc, fnum) {
-  const ch = OPS_OUT.ch, pos = OPS_OUT.regs.map((r) => r[0] - 0x40), neg = OPS_OUT.regs.map((r) => r[1] - 0x40);
-  const patch = [[0x20, OPS_OUT.port], [0x28, ch], [0xb0 + ch, 0x07], [0xb4 + ch, 0xc0]];
-  for (const o of [...pos, ...neg])
-    patch.push([0x50 + o, 31], [0x60 + o, 0], [0x70 + o, 0], [0x80 + o, 0x0f], [0x90 + o, 0]);
-  for (const [hi, lo] of [[0xad, 0xa9], [0xae, 0xaa], [0xac, 0xa8]]) patch.push([hi, 0], [lo, 0]);
-  const before = [[0x27, 0x00], ...pos.map((o) => [0x30 + o, 1]), ...neg.map((o) => [0x30 + o, 3])];
-  const run = [[0xa4 + ch, 0x08 | (fnum >> 8)], [0xa0 + ch, fnum & 0xff], [0x28, 0xf0 | ch],
-    ...Array.from({ length: desc.stepsPerLap - 2 }, () => [0, 0]), [0xa4 + ch, 0], [0xa0 + ch, 0]];
-  const after = [...pos.map((o) => [0x30 + o, 5]), ...neg.map((o) => [0x30 + o, 2]), [0x27, 0x40]];
-  return { patch, before, run, after };
+/** The same four operators on a channel of port 1: the run changes port for its key-on. */
+const HOLD_FM5 = { port: 1, ch: 1, regs: OPS_OUT.regs.map((pair) => pair.map((r) => r - OPS_OUT.ch + 1)) };
+function holdFrame(out) {
+  const ch = out.ch, at = (reg) => (reg - 0x40 - ch) >> 2;
+  const pos = out.regs.map((r) => at(r[0])), neg = out.regs.map((r) => at(r[1]));
+  const w = [[0xb0 + ch, 0x07], [0xb4 + ch, 0xc0]];
+  for (const k of [...pos, ...neg]) {
+    const o = 4 * k + ch;
+    w.push([0x30 + o, pos.includes(k) ? 5 : 2], [0x50 + o, 31], [0x60 + o, 0], [0x70 + o, 0], [0x80 + o, 0x0f], [0x90 + o, 0]);
+  }
+  // A running operator's own F-number, which the hold has to leave at 0.
+  const ops = pos.reduce((m, k) => m | (1 << k), 0) | neg.reduce((m, k) => m | (0x10 << k), 0);
+  const hold = [PCM_HOLD, 3 * out.port + ch, ops, ...[0, 1, 2, 3].map((k) => (pos.includes(k) ? 5 : 2))];
+  // CH3's special mode, and a running operator's own F-number there, which
+  // the hold has to leave at 0.
+  const mode = [[0, 0x27, 0x40], [0, 0xad, 0x22], [0, 0xa9, 0x69]];
+  return Uint8Array.from([1, ...hold, ...mode.flat(), ...w.flatMap(([reg, val]) => [out.port, reg, val])]);
 }
 
-async function runHold(built, fnum = built.descriptor.holdFnum) {
+async function runHold(built, fnum = built.descriptor.holdFnum, out = OPS_OUT) {
   const { cfg, descriptor: desc } = built;
   const m = new Machine(cfg, { bytes: opsBytes(built), symbols: built.symbols }, { rom: BANK });
   while (!outCycles(m, desc).length) m.run(m.cycles + 200);
   const dac0 = outCycles(m, desc)[0];
-  const h = holdPairs(desc, fnum);
-  const frames = [];                                   // each is one grab
-  for (let i = 0; i < h.patch.length; i += PAIRS_PER_GRAB) frames.push(h.patch.slice(i, i + PAIRS_PER_GRAB));
-  frames.push(h.before, h.run, h.after);
-  if (frames.some((f) => f.length > PAIRS_PER_GRAB)) throw new Error("a hold frame does not fit one grab");
-  let H = null, frame = 0;
+  const conv = new PairsModel({ ...pairsCfgForImage(desc), holdFnum: fnum });
+  conv.frame(holdFrame(out));
   m.host = { every: cfg.frameCycles, fn: (ram) => {
-    const C = ram[desc.fifoLo] >> 1;
-    if (H === null || ((H - C) & 127) > 64 || H === C) H = (C + AHEAD) & 127;
-    const writes = [];
-    for (const p of frames[frame++] ?? []) {
-      writes.push([desc.fifo + 2 * H, p[0]], [desc.fifo + 2 * H + 1, p[1]]);
-      H = (H + 1) & 127;
-    }
-    return writes;
+    const g = conv.plan(ram[desc.fifoLo]);
+    return g.bytes.length ? g.fill.map((x, i) => [g.dst + i, x]) : [];
   } };
   m.hostNext = dac0 + cfg.frameCycles;
-  m.run(dac0 + (frames.length + 4) * cfg.frameCycles);
+  while (conv.pending) m.run(m.cycles + cfg.frameCycles);
+  m.run(m.cycles + 4 * cfg.frameCycles);
+  if (conv.fault || conv.overflow) throw new Error("the converter did not take the hold");
   const { default: createNukedModule } = await import("../../live/nuked-opn2.js");
   const ym = await createNukedModule();
   ym._nopn_init(); ym._nopn_reset();
@@ -385,12 +383,12 @@ async function runHold(built, fnum = built.descriptor.holdFnum) {
     if (at > t) { render(at - t); t = at; }
     write(port, reg, val);
   }
-  for (const reg of mine) write(OPS_OUT.port, reg, PCM_OP_TL_OFF);
+  for (const reg of out.regs.flat()) write(out.port, reg, PCM_OP_TL_OFF);
   render(4 * 53267);                                   // …and it stands there
-  const levels = OPS_OUT.regs.map((pair) => pair.map((reg) => {
-    write(OPS_OUT.port, reg, 0); render(8);
-    const x = new Int16Array(ym.HEAP16.buffer, chPtr, 8 * 6)[7 * 6 + OPS_OUT.ch];   // the last sample: the TL is in by then
-    write(OPS_OUT.port, reg, PCM_OP_TL_OFF); render(8);
+  const levels = out.regs.map((pair) => pair.map((reg) => {
+    write(out.port, reg, 0); render(8);
+    const x = new Int16Array(ym.HEAP16.buffer, chPtr, 8 * 6)[7 * 6 + 3 * out.port + out.ch];   // the last sample: the TL is in by then
+    write(out.port, reg, PCM_OP_TL_OFF); render(8);
     return x;
   }));
   const fails = [];
@@ -453,10 +451,12 @@ for (const v of VOICES) {
   failed += r.failed;
   if (v === "ops" && (!ONLY || ONLY === "hold")) {
     const built = buildOpsImage();
-    const h = await runHold(built);
-    if (h.fails.length) failed++;
-    console.log(`${h.fails.length ? "FAIL" : "ok  "}  ops  hold      F-number ${built.descriptor.holdFnum}: the operators stand at ${h.levels.map((l) => l.join(" / ")).join(" · ")} of 255`);
-    for (const f of h.fails) console.log(`      ! ${f}`);
+    for (const [name, out] of [["fm3", OPS_OUT], ["fm5", HOLD_FM5]]) {
+      const h = await runHold(built, built.descriptor.holdFnum, out);
+      if (h.fails.length) failed++;
+      console.log(`${h.fails.length ? "FAIL" : "ok  "}  ops  hold      ${name}, F-number ${built.descriptor.holdFnum}: the operators stand at ${h.levels.map((l) => l.join(" / ")).join(" · ")} of 255`);
+      for (const f of h.fails) console.log(`      ! ${f}`);
+    }
   }
 }
 console.log(`\n${failed ? `FAIL: ${failed} case(s)` : "every case passes"} · light images ${VOICES.map((v) => (v === "ops" ? v : `pcm${v}`)).join(" ")}`);

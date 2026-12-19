@@ -15,7 +15,8 @@
  *                   start generation; a retarget the END and WRAP and a new
  *                   end generation. A generation pair is followed by the
  *                   image's `idle_after_gen` IDLE pairs before any staged
- *                   store for the same voice
+ *                   store for the same voice. A hold (the operator image) is
+ *                   FM pairs: see THE HOLD below
  *   PSG bytes    -> a queue the host writes straight to $C00011, one grab
  *                   period late so they land with the FM they were cued with
  *
@@ -24,6 +25,19 @@
  * queue, frame by frame: a drum's start waits for the frames before it, never
  * behind a burst's FM backlog (a voice change over six channels is ~200 pairs,
  * twelve grabs). The FM writes keep their order among themselves.
+ *
+ * THE HOLD (the operator image: PCM on an FM channel's operators). An operator
+ * at F-number 0 keeps its phase, and one stopped at its peak is a DAC whose
+ * level is its TL. PCM_HOLD names a channel and its sample operators, and the
+ * converter stops them there: MUL 1 on the positive operators and MUL 3 on the
+ * negative, a key-off, then THE RUN — the image's hold F-number, the key-on
+ * and, a lap of pairs after it, F-number 0 — then the patch's DT/MUL back. A
+ * quarter period of that F-number is a lap, so the one write stops MUL 1 at
+ * 90° and MUL 3 at 270°. The run's pairs are timed by the engine's lap, so
+ * they are queued as a run a grab takes whole or not at all, its PORT pairs
+ * its own. On CH3 in its special mode the run is made in the normal mode (one
+ * F-number stops all four; four stops a pair apart lose the hold): $27's bits
+ * off, the sample operators' own F-numbers at 0, and the bits back after.
  *
  * Portable C99 with no SGDK dependency, like the sequencer, so it is gated on
  * the host against its JS twin (tools/pairs-model.mjs, `npm run pairs-gate`).
@@ -56,6 +70,8 @@ typedef struct {
   uint8_t ahead;         /* pairs past the engine's index a grab writes at, the
                             index read just before the plan; 0 = MMLP_AHEAD */
   uint8_t banked;        /* block-banked image: fresh index, banked_writes' FM order */
+  uint8_t lap_pairs;     /* the operator image: pairs the engine reads a lap; 0 = no hold */
+  uint16_t hold_fnum;    /* …and the F-number (block 1) whose quarter period is a lap */
 } MMLPairsCfg;
 
 #define MMLP_VOICES 3
@@ -73,10 +89,14 @@ typedef struct {
  * past it finds out itself (mmlp_in_time) and copies nothing. */
 #define MMLP_AHEAD 8
 #define MMLP_MAX_GRAB 32  /* the largest pairs_per_grab mmlp_plan will be asked for */
+/* A RUN's head in the pair queue: the next `op` entries are pairs as they go
+ * on the wire, all in one grab, and leave the engine writing port `val`. */
+#define MMLP_RUN 0xfe
 
 typedef struct {
   MMLPairsCfg cfg;
-  /* The pair queue: {port, reg, val} entries, port 0xff for a state store. */
+  /* The pair queue: {port, reg, val} entries, port 0xff for a pair sent as it
+   * is (a state store, a run's pairs), MMLP_RUN for a run's head. */
   uint8_t q_port[MMLP_QUEUE], q_op[MMLP_QUEUE], q_val[MMLP_QUEUE];
   uint16_t q_head, q_tail;
   uint16_t q_work;       /* the producer's cursor while a frame is taken in */

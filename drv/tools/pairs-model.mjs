@@ -6,7 +6,11 @@
 
 export const MMLP_QUEUE = 1024, MMLP_LANE = 256, MMLP_PSG = 256, MMLP_AHEAD = 8;
 export const MMLP_FRAMES = 8, MMLP_VOICES = 3;
-const PCM_LEN = [0, 9, 0, 3, 6, 2, 11];
+const PCM_LEN = [0, 9, 0, 3, 6, 2, 11, 7];
+/** PCM_HOLD (mmlpairs.h THE HOLD): ch, ops, the four DT/MUL bytes. */
+export const PCM_HOLD = 7;
+const RUN = 0xfe;                        // a run's head in the queue (mmlpairs.h MMLP_RUN)
+const HOLD_KEY = [0x10, 0x40, 0x20, 0x80], HOLD_OWN = [0xa9, 0xa8, 0xaa];
 const isPitchHi = (r) => (r >= 0xa4 && r <= 0xa6) || (r >= 0xac && r <= 0xae);
 const OP_IDLE = 0, OP_PORT = 0x20;
 const OP_LEVEL = (v) => 1 + 9 * v, OP_SRC = (v) => 2 + 9 * v;
@@ -23,7 +27,9 @@ export const SGDK_PAIRS_PER_GRAB = 16;
 /** The converter's configuration for an engine image descriptor (live/src/driver/engine-images.js). */
 export function pairsCfgForImage(img, { pairsPerGrab = SGDK_PAIRS_PER_GRAB } = {}) {
   return { fifo: img.fifo, fifoPairs: img.fifoPairs, pairsPerGrab, lutPage: img.lutPage,
-    opStride: img.opStride, opPort: OP_PORT, voices: img.voices, idleAfterGen: img.idleAfterGen };
+    opStride: img.opStride, opPort: OP_PORT, voices: img.voices, idleAfterGen: img.idleAfterGen,
+    // The operator image's hold: the pairs of a lap and its F-number.
+    ...(img.operators ? { lapPairs: img.stepsPerLap, holdFnum: img.holdFnum } : {}) };
 }
 
 export class PairsModel {
@@ -72,9 +78,33 @@ export class PairsModel {
       if (x !== this.staged[v][first + k]) { this.store(OP_SRC(v) + first + k, x); this.staged[v][first + k] = x; }
     });
   }
+  /** PCM_HOLD (mmlpairs.c hold): the set-up, the run a grab takes whole, the patch's DT/MUL back. */
+  hold(c) {
+    const { lapPairs = 0, holdFnum = 0 } = this.cfg, ch = c[1], ops = c[2];
+    if (!lapPairs || ch > 5) { this.fault++; return; }
+    if (MMLP_QUEUE - 1 - this.q.length < 24 + lapPairs) { this.overflow++; return; }   // all of it or none (the C has the note)
+    const port = ch >= 3 ? 1 : 0, n = ch - 3 * port, both = ops | (ops >> 4);
+    const mine = [0, 1, 2, 3].filter((k) => both & (1 << k));
+    const special = ch === 2 && ((this.mode27 ?? 0) & 0xc0) !== 0;
+    if (special) {
+      this.push0(0x27, this.mode27 & 0x3f);
+      for (const k of mine) if (k < 3) { this.push0(HOLD_OWN[k] + 4, 0); this.push0(HOLD_OWN[k], 0); }
+    }
+    this.push0(0x28, n | (port << 2));
+    for (const k of mine) this.push(port, 0x30 + 4 * k + n, ops & (1 << k) ? 1 : 3);
+    const run = [[OP_PORT, port], [0xa4 + n, 0x08 | (holdFnum >> 8)], [0xa0 + n, holdFnum & 0xff],
+      ...(port ? [[OP_PORT, 0]] : []), [0x28, mine.reduce((a, k) => a | HOLD_KEY[k], n | (port << 2))],
+      ...Array.from({ length: lapPairs - (port ? 3 : 2) }, () => [OP_IDLE, 0]),
+      ...(port ? [[OP_PORT, 1]] : []), [0xa4 + n, 0], [0xa0 + n, 0]];
+    this.push(RUN, run.length, port);
+    for (const [op, val] of run) this.push(-1, op, val);
+    for (const k of mine) this.push(port, 0x30 + 4 * k + n, c[3 + k]);
+    if (special) this.push0(0x27, this.mode27);
+  }
   pcm(c) {
     const w = (k) => [c[k], c[k + 1]];
     switch (c[0]) {
+      case PCM_HOLD: this.hold(c); return;
       case 1: {                                    // PCM_START
         const v = c[1];
         if (v >= this.cfg.voices) { this.fault++; return; }
@@ -211,6 +241,16 @@ export class PairsModel {
           out.push(OP_IDLE, 0); n++; sinceAdd(1);
           continue;
         }
+      }
+      // A run goes whole, as it is (the C has the note).
+      if (!fromLane && e.port === RUN) {
+        if (n + e.op > K) break;
+        if (((this.head - c) & MASK) + n + e.op > N - 8) break;
+        if (this.head + n + e.op > N) break;
+        for (const u of this.q.splice(0, 1 + e.op).slice(1)) { out.push(u.op, u.val); n++; }
+        this.qOut += 1 + e.op;
+        this.chipPort = e.val; sinceAdd(e.op);
+        continue;
       }
       let need = 1;
       const portChange = e.port !== -1 && e.port !== this.chipPort;

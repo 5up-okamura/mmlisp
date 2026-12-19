@@ -16,7 +16,10 @@
 #define PCM_RETARGET 4
 #define PCM_MASTER 5
 #define PCM_START_BANKED 6
-static const uint8_t PCM_LEN[7] = {0, 9, 0, 3, 6, 2, 11};
+#define PCM_HOLD 7        /* ch, ops (bit k: the operator at $30 + 4k is a positive
+                             one, bit 4 + k a negative), its four DT/MUL bytes */
+#define PCM_OPS 8
+static const uint8_t PCM_LEN[PCM_OPS] = {0, 9, 0, 3, 6, 2, 11, 7};
 
 /* The state block's ops (driver.md §6.1), for voice v. */
 #define OP_IDLE 0
@@ -101,9 +104,56 @@ static void level(MMLPairs *p, uint8_t v) {
   if (pg != p->page[v]) { store(p, OP_LEVEL(v), pg); p->page[v] = pg; }
 }
 
+/* THE HOLD (mmlpairs.h). An operator by its register's place k ($30 + 4k):
+ * its key bit in $28, and the low register of its own F-number in CH3's
+ * special mode (the fourth's is the channel's). */
+static const uint8_t HOLD_KEY[4] = {0x10, 0x40, 0x20, 0x80};
+static const uint8_t HOLD_OWN[3] = {0xa9, 0xa8, 0xaa};
+static void hold(MMLPairs *p, const uint8_t *c) {
+  const MMLPairsCfg *cfg = &p->cfg;
+  const uint8_t ch = c[1], ops = c[2];
+  if (!cfg->lap_pairs || ch > 5) { p->fault++; return; }
+  /* ALL OF IT OR NONE: a run's head counts the pairs behind it, so a run cut
+   * short by a full queue would take the next writes for its own. 24 pairs
+   * and a lap's are more than a hold ever is. */
+  if (((p->q_tail - p->q_work - 1) & (MMLP_QUEUE - 1)) < 24 + cfg->lap_pairs) { p->overflow++; return; }
+  const uint8_t port = ch >= 3, n = (uint8_t)(ch - 3 * port), both = (uint8_t)(ops | (ops >> 4));
+  const uint8_t special = ch == 2 && (p->mode27 & 0xc0);
+  uint8_t key = 0;
+  for (uint8_t k = 0; k < 4; k++) if (both & (1u << k)) key |= HOLD_KEY[k];
+  if (special) {
+    push0(p, 0x27, (uint8_t)(p->mode27 & 0x3f));
+    for (uint8_t k = 0; k < 3; k++) if (both & (1u << k)) {
+      push0(p, (uint8_t)(HOLD_OWN[k] + 4), 0);
+      push0(p, HOLD_OWN[k], 0);
+    }
+  }
+  push0(p, 0x28, (uint8_t)(n | (port << 2)));   /* off: the key-on below puts every phase at 0 */
+  for (uint8_t k = 0; k < 4; k++)
+    if (both & (1u << k)) push(p, port, (uint8_t)(0x30 + 4 * k + n), ops & (1u << k) ? 1 : 3);
+  /* The run: the key-on to the stop's low byte is lap_pairs pairs. $28 is
+   * port 0's for every channel, so fm4-6's run changes port twice. */
+  push(p, MMLP_RUN, (uint8_t)(cfg->lap_pairs + (port ? 5 : 4)), port);
+  push(p, 0xff, cfg->op_port, port);
+  push(p, 0xff, (uint8_t)(0xa4 + n), (uint8_t)(0x08 | (cfg->hold_fnum >> 8)));
+  push(p, 0xff, (uint8_t)(0xa0 + n), (uint8_t)cfg->hold_fnum);
+  if (port) push(p, 0xff, cfg->op_port, 0);
+  push(p, 0xff, 0x28, (uint8_t)(key | n | (port << 2)));
+  for (uint8_t k = (uint8_t)(cfg->lap_pairs - (port ? 3 : 2)); k > 0; k--) push(p, 0xff, OP_IDLE, 0);
+  if (port) push(p, 0xff, cfg->op_port, 1);
+  push(p, 0xff, (uint8_t)(0xa4 + n), 0);
+  push(p, 0xff, (uint8_t)(0xa0 + n), 0);
+  for (uint8_t k = 0; k < 4; k++)
+    if (both & (1u << k)) push(p, port, (uint8_t)(0x30 + 4 * k + n), c[3 + k]);
+  if (special) push0(p, 0x27, p->mode27);
+}
+
 static void pcm_command(MMLPairs *p, const uint8_t *c) {
   const MMLPairsCfg *cfg = &p->cfg;
   switch (c[0]) {
+  case PCM_HOLD:
+    hold(p, c);
+    return;
   case PCM_START_BANKED:
   case PCM_START: {
     uint8_t v = c[1];
@@ -184,7 +234,7 @@ static uint16_t pcm_size(const uint8_t *c, uint16_t len, uint8_t npcm) {
   uint16_t i = 0;
   for (; npcm > 0; npcm--) {
     const uint8_t op = i < len ? c[i] : 0;
-    if (op > 6 || !PCM_LEN[op] || (uint16_t)(i + PCM_LEN[op]) > len) return 0xffff;
+    if (op >= PCM_OPS || !PCM_LEN[op] || (uint16_t)(i + PCM_LEN[op]) > len) return 0xffff;
     i = (uint16_t)(i + PCM_LEN[op]);
   }
   return i;
@@ -530,6 +580,22 @@ uint16_t mmlp_plan(MMLPairs *p, uint8_t fifo_lo, uint16_t release, uint8_t *ops,
         since_add(p, 1);
         continue;
       }
+    }
+    /* A RUN GOES WHOLE (mmlpairs.h MMLP_RUN): its pairs as they are, in this
+     * grab or the next. */
+    if (!from_lane && port == MMLP_RUN) {
+      if (n + op > cfg->pairs_per_grab) break;
+      if ((uint16_t)(((p->head - c) & MASK) + n + op) > (uint16_t)N - 8) break;
+      if (((uint16_t)p->head + n + op) > N) break;
+      uint16_t u = (uint16_t)((t + 1) & (MMLP_QUEUE - 1));
+      for (uint8_t k = op; k > 0; k--) {
+        ops[n] = p->q_op[u]; vals[n] = p->q_val[u]; n++;
+        u = (uint16_t)((u + 1) & (MMLP_QUEUE - 1));
+      }
+      p->q_tail = u;
+      p->chip_port = val;
+      since_add(p, op);
+      continue;
     }
     uint16_t need = 1;
     int port_change = port != 0xff && port != p->chip_port;

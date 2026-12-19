@@ -21,6 +21,12 @@
 // compares the two sequencers through the slot, which buckets by port and so
 // cannot see the order the converter now depends on (an fm4-6 key edge).
 //
+// THE HOLD (mmlpairs.h): no score sends a PCM_HOLD yet, so frames written
+// here do — every channel kind, CH3 in its special mode, among other writes —
+// on the operator image's figures; C and JS have to agree on them over the
+// same schedules, late grabs and all, and every run has to leave in one grab
+// with its stop a lap of pairs after its key-on.
+//
 // KEY ORDER: then the converter's FM queue is held to that order where it
 // matters — an fm4-6 key-on ($28 is port 0) goes out after every port-1 write
 // its channel's sequencer made before it (its F-number, level, patch).
@@ -31,7 +37,8 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildMmb } from "./mmb-build.mjs";
 import { generatedTables } from "./c-tables.mjs";
-import { FrameRecorder, PairsModel, inTime, pairsCfgForImage } from "./pairs-model.mjs";
+import { FrameRecorder, PairsModel, PCM_HOLD, inTime, pairsCfgForImage } from "./pairs-model.mjs";
+import { buildOpsImage } from "./build-engine.mjs";
 import { DrvPlayer } from "../../live/src/driver/drv-player.js";
 import { engineImage } from "../../live/src/driver/engine-images.js";
 import { HEADER_FLAG, headerPcmVoices } from "../../live/src/driver/mmb.js";
@@ -225,6 +232,58 @@ for (const score of scores) {
   }
   if (scoreBad) failed++;
   console.log(`${scoreBad ? "FAIL" : "ok  "}  ${pad(name, 24)} ${rows.join(" · ")}`);
+}
+if (!argv.some((a) => !a.startsWith("--") && a !== String(FRAMES))) {
+  const desc = buildOpsImage().descriptor, cfg = pairsCfgForImage(desc);
+  const fm = (port, reg, val) => [port, reg, val];
+  const hold = (ch, ops, mul = [0x05, 0x32, 0x02, 0x71]) => [PCM_HOLD, ch, ops, ...mul];
+  const rec = (pcm, writes) => Uint8Array.from([pcm.length, ...pcm.flat(), ...writes.flat()]);
+  const burst = (port, n) => [0x30, 0x34, 0x38, 0x3c, 0x40, 0x44, 0x48, 0x4c, 0x50, 0x54].map((r, i) => fm(port, r + n, i * 7 + n));
+  const frames = [
+    rec([], [fm(0, 0x27, 0x40), ...burst(0, 2)]),
+    rec([hold(2, 0x69)], [fm(0, 0xad, 0x22), fm(0, 0xa9, 0x69)]),          // CH3, special mode, two voices
+    rec([], burst(1, 1)),
+    rec([hold(4, 0x21), hold(0, 0x08)], [...burst(0, 0), fm(1, 0xa5, 0x1c), fm(1, 0xa1, 0x80), fm(0, 0x28, 0xf5)]),
+    rec([], [fm(0, 0x27, 0x00)]),
+    rec([hold(2, 0x12), hold(5, 0x84), hold(1, 0x01)], burst(1, 2)),       // CH3 now in the normal mode
+    rec([hold(6, 0x01)], []),                                             // no such channel: a fault, nothing sent
+    ...Array.from({ length: 12 }, (_, i) => rec([hold(i % 6, i & 1 ? 0x48 : 0x12)], burst(i % 2, i % 3))),
+  ];
+  const HOLDS = 6 + 12;
+  const file = join(tmp, "hold.frames");
+  writeFileSync(file, Buffer.concat(frames.map((r) => Buffer.from([r.length & 255, r.length >> 8, ...r]))));
+  const rows = [];
+  let bad = false;
+  for (const [lead, pumps] of [[-1, 2], [1, 2], [2, 2], [1, 1]]) {
+    const tag = lead < 0 ? "asap" : pumps === 1 ? "one grab/frame" : `lead ${lead}`;
+    const js = jsStream(cfg, frames, lead, pumps);
+    let cOut;
+    try { cOut = execFileSync(pairsExe, [file, ...cArgsOf(cfg), String(lead), String(pumps), String(cfg.lapPairs), String(cfg.holdFnum)], { maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"] }); }
+    catch (e) { bad = true; rows.push(`pairs_main (${tag}): ${e.stderr?.toString().trim()}`); continue; }
+    const at = Buffer.compare(Buffer.from(cOut), Buffer.from(js.bytes)) === 0 ? -1 : [...js.bytes].findIndex((x, i) => x !== cOut[i]);
+    if (at !== -1) { bad = true; rows.push(`${tag}: C and JS differ at byte ${at} (C ${cOut.length} B, JS ${js.bytes.length} B)`); continue; }
+    // The runs on the wire: a grab's pairs, a key-on behind the hold's
+    // F-number, and the stop's low byte a lap of pairs after it.
+    let runs = 0, late = 0;
+    for (let i = 0; i < js.bytes.length;) {
+      if (js.bytes[i] === 0x4c) { late++; i++; continue; }
+      if (js.bytes[i] === 0x50) { i += 2 + js.bytes[i + 1]; continue; }
+      const len = js.bytes[i + 3], g = js.bytes.subarray(i + 4, i + 4 + len);
+      i += 4 + len;
+      for (let k = 2; k < len; k += 2) {
+        if (g[k] !== 0x28 || !(g[k + 1] & 0xf0)) continue;
+        const lo = g[k - 2] === 0x20 ? k - 4 : k - 2;                     // fm4-6: a PORT pair between
+        if (lo < 2 || (g[lo] & 0xfc) !== 0xa0 || g[lo + 1] !== (cfg.holdFnum & 0xff) || g[lo - 1] !== (0x08 | (cfg.holdFnum >> 8))) continue;
+        const stop = k + 2 * cfg.lapPairs;
+        if (stop + 1 < len && g[stop] === g[lo] && g[stop + 1] === 0 && g[stop - 1] === 0) runs++;
+      }
+    }
+    if (runs !== HOLDS) { bad = true; rows.push(`${tag}: ${runs} of ${HOLDS} holds went whole, the stop a lap after the key-on`); }
+    else if (js.model.fault !== 1 || js.model.overflow) { bad = true; rows.push(`${tag}: ${js.model.fault} faults (1 meant), ${js.model.overflow} overflow`); }
+    else rows.push(`${tag} ${cOut.length} B, ${runs} runs whole${lead < 0 ? ` (${late} late grabs)` : ""}`);
+  }
+  if (bad) failed++;
+  console.log(`${bad ? "FAIL" : "ok  "}  ${pad("the hold", 24)} ${rows.join(" · ")}`);
 }
 rmSync(tmp, { recursive: true, force: true });
 console.log(failed ? `FAIL: ${failed} of ${scores.length} scores` : `${scores.length} scores: C ≡ JS`);

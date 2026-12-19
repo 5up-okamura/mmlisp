@@ -79,6 +79,7 @@ static MMLPairsCfg PAIRS_CFG = {
     1,   // idle_after_gen: likewise
     MMLISP_AHEAD,    // ahead: pairs past the index read just before the plan
     0,              // banked image selected by the score
+    0, 0,           // lap_pairs, hold_fnum: the operator image's, which is not booted here
 };
 static u8         bankedImage = 0;
 static u8         bankedFrameHz = 60;

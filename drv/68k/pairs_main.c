@@ -84,6 +84,8 @@ int main(int argc, char **argv) {
   cfg.idle_after_gen = (uint8_t)strtol(argv[8], 0, 0);
   /* argv[10], optional: grabs a frame, 2 (the default) or 1 (VBlank-only). */
   const int pumps = argc > 10 ? atoi(argv[10]) : 2;
+  /* argv[11], argv[12], optional: the operator image's lap_pairs and hold_fnum. */
+  if (argc > 12) { cfg.lap_pairs = (uint8_t)strtol(argv[11], 0, 0); cfg.hold_fnum = (uint16_t)strtol(argv[12], 0, 0); }
   if (pumps == 1) advance = 34;
   static MMLPairs p;
   mmlp_init(&p, &cfg);

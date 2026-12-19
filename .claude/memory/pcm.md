@@ -42,15 +42,17 @@
 - Reverse at playback: zero bank cost but a new piece in every layer; worth
   it only if a composer wants direction as a performance control.
 
-## PCM on FM operators — the engine image built, the rest not (2026-12-18)
+## PCM on FM operators — the engine image and the converter's hold built, the rest not (2026-12-18)
 
 The language below is agreed. Built: the generator's operator profile
 (`buildConfig({operators})`, `buildOpsImage`), its model (`PcmOpsModel`) and
-its cases in `engine:gate`. Not built: the image in the mirrors and the SGDK
-host, the converter's hold, the sequencer's command, the exporter's bake and
-level pages, the language, the players (the Live chip build spends two
-samples on a write: it cannot take four TL writes a PCM sample), the banked
-images.
+its cases in `engine:gate`; the converter's hold (`PCM_HOLD`, mmlpairs.h THE
+HOLD, its twin in pairs-model.mjs), which nothing sends yet. Not built: the
+image in the mirrors and the SGDK host (its `lap_pairs` and `hold_fnum` are
+0 there), the sequencer's command, the exporter's bake and level pages, the
+language, the players (the Live chip build spends two samples on a write: it
+cannot take four TL writes a PCM sample), the banked images
+(`banked_writes` does not keep `mode27`, which the hold reads).
 
 **The method.** An operator at F-number 0 holds its phase, so it puts out a
 DC level and its TL is a DAC: 0.75 dB steps, 255 × 2^(−TL/8) on the
@@ -222,6 +224,16 @@ every write taken.
 apart (8 pairs, 413 chip samples): the peaks' middle is F-number 637 block 1
 (`holdFnum`: a quarter period of a lap less 2 chip samples), ±20 of it still
 254 of 255.
+
+**The converter's hold (2026-12-18).** `PCM_HOLD` is 7 bytes: the channel,
+the operators (bit k the one at `$30 + 4k` positive, bit 4 + k negative), the
+patch's four DT/MUL bytes. The timed pairs are a run in the FM queue
+(`MMLP_RUN`) that a grab takes whole, its PORT pairs its own — fm4-6's
+key-on is port 0's, so its run is a pair longer and has one IDLE fewer. On
+CH3 in its special mode only the sample operators' own F-numbers go to 0: a
+running operator keeps its pitch. Through the model and the image on Nuked,
+fm3 in its special mode and fm5: 255 / −256 on all four. `pairs-gate` holds
+C to JS on frames written for it (no score sends the command).
 
 **Not known.** The banked images; the one-write set-up on hardware (the
 second ROM is the test); what bus stops inside the lap cost the hold; the
