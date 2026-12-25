@@ -63,9 +63,13 @@ function tupletRuns(items, env, ctxAt, runs = [], opening = []) {
 // notes, not the passes) and a jump in or out of the slot.
 const TUPLET_REFUSED_FORMS = new Set(["echo", "x", "go", "break"]);
 
+// A number on fm3-csm-rate is a note, its rate in Hz (§15): written, a name
+// or an expression, as any number the compiler reads.
+const isHzNote = (trackState, node, env) => trackState.isCsmRateTrack && isConstNumberNode(node, env);
+
 // The notes and rests of a tuplet's body, each a share of the slot — the
 // shares must be known before the first is played — or -1 when it can't be one.
-function tupletNotes(items, diagnostics, trackName) {
+function tupletNotes(items, diagnostics, trackName, isHz) {
   let n = 0, bad = false;
   const refuse = (msg, node) => {
     pushDiag(diagnostics, "error", "E_UNKNOWN_TUPLET_ELEM", msg, nodeSrc(node), trackName);
@@ -81,11 +85,13 @@ function tupletNotes(items, diagnostics, trackName) {
         if (it.items.filter((c) => c.kind !== "comment").length === 2) n++;
         else refuse("(note p len): a tuplet's notes and rests take no length — each is an equal share of the :len slot", it);
       }
+      else if (isHz(it)) n++;
       continue;
     }
     if (/^:len[+*-]?$/.test(v)) refuse(`${v}: a tuplet divides the :len it starts with`, it);
     else if (/^:shuffle(-base)?$/.test(v)) refuse(`${v}: the grid has to hold through a tuplet's slot — set it before the tuplet`, it);
     else if (v?.startsWith("#")) refuse(`${v}: a tuplet is one slot, with no label inside`, it);
+    else if (!v?.startsWith(":") && isHz(it)) n++;
     else if (!v?.startsWith(":") && parseNumberLike(v) !== null) refuse(`${v}: a tuplet takes notes and rests`, it);
     else if (isPerNoteLengthAtom(v) || (isRestAtom(v) && v !== "_")) refuse(`${v}: a tuplet's notes and rests take no length — each is an equal share of the :len slot`, it);
     if (v?.startsWith(":")) k++; // its value is not a note
@@ -114,6 +120,12 @@ export function compileChannelBody(
   // Lexical env for compile-time eval: each `let` (§7.2) extends it for the
   // body it wraps.
   const evalEnv = env ?? makeEnv(null);
+  const emitHzNote = (node) => {
+    const hz = readConstNumber(node, evalEnv, diagnostics, trackName, nodeSrc(node), typedDefs);
+    const length = takeLength(trackState);
+    if (hz === undefined) trackState.tick += length; // an expression that failed has said why
+    else emitEditableNote(trackState, hz, length, events, diagnostics, nodeSrc(node), trackName);
+  };
   enterTrackSeeds(trackState, trackName); // the seeds a curve here takes (curves.js)
   // A diagnostic at `src`, for the readers that say their own (per-note.js).
   const say = (src) => (code, msg) => pushDiag(diagnostics, "error", code, msg, src, trackName);
@@ -876,27 +888,10 @@ export function compileChannelBody(
         continue;
       }
 
-      // Unknown atom: report as error (except fm3-csm-rate numeric shorthand).
-      if (trackState.isCsmRateTrack) {
-        const rawHz = parseNumberLike(val);
-        if (rawHz !== null) {
-          const ticks = resolveShuffleTicks(
-            takeLength(trackState),
-            trackState, diagnostics, nodeSrc(node), trackName,
-          );
-          emitCsmRateNoteHz(
-            trackState,
-            events,
-            diagnostics,
-            nodeSrc(node),
-            trackName,
-            rawHz,
-            ticks,
-          );
-          trackState.tick += ticks;
-          i++;
-          continue;
-        }
+      if (isHzNote(trackState, node, evalEnv)) {
+        emitHzNote(node);
+        i++;
+        continue;
       }
       pushUnknownDiag(
         diagnostics,
@@ -942,7 +937,7 @@ export function compileChannelBody(
       if (head === "t") {
         const elems = node.items.slice(1).filter((ev) => ev?.kind !== "comment");
         const runs = tupletRuns(elems, evalEnv, (it) => valueCtx(null, vals, diagnostics, trackName, nodeSrc(it), typedDefs));
-        const counts = runs.map((r) => tupletNotes(r.items, diagnostics, trackName));
+        const counts = runs.map((r) => tupletNotes(r.items, diagnostics, trackName, (it) => isHzNote(trackState, it, r.env)));
         const n = runs.bad || counts.includes(-1) ? -1 : counts.reduce((sum, c) => sum + c, 0);
         if (n === 0) pushDiag(diagnostics, "error", "E_TUPLET_EMPTY", "(t …) needs at least one note or rest", nodeSrc(node), trackName);
         const outer = trackState.tuplet;
@@ -959,15 +954,21 @@ export function compileChannelBody(
         continue;
       }
 
-      // Repeat loop: (x N ...) counts N times; (x ...) loops forever
+      // Repeat loop: (x N ...) plays its body N times
       // (break) inside the body emits LOOP_BREAK linked to this loop's id
       if (head === "x") {
         const countNode = node.items[1];
         // (`node.label`: an endless `#label … (go label)`, which has no count.)
         const countValue = node.label ? null
           : readCount(countNode, evalEnv, diagnostics, trackName, nodeSrc(node), typedDefs, { what: "(x N …)'s count", min: 0 });
+        if (!node.label && countValue === null) {
+          pushDiag(diagnostics, "error", "E_LOOP_COUNT",
+            "(x N …) takes its count first: (x 4 c d) — a loop with no end is #a … (go a)", nodeSrc(node), trackName);
+          i++;
+          continue;
+        }
         const maybeCount = countValue === undefined ? 1 : countValue;
-        const bodyStart = maybeCount !== null ? 2 : 1;
+        const bodyStart = node.label ? 1 : 2;
         // No passes: nothing of it is written.
         if (maybeCount === 0) {
           i++;
@@ -976,7 +977,7 @@ export function compileChannelBody(
         // "(x N)" has a space and parens, so no `#name` can spell it (§13).
         const loopId = node.label ? atomValue(node.label).slice(1) : `(x ${loopCounter.count++})`;
         const savedLoopId = trackState.currentLoopId;
-        // Only counted loops support (break); inside an infinite (x …) it still
+        // Only counted loops support (break); inside an endless one it still
         // binds to the innermost COUNTED loop around it (§13).
         trackState.currentLoopId = maybeCount !== null ? loopId : savedLoopId;
         const loopSrc = nodeSrc(node.items[0]);
@@ -1093,14 +1094,14 @@ export function compileChannelBody(
         } else {
           const phaseIn = trackState.shufflePhase;
           const shuffleIn = trackState.shuffle;
-          if (node.label) (trackState.labelPhase ??= new Map()).set(loopId, { phase: phaseIn, shuffle: shuffleIn });
-          events.push({ tick: trackState.tick, cmd: "MARKER", args: { id: loopId }, src: node.label ? nodeSrc(node.label) : loopSrc });
+          (trackState.labelPhase ??= new Map()).set(loopId, { phase: phaseIn, shuffle: shuffleIn });
+          events.push({ tick: trackState.tick, cmd: "MARKER", args: { id: loopId }, src: nodeSrc(node.label) });
           const bodyIdx = events.length;
           compileBody();
           // Off the cycle on the next pass: loop as many passes at a time as
           // it takes to come back.
           const k = shufflePasses(trackState, phaseIn, shuffleIn, events, bodyIdx);
-          if (k === null) shuffleLoopWarning(diagnostics, node.label ? `#${loopId} section` : "(x …) body", loopSrc, trackName);
+          if (k === null) shuffleLoopWarning(diagnostics, `#${loopId} section`, loopSrc, trackName);
           if (k > 1) {
             const diagLen = diagnostics.length;
             for (let n = 1; n < k; n++) compileBody();
@@ -1109,7 +1110,7 @@ export function compileChannelBody(
           wordsOver.body();
           wordsOver.say(null, diagnostics, loopSrc, trackName);
           trackState.currentLoopId = savedLoopId;
-          events.push({ tick: trackState.tick, cmd: "JUMP", args: { to: loopId }, src: node.label ? node.goSrc : loopSrc });
+          events.push({ tick: trackState.tick, cmd: "JUMP", args: { to: loopId }, src: node.goSrc });
         }
         i++;
         continue;
@@ -1567,6 +1568,12 @@ export function compileChannelBody(
       // `(note expr [len])` (§7.3): a computed absolute-pitch NOTE_ON.
       if (head === "note") {
         emitEvalNote(node, trackState, events, diagnostics, trackName, typedDefs, evalEnv);
+        i++;
+        continue;
+      }
+
+      if (isHzNote(trackState, node, evalEnv)) {
+        emitHzNote(node);
         i++;
         continue;
       }

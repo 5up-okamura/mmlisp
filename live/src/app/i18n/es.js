@@ -111,7 +111,7 @@ export default {
     "(echo …)": ["c3ab9820", "Repite la última nota (o la que está B atrás) N veces, cada una tan larga como la última nota escrita y más suave; consume tiempo."],
     "(delay …)": ["8240e9e5", "Persistente: cada nota siguiente deja ecos a +k·T en los huecos que la parte deja, cortados en la siguiente nota escrita; el :gate de la nota seca les abre paso. Cada eco puede mover su altura (:semi+), su duración (:gate*) y su panorama (:pan, que se restituye tras él), cada uno leído como :vel+."],
     "(glide …)": ["8d15556c", "Portamento hacia cada nota siguiente a lo largo de T, desde el tono que suena (un T mayor que las notas se queda atrás); from fija el tono inicial del próximo glide."],
-    "(x …)": ["26fd25b7", "Toca el cuerpo N veces (sin N, para siempre). El cuerpo se compila una sola vez: (x 4 c >) toca c c c c."],
+    "(x …)": ["204867af", "Toca el cuerpo N veces; un bucle sin fin es #a … (go a). El cuerpo se compila una sola vez: (x 4 c >) toca c c c c."],
     "#label (go …)": ["aee49e7d", "Una posición, y un salto atrás hacia ella: para siempre (el bucle de la canción) o para que la sección se toque N veces."],
     "(break)": ["f5432158", "En la última pasada del bucle contado que lo envuelve, sale de él aquí."],
     "(trig N)": ["6c6b55aa", "Una señal que el juego lee (N 0–63): sincronía música-juego. El registro de Live la muestra al pasar."],

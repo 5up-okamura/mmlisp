@@ -708,8 +708,8 @@ export const REFERENCE = [
   // ---- loops and flow ------------------------------------------------------
   {
     name: '(x …)', aliases: ['repeat'], cat: 'flow', section: '§13', tracks: null,
-    syntax: '(x N body …)  ·  (x body …)',
-    summary: 'Plays the body N times (forever without N). The body compiles once: (x 4 c >) plays c c c c.',
+    syntax: '(x N body …)',
+    summary: 'Plays the body N times; a loop with no end is #a … (go a). The body compiles once: (x 4 c >) plays c c c c.',
     insert: '(x 4 c e g e)',
     example: '(fm1 :len 8 (x 2 c e g e) (x 2 d f a f))',
   },

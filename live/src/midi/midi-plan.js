@@ -776,7 +776,7 @@ export function midiPlan(ir, { vals: given = {} } = {}) {
     // A label and a trig, on the first pass.
     for (const e of t.events) {
       if (e._pass) continue;
-      if (e.cmd === "MARKER" && e.args?.id && !/^\(x \d+\)$/.test(e.args.id)) events.push({ tick: e.tick, order: ORDER.meta, bytes: meta(0x06, text(e.args.id)) });
+      if (e.cmd === "MARKER" && e.args?.id) events.push({ tick: e.tick, order: ORDER.meta, bytes: meta(0x06, text(e.args.id)) });
       if (e.cmd === "TRIG") events.push({ tick: e.tick, order: ORDER.meta, bytes: meta(0x07, text(`trig ${e.args?.code ?? 0}`)) });
     }
     tracksOut.push({

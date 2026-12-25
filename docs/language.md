@@ -90,8 +90,7 @@ monophonic event stream:
 - Non-note events pass through in tick order. A counted loop — `(x N …)` or
   `(go label N)` — on a layered channel is written out before the layers
   merge, so it plays as written (and costs its passes in the output).
-- The channel has one endless loop (`#loop … (go loop)`, an `(x …)` without a
-  count). Any layers may carry it, but they must start and end it at the same
+- The channel has one endless loop (`#loop … (go loop)`). Any layers may carry it, but they must start and end it at the same
   ticks — otherwise `E_PRIO_LAYER_LOOP`. Every layer's notes inside it repeat;
   notes past its end never play (`W_PRIO_LAYER_PAST_LOOP`).
 - A note's `:vel`, `:gate` and macros travel with it; the voice, `:pan`,
@@ -923,10 +922,9 @@ Expressions are accepted in **every value position**: an inline param write
 every number that resolves at compile time — `:oct`, `:vel`, `:shuffle`,
 `:gate-ratio`, a count (`(x N …)`, `(go label N)`, `(echo N …)`, `(delay N …)`), a
 `(trig N)` id, and the options of `def-score`, `def-se`, `def-val` and
-`def-mod`; a length position takes a length expression (§7.4). Two places
-are tokens, not values, and stay literal: the range shorthand `A..B` (write
-`:from` / `:to` for computed ends) and a bare number on `fm3-csm-rate` (a Hz
-note; `(note …)` computes one).
+`def-mod`; a length position takes a length expression (§7.4). One place
+is a token, not a value, and stays literal: the range shorthand `A..B` (write
+`:from` / `:to` for computed ends).
 
 ```lisp
 (fm1 :tl1 (+ 20 10)              ; = :tl1 30
@@ -2237,14 +2235,16 @@ the phrase.
 | `#label`       | —                      | Position label: a compile-time jump target, no stream bytes (a duplicate is `E_MARKER_DUP` unless a counted `go` closed the first; empty = `E_LABEL_EMPTY`) |
 | `(go label)`   | `JUMP {to}`            | Infinite loop back to `#label`              |
 | `(go label N)` | `LOOP_BEGIN`/`LOOP_END`| The `#label`…`go` section plays N times, then falls through |
-| `(x N body…)`  | `LOOP_BEGIN`/`LOOP_END`| Counted loop sugar                          |
-| `(x body…)`    | `JUMP` (to a label)    | Infinite loop sugar                         |
+| `(x N body…)`  | `LOOP_BEGIN`/`LOOP_END`| The body plays N times                      |
 | `(break)`      | `LOOP_BREAK`           | On the final pass of the enclosing counted loop, exit here |
 | `(trig N)`     | `TRIG {code}`          | Music→game sync point: writes id `N` to the track's status byte (`E_TRIG_ARITY`; 0..63 on MMLispDRV, `E_MMB_TRIG_ID`) |
 
+- **`(x N …)` takes its count first**: a number, a `let` name or an
+  expression. With none it is no loop (`E_LOOP_COUNT`) — a loop with no end
+  is `#label … (go label)`.
 - `#label … (go label N)` written in one form is `(x N …)` over the section
-  between, and `#label … (go label)` is `(x …)`, read as it is — its
-  `(break)`, its shuffle, what it says of a word that moves
+  between, and `#label … (go label)` is read the same way, with no count —
+  its `(break)`, its shuffle, what it says of a word that moves
   (`W_LOOP_BAKES`). The label and the `go` may live in
   different forms of the same channel too: that one is rewritten post-merge
   into the same `LOOP_BEGIN`/`LOOP_END`, a section as written. A counted `go` goes back: its count is the passes of the
@@ -2265,8 +2265,8 @@ the phrase.
   section or parametric def holding one may be written twice. Any other
   duplicate — a label an infinite `(go label)` jumps to, or one nothing
   closes — has no one place to jump to, and is `E_MARKER_DUP`.
-- **An endless loop's pass has a length.** One that takes no time — `(x)`,
-  `(x :vol 5)`, `#a (go a)` — never moves on and nothing after it plays:
+- **An endless loop's pass has a length.** One that takes no time — `#a (go a)`,
+  `#a :vol 5 (go a)` — never moves on and nothing after it plays:
   `E_LOOP_NO_LENGTH`. A counted loop of no length ends, and is fine
   (`(x 4 :tl1+ 1)`).
 - A count has no limit of the language's; MMLispDRV's stream counts to 255,
@@ -2287,7 +2287,7 @@ the phrase.
   `#label` is not re-applied on the passes that loop back.
 - **A loop's body is written once** and played N times: what the compiler
   decides in it — a note's word moving note by note (§5.4) — is the first
-  pass's on every pass. `(x …)`, or a `#label … (go label)` in one form, counted or not, over such a word says so (`W_LOOP_BAKES`);
+  pass's on every pass. `(x N …)`, or a `#label … (go label)` in one form, counted or not, over such a word says so (`W_LOOP_BAKES`);
   `for` writes passes that differ (§7.5), a slot differs at run time (§8).
 - `(break)` binds to the innermost counted loop, also from inside an infinite
   loop nested in it. With no counted loop around it there is no final pass to
@@ -2423,8 +2423,13 @@ Timer A frequency comes from exactly one source per score:
    sweeps from the rate running) on the `fm3-csm` track, or
 2. **Companion track** `fm3-csm-rate`, where note tokens convert to Hz at
    compile time. `:oct` range is 0–10 on this track only (values above are
-   clamped, `W_CSM_RATE_OCT_CLAMPED`); bare numeric atoms are raw Hz literals
-   for the range above `:oct 10`. `(glide …)` slides Hz between notes (§14).
+   clamped, `W_CSM_RATE_OCT_CLAMPED`); a number is a note too, its rate
+   in Hz — a rate between two notes, or above `:oct 10` — written, a `let`
+   name or an expression (`(* f0 2)`, `(hz a4)`, a `noise`'s one draw; §7),
+   and takes
+   what a note takes: a `~`, a tuplet's share, a word that moves note by
+   note. It has no length of its own (`:len`). `(glide …)` slides Hz between
+   notes (§14).
 
 Valid rate range: 52–53270 Hz, clamped with `W_CSM_RATE_CLAMPED`. An inline
 `:csm-rate` that is neither a number, a curve nor `none` is

@@ -391,7 +391,7 @@ function alignLayerLoops(what, head, layers, drop, diagnostics, eachOwn = false)
     }
   }
 
-  // An endless loop (the song's `#loop … (go loop)`, an (x …) without a count)
+  // An endless loop (the song's `#loop … (go loop)`)
   // is the channel's, one: layers that loop must loop over the same ticks, and
   // the merged stream keeps the highest one's MARKER and JUMP. What any layer
   // has past the jump never plays.

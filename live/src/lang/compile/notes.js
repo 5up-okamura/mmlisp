@@ -231,7 +231,7 @@ export function editableContext(state, length, note = null) {
   return {
     length, octave: state.defaultOct, sample: state.isPcmTrack ? state.pcmSampleName : null,
     slot: !!state.tuplet,
-    pitch: note == null ? null : note + state.defaultOct,
+    pitch: typeof note === "string" ? note + state.defaultOct : null, // (a rate in Hz has none)
     voice: state.isPcmTrack ? state.pcmSampleName
       : state.part?.kind === "wave" ? (state.activeMacros.WAVE ? null : state.editWaveName ?? null)
       : state.voiceName ?? (state.part?.kind === "fm" ? "init-fm" : null),
@@ -404,22 +404,10 @@ function emitNoteForTrack(
   }
 
   if (trackState.isCsmRateTrack) {
-    const pitch = csmTrackPitch(
-      trackState,
-      noteName,
-      diagnostics,
-      src,
-      trackName,
-    );
-    emitCsmRateNoteHz(
-      trackState,
-      events,
-      diagnostics,
-      src,
-      trackName,
-      csmPitchToHz(pitch),
-      lengthTicks,
-    );
+    // The rate is the note's, or the Hz written in a note's place.
+    const hz = typeof noteName === "number" ? noteName
+      : csmPitchToHz(csmTrackPitch(trackState, noteName, diagnostics, src, trackName));
+    emitCsmRateNoteHz(trackState, events, diagnostics, src, trackName, hz, lengthTicks);
     trackState.tick += lengthTicks;
     return;
   }

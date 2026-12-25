@@ -47,12 +47,18 @@ async function main() {
     // one of no length ends.
     {
       label: "an endless loop of no length",
-      src: "(fm1 c (x))\n(fm2 c (x :vol 5))\n(fm3 c #a (go a))\n(fm4 c (x (x 2 :vol 3)))",
-      expected: ["E_LOOP_NO_LENGTH", "E_LOOP_NO_LENGTH", "E_LOOP_NO_LENGTH", "E_LOOP_NO_LENGTH"],
+      src: "(fm1 c #a (go a))\n(fm2 c #a :vol 5 (go a))\n(fm3 c #a (x 2 :vol 3) (go a))",
+      expected: ["E_LOOP_NO_LENGTH", "E_LOOP_NO_LENGTH", "E_LOOP_NO_LENGTH"],
+    },
+    // (x N …) takes its count first: with none it is no loop.
+    {
+      label: "a loop with no count",
+      src: "(fm1 c (x) (x d e) (x n c) (x (note 60) c))\n(fm2 (let [n 2] (x n c) (x (+ n 1) c)))",
+      expected: ["E_LOOP_COUNT", "E_LOOP_COUNT", "E_LOOP_COUNT", "E_LOOP_COUNT"],
     },
     {
       label: "loops that move on",
-      src: "(fm1 c (x 4 :tl1+ 1) (x 4) (go b) d #b (x e))",
+      src: "(fm1 c (x 4 :tl1+ 1) (x 4) (go b) d #b #c e (go c))",
       expected: [],
     },
     {
@@ -89,6 +95,29 @@ async function main() {
       src: "(fm1 :len 4 :oct 4 (t (let [k 64] c (note k) (for [i 0..1] (if (> i 0) g _)))) g)",
       sameAs: "(fm1 :len 4 :oct 4 (t c e _ g) g)",
       expected: [],
+    },
+    // fm3-csm-rate's number is a note, its rate in Hz: what a note takes, it takes.
+    {
+      label: "a rate in Hz is a note: a tie, a tuplet's share, a word note by note",
+      src: "(fm3-csm-rate :len 4 440 ~ 880 (t 440 (t 220 880) _) :len [8 4] 440 a 440)",
+      expected: [],
+      sameAs: "(fm3-csm-rate :len 4 :oct 4 a ~ > a < (t a (t < a > > a <) _) :len [8 4] a a a)",
+    },
+    {
+      label: "a rate computed is the number written",
+      src: "(fm3-csm-rate :len 4 (let [k 200] k (* k 2) (t k (hz a4) (for [i 1..2] (* k i)))))",
+      expected: [],
+      sameAs: "(fm3-csm-rate :len 4 200 400 (t 200 440 200 400))",
+    },
+    {
+      label: "a rate that is no compile-time number",
+      src: "(def-val s 5)\n(fm3-csm-rate (+ 100 $s) (linear 100..400 :len 4))\n(fm1 (* 100 3))",
+      expected: ["E_EVAL_NOT_LOWERABLE", "E_UNKNOWN_LIST", "E_UNKNOWN_LIST"],
+    },
+    {
+      label: "a number in a tuplet is a note on fm3-csm-rate alone",
+      src: "(fm1 :len 4 (t c 440 d))",
+      expected: ["E_UNKNOWN_TUPLET_ELEM"],
     },
     {
       label: "a tuplet in a tuplet is one share, divided again",
@@ -525,7 +554,7 @@ async function main() {
     {
       // Written out under the layers, it is the first pass's label.
       label: "a label in a counted loop on a channel with :prio layers",
-      src: "(fm1 :prio 1 (x 2 #a c) (x c))\n(fm1 :prio 5 g)",
+      src: "(fm1 :prio 1 (x 2 #a c) #b c (go b))\n(fm1 :prio 5 g)",
       expected: [],
     },
     {

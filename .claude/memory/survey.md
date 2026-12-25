@@ -118,15 +118,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: Code. No score in the repo writes it; import-mucom.js writes its `#loop` and `(go loop)` in separate forms.
 - Proposal: stays unless refused — one reader here needs a rewrite across forms.
 
-### lang-forms 14 — fm3-csm-rate's numeric Hz shorthand is a second note path [convenience]
-
-- Where: live/src/lang/compile/track.js:826-847, :60
-- Rule: A note goes through one entry (emitNoteForTrack): the key-on words, ~, the tuplet's share, (x N)'s count decision.
-- Exception: On this track alone a bare number becomes a note and does not go through the entry. It does not read keyOnWords (a vector does not advance), does not take ~, a tuplet refuses a number, and `(x 440 220)` becomes a loop of 220 Hz 440 times.
-- Evidence: language.md 2274-2277 "bare numeric atoms are raw Hz literals for the range above :oct 10". Probe: `440 ~ 880` gives the "track ends" W_TIE_NOTHING, `(x 440 220)` gives LOOP_ENDx440.
-- Proposal: Send an Hz note through the note entry (pass hz to emitNoteForTrack). The collision with x's count goes away if the shorthand is dropped in favor of the equivalent of (note (hz …)). Which one needs confirming.
-- Check: Confirmed: W_TIE_NOTHING for `440 ~ 880`, LOOP_ENDx440 for `(x 440 220)`, and the tuplet's refusal. `(note 60)` goes through the note entry on this track too and becomes CSM_RATE.
-
 ### lang-forms 15 — A pitch out of range has 4 different answers [copy]
 
 - Where: live/src/lang/compile/notes.js:234-245 (E_NOTE_RANGE), :260-268 + :918-926 (W_TARGET), :897-911 (W_CSM_RATE_OCT_CLAMPED), :876-891 (W_CSM_RATE_CLAMPED), :766, live/src/lang/compile/layers.js:166
