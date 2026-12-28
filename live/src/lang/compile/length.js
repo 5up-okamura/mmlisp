@@ -188,19 +188,6 @@ export function parseRestLength(val, inheritedTicks, bpm = null) {
 //   :gate  <time>  — absolute sounding time (length / Nf / Nt token); `0` = hold.
 //   :gate-ratio <ratio> — fraction of the note length (0 <= ratio <= 1).
 //   :gate-cut <time>  — shorten: note length minus this time (key off early).
-export function parseGateFamily(keyword, val, bpm = null) {
-  if (typeof val !== "string") return null;
-  if (keyword === ":gate-ratio") {
-    const f = parseFloat(val);
-    return !isNaN(f) && f >= 0 && f <= 1 ? { type: "ratio", value: f } : null;
-  }
-  const ticks = val === "0" ? 0 : parseLengthToken(val, null, bpm);
-  if (ticks === null || ticks < 0) return null;
-  return keyword === ":gate-cut"
-    ? { type: "cut", value: ticks }
-    : { type: "ticks", value: ticks };
-}
-
 export function gateInvalid(diagnostics, keyword, raw, src, trackName) {
   pushDiag(diagnostics, "error", "E_GATE_INVALID",
     keyword === ":gate-ratio"

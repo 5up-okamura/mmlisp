@@ -173,15 +173,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: If kept, rewrite the reason from mucom to a rule of our own (for example the same "at least 1 tick" as :gate-ratio). Which one needs confirming.
 - Check: Confirmed: `:len 16 :gate-cut 8 c` is full length. language.md 353 writes it as a rule, but the only reason is the code's "as mucom's q".
 
-### lang-forms 23 — :gate-ratio has two readers [copy]
-
-- Where: live/src/lang/compile/track.js:302-309, live/src/lang/compile/length.js:191-196
-- Rule: A number is read by readConstNumber.
-- Exception: A literal is read by parseGateFamily's parseFloat; an expression and a let name by readConstNumber. `:gate-ratio 0.5abc` passes as 0.5.
-- Evidence: Confirmed by probe (gate 24).
-- Proposal: Make it the one readConstNumber. Delete parseGateFamily's ratio branch.
-- Check: Confirmed: `:gate-ratio 0.5abc` → g24.
-
 ### lang-forms 24 — A def-pcm's points have a length reader of their own [copy]
 
 - Where: live/src/lang/mmlisp2ir.js (E_SAMPLE_RANGE), live/src/lang/compile/defs.js:67, live/src/lang/compile/length.js lengthTokenSeconds

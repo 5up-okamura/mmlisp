@@ -7,7 +7,7 @@ import { wordOf, isPcmPoint } from "../../ir/words.js";
 import { compileTimeScalar, makeEvalCtx, readConstNumber, readCount, buildTempoSweep, wordSweep, isConstNumberNode, enterTrackSeeds, writeTrackSeed } from "./curves.js";
 import { pushDiag, nodeSrc, atomValue, parseNumberLike, describeNodeToken, pushUnknownDiag } from "./diag.js";
 import { opSuffix, targetDiag, canonicalTarget, isPitchWord, pcmRejectsPitch, wordLacks, takesInline, takesMacro, isListWord, isPartList, modesOf, modeWordOf, readMode, symbolsOf, macroKeyword, isBodyWord } from "./keywords.js";
-import { isPerNoteLengthAtom, isRestAtom, isNoteAtom, resolveLengthNode, parseGateFamily, gateInvalid, framesToTicks, isOctShiftAtom, isVelShiftAtom, parseRestLength, parsePerNoteLength, parseLengthToken } from "./length.js";
+import { isPerNoteLengthAtom, isRestAtom, isNoteAtom, resolveLengthNode, gateInvalid, framesToTicks, isOctShiftAtom, isVelShiftAtom, parseRestLength, parsePerNoteLength, parseLengthToken } from "./length.js";
 import { extractMacroStep, macroTargetGroup, clearMacroTarget, parseMacroSpec, macroOpOk, applyMacroEntryToState } from "./macros.js";
 import { makeShuffle, emitCsmRateEvent, isPcmModeSymbol, PCM_MODES, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote } from "./notes.js";
 import { readTapArgs, resolveTaps, tapWordOf } from "./taps.js";
@@ -386,17 +386,13 @@ export function compileChannelBody(
               if (lengths) x = resolveLengthNode(items[i], trackState, ctx, evalEnv, val, op === "+");
               else if (op) // a ratio added, or a factor: a number, said by its reader when it is none
                 x = compileTimeScalar(items[i], rawVal, op, evalEnv, val, diagnostics, trackName, nodeSrc(node), typedDefs);
-              else if (items[i]?.kind === "list" || lookupBound(evalEnv, rawVal) !== undefined) {
+              else { // a ratio written: a number, a name or an expression
                 x = readConstNumber(items[i], evalEnv, diagnostics, trackName, nodeSrc(node), typedDefs);
                 if (x === undefined) x = null; // said
-                else if (!(x >= 0 && x <= 1)) {
+                else if (x === null || !(x >= 0 && x <= 1)) {
                   gateInvalid(diagnostics, val, rawVal ?? "an expression out of range", nodeSrc(node), trackName);
                   x = null;
                 }
-              } else {
-                const g = parseGateFamily(val, rawVal, trackState.currentTempo);
-                if (g === null) gateInvalid(diagnostics, val, rawVal, nodeSrc(node), trackName);
-                x = g?.value ?? null;
               }
               if (x === null || Number.isNaN(x)) break;
               const moves = isMoving(trackState, word);

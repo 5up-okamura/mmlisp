@@ -402,6 +402,13 @@ async function main() {
         "(fm2 :len 16 (delay 2 :vel+ -3 :semi+ 7 :time 16) c (delay :vel none) c (delay :semi none) c (delay :gate none) c)",
       expected: ["E_DELAY_TARGET", "E_DELAY_TARGET", "E_DELAY_TARGET"],
     },
+    // :gate-ratio is a number as any other: read by the one reader, so
+    // trailing junk is not a number.
+    {
+      label: ":gate-ratio reads a number, a name or an expression",
+      src: "(fm1 :gate-ratio 0.5 c :gate-ratio .25 c (let [r 0.25] :gate-ratio r c :gate-ratio (* r 2) c))\n(fm2 :gate-ratio 0.5abc c)",
+      expected: ["E_GATE_INVALID"],
+    },
     {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +
