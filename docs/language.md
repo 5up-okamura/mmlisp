@@ -507,7 +507,9 @@ An inline `:keyword` that is neither a known directive nor a hardware param
 target (a typo, or the head option `:prio` used mid-body) is rejected
 with `E_UNKNOWN_KEYWORD` rather than silently dropped. A word has the one
 spelling written here: `:VOL`, or the IR's name for a target (`:note-pitch`,
-`:fm-tl1`), is not one.
+`:fm-tl1`), is not one. A keyword a body ends on has no value to hold
+(`E_PARAM_VALUE`), as a macro's target with none after it has none
+(`E_MACRO_VALUE_INVALID`).
 
 ### 5.2 Shuffle
 

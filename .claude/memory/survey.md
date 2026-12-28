@@ -363,22 +363,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: Have the part return "the :mode macro's target" (parts.js). track.js only looks it up.
 - Check: Confirmed in the code (track.js:1351-1354). The probe got pc88's channel name wrong, so it was not confirmed by running.
 
-### lang-forms M1 — Some forms say a missing value or argument and some stay silent [unbuilt]
-
-- Where: live/src/lang/compile/track.js:175 (a trailing keyword), :1418 ((macro :vel)), :1438 ((param-set … :tl2)), :1306 ((glide c 8 9 9))
-- Rule: A form checks its number of arguments (E_GO_ARITY, E_BREAK_ARITY, E_TRIG_ARITY, the taps' "needs a value after").
-- Exception: A `:vel` / `:len` at the end of the body (no value), `(macro :vel)`, the tail of `(param-set :tl1 10 :tl2)`, and the extras of `(glide c 8 9 9)` are dropped with no diagnostic.
-- Evidence: Probes: `(fm1 c :vel)`, `(fm1 :len)`, `(fm1 (macro :vel) c)`, `(fm1 (param-set :tl1 10 :tl2) c)`, `(fm1 c (glide c 8 9 9) d)` all have no diagnostic.
-- Proposal: Build the missing half: a keyword with no value and leftover arguments are said (for the keyword in one place, the else at track.js:175).
-
-### lang-forms M3 — A ~ with no partner is warned about and dropped (W_TIE_NOTHING) [convenience]
-
-- Where: live/src/lang/compile/track.js:734-742, :771-773, :1619-1624, live/src/lang/mmlisp2ir.js:584
-- Rule: A flow form with no partner is an error (E_JUMP_UNRESOLVED).
-- Exception: A ~ with no note before it, and a ~ before a rest or the end of the track, are dropped with a warning, and the next note retriggers. The same "warn and drop" as W_BREAK_OUTSIDE_LOOP.
-- Evidence: language.md 204-206 states it as the current spec. Probe: `c _ (echo 1 :vel+ -1) ~ d` gives W_TIE_NOTHING.
-- Proposal: Decide it together with the (break) matter: make one answer for a form with no partner (an error, or warn and drop).
-
 ### lang-forms M4 — A duplicate label is allowed only "after a counted go has closed it" [convenience]
 
 - Where: live/src/lang/compile/layers.js:441-463 (MARKER turned into LOOP_BEGIN), :491-503

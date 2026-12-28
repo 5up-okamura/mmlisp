@@ -471,6 +471,13 @@ async function main() {
         "(fm3-csm init-fm c)\n(fm3-csm-rate c (glide 440 8) e (glide a4 8) c (glide (* 2 220) 8) e)",
       expected: ["E_GLIDE_ARGS", "E_GLIDE_ARGS", "E_GLIDE_ARGS"],
     },
+    // A keyword with nothing after it has no value to hold: at a body's end
+    // (a loop's and a let's too) and in a macro.
+    {
+      label: "a keyword with no value",
+      src: "(fm1 c :vel)\n(fm2 :len)\n(fm3 (x 2 c :tl1) (let [n 2] c :oct) d)\n(fm4 (macro :vel) c (macro [:tl1 :tl2]) c)",
+      expected: ["E_PARAM_VALUE", "E_PARAM_VALUE", "E_PARAM_VALUE", "E_PARAM_VALUE", "E_MACRO_VALUE_INVALID", "E_MACRO_VALUE_INVALID"],
+    },
     {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +

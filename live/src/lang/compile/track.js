@@ -766,7 +766,8 @@ export function compileChannelBody(
             }
           }
           i++;
-        }
+        } else // the body ends on the keyword: nothing for it to hold
+          pushDiag(diagnostics, "error", "E_PARAM_VALUE", `${val} has no value`, nodeSrc(node), trackName);
         continue;
       }
 
@@ -1492,7 +1493,11 @@ export function compileChannelBody(
                 }
               }
               j += 2;
-            } else j++;
+            } else {
+              pushDiag(diagnostics, "error", "E_MACRO_VALUE_INVALID",
+                `(macro …): ${sym ?? "the target group"} has no value`, nodeSrc(rest[j]), trackName);
+              j++;
+            }
           } else if (rest[j].kind === "list" && atomValue(rest[j].items?.[0]) === "macro") {
             applyMacroForm(rest[j]);
             j++;
