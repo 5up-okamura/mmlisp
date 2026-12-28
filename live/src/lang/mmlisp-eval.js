@@ -295,7 +295,7 @@ function rtAppend(chain, term) {
 
 function rtMulval(chain, ref, ctx) {
   if (ctx.i16)
-    throw NOT_LOWERABLE("multiply by a $value on an i16 target (NOTE_PITCH) is not sign-correct");
+    throw NOT_LOWERABLE(`multiply by a $value on ${ctx.i16} is not sign-correct: its value is a signed 16-bit one`);
   return new Runtime([...chain.steps, { op: "mulval", ref }]);
 }
 

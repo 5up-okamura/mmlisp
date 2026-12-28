@@ -166,7 +166,7 @@ function resolveValRef(raw, vals, diagnostics, trackName, src) {
 export function valueCtx(target, vals, diagnostics, trackName, src, typedDefs = null) {
   return {
     ...makeEvalCtx(diagnostics, trackName, src, typedDefs),
-    i16: !!wordOf(target)?.i16,
+    i16: wordOf(target)?.i16 ? wordOf(target).kw : null, // the word, where a slot's value is a signed 16-bit one
     isSelf: (name) => target != null && (canonicalTarget(":" + name) === target ||
       (vals?.has(name) && `VAL${vals.get(name).slot}` === target)),
     resolveSlot: (raw) => resolveValRef(raw, vals, diagnostics, trackName, src),

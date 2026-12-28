@@ -421,6 +421,13 @@ async function main() {
       src: "(def-score :pcm-voices 5)\n(fm1 c)",
       expected: ["E_PCM_VOICES"],
     },
+    // × $slot is refused on the words whose value is a signed 16-bit one
+    // (ir/words.js `i16`): :pitch, :semi, :snap. Any other word takes it.
+    {
+      label: "× $slot on the signed 16-bit words",
+      src: "(def-val d 5)\n(fm1 :pitch* $d :semi (* $d $d) :snap (* $d $d) :tl1 (* $d $d) c)\n(noise :noise-rate (* $d $d) c)",
+      expected: ["E_EVAL_NOT_LOWERABLE", "E_EVAL_NOT_LOWERABLE", "E_EVAL_NOT_LOWERABLE"],
+    },
     {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +

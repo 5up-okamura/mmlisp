@@ -490,15 +490,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: Keep. If the owner wants the 12-03 ruling applied uniformly, the missing half is a preview-side evaluator of the chain's superset — not proposed.
 - Check: Probe confirms the same E_EVAL_NOT_LOWERABLE under :target pc88.
 
-### lang-values 8 — language.md names TEMPO_SCALE as an i16 target; the code says SNAP [copy ✗]
-
-- Where: docs/language.md:955 vs live/src/ir/words.js (`i16`: NOTE_PITCH, NOTE_SEMI, SNAP)
-- Rule: × $slot is refused on i16 targets.
-- Exception: Doc and code list different targets; TEMPO_SCALE does not occur in live/src/lang.
-- Evidence: grep TEMPO_SCALE live/src/lang → none.
-- Proposal: Fix the doc line to the table's i16 words.
-- Check: The mismatch holds, the purpose does not. TEMPO_SCALE is not a leftover: it is a reserved i16 target of the format (docs/mmb.md:194, docs/opcodes.md:344 and 415, live/src/driver/mmb.js:246-249 WIDE_TARGET_IDS). language.md:955 copied that list without SNAP. The i16 set is written twice (mmb.js WIDE_TARGET_IDS, the format's, and the table's `i16`).
-
 ### lang-values 9 — W_EVAL_CHAIN_LONG [driver-load]
 
 - Where: live/src/lang/compile/params.js:99-102

@@ -1015,8 +1015,8 @@ Not every shape lowers to this accumulator form (`E_EVAL_NOT_LOWERABLE`, the
 honest list): subtract-from / divide-by a slot and subtracting a slot (no
 `SUB_VAL` opcode — invert the slot's range instead); a product or sum of **two**
 runtime sub-expressions (needs a scratch slot — not built yet); multiply by a
-negative constant (`PARAM_MUL` is unsigned); and `× $slot` on an i16 target
-(`NOTE_PITCH` / `TEMPO_SCALE`). A chain over ~6 register writes warns
+negative constant (`PARAM_MUL` is unsigned); and `× $slot` on a word whose
+value is a signed 16-bit one (`:pitch`, `:semi`, `:snap`). A chain over ~6 register writes warns
 `W_EVAL_CHAIN_LONG` — each op writes the register (intermediate values reach the
 chip within the same frame; a later batched flush collapses them).
 
