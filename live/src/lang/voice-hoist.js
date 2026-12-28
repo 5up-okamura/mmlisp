@@ -40,12 +40,11 @@
 // The IR preview and the driver both play the moved stream, so what the
 // editor plays is still what the driver plays (driver.md §14.3).
 // ---------------------------------------------------------------------------
-import { targetProfile } from "../machine/targets.js";
-
-// The tracks the pass moves: the Mega Drive's FM channels. It is the
-// driver's (its wire); a VGM target writes a voice at its note (mmlisp2ir.js).
-const FM_CHANNELS = new Set(targetProfile("md").headsOfKind("fm"));
 import { expandLoops } from "../ir/timing.js";
+
+// The tracks the pass moves are the target's FM channels, which its caller
+// names (`fmHeads`): the pass is the driver's (its wire), and a VGM target
+// writes a voice at its note (mmlisp2ir.js).
 
 // A voice: what a `def-fm` compiles to. Its presence is what moves a gap.
 export const VOICE_TARGETS = new Set([
@@ -164,8 +163,9 @@ function peelLoopRest(out, e) {
  * REST begins — never in the same tick as a key-off it would precede.
  */
 export function hoistVoiceChanges(tracks, {
-  ppqn = 96, restFrames = 4, noteFrames = 2, cutTail = false,
+  fmHeads = [], ppqn = 96, restFrames = 4, noteFrames = 2, cutTail = false,
 } = {}) {
+  const FM_CHANNELS = new Set(fmHeads);
   const tpf = maxTicksPerFrame(tracks, ppqn);
   const G = Math.ceil(tpf); // one frame in ticks, on either standard
   const restTicks = Math.ceil(restFrames * tpf), noteTicks = Math.ceil(noteFrames * tpf);
@@ -289,7 +289,7 @@ export function hoistVoiceChanges(tracks, {
     }
     track.events = out;
   }
-  spreadVoices(tracks, placements, G, stats);
+  spreadVoices(tracks, placements, G, stats, FM_CHANNELS);
   return stats;
 }
 
@@ -300,7 +300,7 @@ export function hoistVoiceChanges(tracks, {
  * Looked at on the expanded timeline, so a voice inside a loop is checked at
  * each of its repeats, against every track's key-ons at theirs.
  */
-function spreadVoices(tracks, placements, G, stats) {
+function spreadVoices(tracks, placements, G, stats, FM_CHANNELS) {
   const keyOns = [], at = new Map();
   for (const t of tracks) {
     if (t.se) continue;

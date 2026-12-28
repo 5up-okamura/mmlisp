@@ -18,8 +18,11 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { compileMMLisp } from "../../live/src/lang/mmlisp2ir.js";
 import { hoistVoiceChanges, VOICE_TARGETS } from "../../live/src/lang/voice-hoist.js";
+import { targetProfile } from "../../live/src/machine/targets.js";
 import { IRPlayer } from "../../live/src/player/ir-player.js";
 
+// The channels the pass moves: the driver's machine's FM ones, as the compiler hands them.
+const FM_HEADS = targetProfile("md").headsOfKind("fm");
 const expand = (events) => new IRPlayer(() => {})._expandLoops(events);
 const onsets = (events) => expand(events).filter((e) => e.cmd === "NOTE_ON" || e.cmd === "PCM_NOTE_ON")
   .map((e) => `${e.tick}:${e.args.pitch}`).join(" ");
@@ -57,7 +60,7 @@ for (const f of files) {
     b = compileMMLisp(src, f, {});
   } catch { continue; }
   if (a.diagnostics.some((d) => d.severity === "error")) continue;
-  const st = hoistVoiceChanges(structuredClone(a.ir.tracks), { ppqn: 96 });
+  const st = hoistVoiceChanges(structuredClone(a.ir.tracks), { ppqn: 96, fmHeads: FM_HEADS });
   if (st.moved) { scores++; moved += st.moved; spread += st.spread; }
   const G = frameTicks(a.ir.tracks);
   a.ir.tracks.forEach((ta, i) => {
@@ -76,7 +79,7 @@ for (const f of files) {
   });
 }
 const fx = compileMMLisp(readFileSync("tests/m4-voice-hoist.mmlisp", "utf8"), "m4-voice-hoist.mmlisp", { voiceHoist: false });
-const st = hoistVoiceChanges(fx.ir.tracks, { ppqn: 96 });
+const st = hoistVoiceChanges(fx.ir.tracks, { ppqn: 96, fmHeads: FM_HEADS });
 assert.deepEqual(st, { moved: 14, stayed: 0, spread: 2 }, "m4-voice-hoist: each case moves, the three before 384 spread");
 // SPREAD: the fixture's three voices before the beat at 384 (fm1, fm2 after a
 // rest, fm3 written before its rest) land on three different frames.

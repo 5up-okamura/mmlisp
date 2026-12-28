@@ -394,15 +394,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: Decide which: (a) the rule is 'a def-fm burst moves' — key the pass on the burst (the compiler already tags it `_voiceSet`, voices.js:44) so a lone word stays at its note; or (b) the rule is 'any FM register write before a note moves' — then say so in language.md §9. (a) is the documented rule.
 - Check: Confirmed on HEAD: `(fm1 :len 4 c c :tl1 20 c)` on md gives NOTE_ON 88, REST 1, PARAM_SET FM_TL1 @185, REST 7. `:ams 2` alone does the same. Sharper edges: only a PARAM_SET triggers it — a lone `:tl1+ 2`, `:tl1 $d` or `:tl1 (linear …)` leaves the note whole, as do a lone `:vel1` and `:vel`/`:pan`. So the trigger is 'a plain number on an OPN voice register', which no doc states (language.md:1276-1308 speaks of a voice only). The same score on x68k is untouched.
 
-### lang-values 2 — voice-hoist names md's FM heads; the gate is already target.driver [driver-load]
-
-- Where: live/src/lang/voice-hoist.js:47 (FM_CHANNELS = targetProfile('md').headsOfKind('fm'));  call site live/src/lang/mmlisp2ir.js:802
-- Rule: The pass runs where a driver has a wire (target.driver).
-- Exception: The pass states the same fact a second time as the literal 'md'. Today only md has driver:'mmlispdrv' (every other target driver:null), so fm1–fm8 on x68k, fm1–6 on pc88, fm1–9 on msx are never hoisted: a voice is written at its note there (language.md §9 'Every other target is a VGM one, with no wire'). A second driver target would pass the gate and move nothing.
-- Evidence: voice-hoist.js:45-47 comment 'It is the driver's (its wire)'; mmlisp2ir.js:797-803; machine/targets/*.js driver fields; language.md §9.
-- Proposal: Keep the pass; one owner for the gate: pass the compile's target in (hoistVoiceChanges(tracks,{fmHeads: target.headsOfKind('fm')})) and drop the 'md' literal and the targetProfile import from lang/.
-- Check: Meets a standing ruling: .claude/memory/targets.md:17 'The voice hoist is the driver's alone (target.driver)'. One detail is off: FM_CHANNELS is a set of head names, so a second driver target would have its fm1–fm6 moved (same names) and fm7/fm8 not — not 'move nothing'. VOICE_TARGETS (voice-hoist.js:51-55) is OPN-only as well, so the pass names md twice.
-
 ### lang-values 3 — The hoist is the md target's, not the driver export's: every reader of an md IR gets the moved stream unless it opts out [driver-load]
 
 - Where: live/src/lang/mmlisp2ir.js:802;  opt-outs: midi/midi-plan.js:65, editor/edit-tools.js:275, tools/scripts/check-snapshot.mjs:76, check-export-midi/gm-output/midi-out
