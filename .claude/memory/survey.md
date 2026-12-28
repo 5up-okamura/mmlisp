@@ -274,7 +274,7 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Rule: Everything inside a form is body.
 - Exception: :prio alone must come right after the channel name, and any other position is E_UNKNOWN_KEYWORD. A def-se part does not take :prio.
 - Evidence: language.md 336-343 "It picks the layer the form belongs to, so it must come right after the channel name".
-- Proposal: Keep (the timeline has to be decided before the body). Send its value through the shared number reader.
+- Proposal: Keep (the timeline has to be decided before the body).
 - Check: Confirmed that `:prio 2` inside a def-se part is E_UNKNOWN_KEYWORD.
 
 ### lang-forms 36 — FM3 / CSM are flags from the channel name, outside the parts model [chip]

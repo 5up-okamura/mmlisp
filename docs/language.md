@@ -342,8 +342,8 @@ of the same channel. Defaults:
 
 `:prio` is the one head option. It picks the layer the form belongs to (§1),
 so it must come right after the channel name; anywhere else it is
-`E_UNKNOWN_KEYWORD`, and a value that is not a non-negative integer is
-`E_PRIO_INVALID`. Everything after it is body — `:oct`,
+`E_UNKNOWN_KEYWORD`, and a value that is not a non-negative integer — a
+number or an expression of numbers (§7.1) — is `E_PRIO_INVALID`. Everything after it is body — `:oct`,
 `:len`, `:shuffle` and the rest at the start of a form are ordinary body
 keywords at the form's first tick.
 

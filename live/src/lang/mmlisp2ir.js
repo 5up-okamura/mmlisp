@@ -15,9 +15,9 @@ import { opllRomVoices } from "../machine/chips/ym2413.js";
 import { parse } from "./mmlisp-parser.js";
 import { WAVE } from "../ir/ranges.js";
 import { expandLoops, songTempo, FRAME_HZ_NTSC, FRAME_HZ_PAL } from "../ir/timing.js";
-import { resetDrawStreams, enterScoreSeeds, buildTempoSweep, parseCurveSpec } from "./compile/curves.js";
+import { resetDrawStreams, enterScoreSeeds, buildTempoSweep, parseCurveSpec, readConstNumber } from "./compile/curves.js";
 import { collectDefs, resolveSampleExtends, parseSampleDef, resolveSampleEffects, SE_FORBIDDEN_TARGETS } from "./compile/defs.js";
-import { nodeSrc, atomValue, parseNumberLike, pushDiag, parseIntLike } from "./compile/diag.js";
+import { nodeSrc, atomValue, parseNumberLike, pushDiag } from "./compile/diag.js";
 import { expandRoots, refuseDefCycles } from "./compile/expand.js";
 import { resolveImports, dirnamePosix, normalizePathSeparators, overlayDefs, IMPORT_DEF_KINDS, isAbsolutePath, resolveSamplePath } from "./compile/imports.js";
 import { writesVelSens, targetDiag, keywordOf } from "./compile/keywords.js";
@@ -521,9 +521,10 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
     let i = 1;
     let prio = 8;
     if (atomValue(node.items[i]) === ":prio" && i + 1 < node.items.length) {
-      const v = parseIntLike(atomValue(node.items[i + 1]));
-      if (v !== null && v >= 0) prio = v;
-      else
+      // A number as anywhere (§7.1): written, or an expression of numbers.
+      const v = readConstNumber(node.items[i + 1], null, diagnostics, head, nodeSrc(node.items[i]));
+      if (Number.isInteger(v) && v >= 0) prio = v;
+      else if (v !== undefined) // not what the evaluator has already said
         pushDiag(diagnostics, "error", "E_PRIO_INVALID",
           `:prio takes a non-negative integer, not ${atomValue(node.items[i + 1]) ?? "a list"}`,
           nodeSrc(node.items[i]), head);

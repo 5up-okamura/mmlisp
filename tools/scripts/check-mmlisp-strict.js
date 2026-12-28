@@ -455,6 +455,12 @@ async function main() {
       src: "(import \"a.mmlisp\" :ovr)\n(import \"b.mmlisp\" :fx)\n(fm1 c)",
       expected: ["E_IMPORT_OPTION", "E_IMPORT_OPTION", "E_IMPORT_NOT_FOUND", "E_IMPORT_NOT_FOUND"],
     },
+    // :prio's value is a number as anywhere: written or computed.
+    {
+      label: ":prio takes a number or an expression",
+      src: "(fm1 :prio (+ 1 1) c)\n(fm1 :prio 3 e)\n(fm2 :prio 2.5 c)\n(fm3 :prio [1 2] c)",
+      expected: ["E_PRIO_INVALID", "E_PRIO_INVALID"],
+    },
     {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +
