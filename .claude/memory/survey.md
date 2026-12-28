@@ -146,15 +146,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Found 2026-12-13: the other four tap words change the copied note's own values (vel, pitch, gate: layers.js expandTrackDelays) and leave the channel as it was; :pan alone writes the channel. It can be written back because no voice holds a pan (`:pan` in a def-fm is E_VOICE_PARAM), so the track's pan is centre until it writes one. A word of a part with no voice (a PSG's `:mode` …) might be followed the same way — not tried; an FM word cannot (see language-open.md).
 - Check: Stated as the current spec in language.md 2076-2084. needsCount applies only to a single-value :pan (`:pan right`); a vector :pan carries the count itself (`(delay :time 8 :pan [left right])` passes).
 
-### lang-forms 19 — The keyword regex of (delay :word none) is a copy of TAP_WORDS [copy]
-
-- Where: live/src/lang/compile/track.js:1221
-- Rule: The tap words are the one table TAP_WORDS (taps.js:19).
-- Exception: Only when clearing, a separate regex `/^:(vel[+*]?|semi\+?|gate\*?|pan)$/` is used, and spellings not in the table (:vel, :semi, :gate) pass too.
-- Evidence: Code. language.md writes both spellings, `(delay :vel none)` and `(delay :semi+ none)`.
-- Proposal: Put the owner in taps.js and derive it from the table. Decide on one spelling.
-- Check: Confirmed that `(delay :vel none)`, `:semi none`, `:gate none`, `:vel+ none`, `:gate* none` all pass with no diagnostic.
-
 ### lang-forms 20 — The left note of a slur ignores the gate [convenience]
 
 - Where: live/src/lang/compile/notes.js:309-316

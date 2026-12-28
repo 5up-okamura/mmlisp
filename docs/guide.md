@@ -802,7 +802,7 @@ velocity that note carries.
 - `:time T` — tap spacing (length token).
 
 `(delay ...)` is **sticky** track state that applies to following notes;
-`(delay none)` clears it, `(delay :vel none)` clears one target. Delay is an
+`(delay none)` clears it, `(delay :vel+ none)` clears one word. Delay is an
 **overlay** that fills gaps — it does **not** lengthen the phrase.
 
 ```lisp

@@ -25,6 +25,12 @@ const TAP_WORDS = {
 };
 const OPTIONS = { echo: new Set([":back"]), delay: new Set([":time"]) };
 
+/** A tap word as a form takes it (its entry), or null: `:pan` is a delay's alone. */
+export const tapWordOf = (form, kw) => {
+  const w = Object.hasOwn(TAP_WORDS, kw ?? "") ? TAP_WORDS[kw] : null;
+  return w && (form === "delay" || !w.delayOnly) ? w : null;
+};
+
 const wordsFor = (form) =>
   Object.keys(TAP_WORDS).filter((k) => form === "delay" || !TAP_WORDS[k].delayOnly).join(" ");
 
@@ -52,8 +58,8 @@ export function readTapArgs(form, items, env, ctx, diagnostics, trackName, src, 
       optNodes[kw] = items[j + 1];
       continue;
     }
-    const w = TAP_WORDS[kw];
-    if (!w || (w.delayOnly && form !== "delay"))
+    const w = tapWordOf(form, kw);
+    if (!w)
       return fail("TARGET", `(${form} …) writes ${wordsFor(form)} per tap, not ${kw ?? "nothing"}`);
     if (words[w.word]) return fail("ARGS", `(${form} …) writes ${w.word === "vel" ? ":vel+ or :vel*" : kw} once`);
     const vNode = items[j + 1];

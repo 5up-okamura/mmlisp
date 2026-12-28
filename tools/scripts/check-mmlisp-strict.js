@@ -394,6 +394,14 @@ async function main() {
         "(delay :pan none) c (delay none) c e (echo 2 :vel+ -2 :semi+ 7))",
       expected: [],
     },
+    // A word of a delay is cleared by its spelling in the tap table; :vel+
+    // and :vel* are one word.
+    {
+      label: "(delay :word none) takes a tap word as written",
+      src: "(fm1 :len 16 (delay 2 :vel* 0.5 :semi+ 7 :gate* 0.5 :time 16) c (delay :vel+ none) c (delay :gate* none) c (delay :semi+ none) c)\n" +
+        "(fm2 :len 16 (delay 2 :vel+ -3 :semi+ 7 :time 16) c (delay :vel none) c (delay :semi none) c (delay :gate none) c)",
+      expected: ["E_DELAY_TARGET", "E_DELAY_TARGET", "E_DELAY_TARGET"],
+    },
     {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +

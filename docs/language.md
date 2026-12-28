@@ -885,7 +885,7 @@ divide with a fraction (`:vel* 0.5`).
 - Echo/delay taps are always relative, so the keyword is `:vel+` or `:vel*`
   and its value is the per-tap change (§12); bare `:vel` is
   `E_ECHO_TARGET` / `E_DELAY_TARGET` (the clear forms `(delay none)` /
-  `(delay :vel none)` excepted).
+  `(delay :vel+ none)` excepted).
 
 ### 7.1 Compile-time expressions
 
@@ -2171,7 +2171,7 @@ operator alone, as the written note does.
 ```text
 (delay [N] :vel+|:vel* V :time T)
 (delay none)          ; clear
-(delay :vel none)     ; clear one target
+(delay :vel+ none)    ; clear one word
 ```
 
 Sticky track state: every following note emits echo copies at `+k·:time`, an
@@ -2197,7 +2197,9 @@ the phrase.
   channel with no pan is `E_UNSUPPORTED_TARGET`. A loop's end between the
   tap and the next note takes the write-back, so every pass starts with the
   track's pan.
-- `(delay :semi+ none)` clears one word, `(delay none)` all of them.
+- `(delay :semi+ none)` clears one word, written as the tap word is
+  (`:vel+` and `:vel*` are one word; a spelling that is not a tap word is
+  `E_DELAY_TARGET`), `(delay none)` all of them.
 - Echoes are generated from the original note only — no feedback recursion.
   Cross-channel delay is out of scope: `def` the phrase and replay it on
   another channel.

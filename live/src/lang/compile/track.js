@@ -10,7 +10,7 @@ import { opSuffix, targetDiag, canonicalTarget, isPitchWord, pcmRejectsPitch, wo
 import { isPerNoteLengthAtom, isRestAtom, isNoteAtom, resolveLengthNode, parseGateFamily, gateInvalid, framesToTicks, isOctShiftAtom, isVelShiftAtom, parseRestLength, parsePerNoteLength, parseLengthToken } from "./length.js";
 import { extractMacroStep, macroTargetGroup, clearMacroTarget, parseMacroSpec, macroOpOk, applyMacroEntryToState } from "./macros.js";
 import { makeShuffle, emitCsmRateEvent, isPcmModeSymbol, PCM_MODES, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote } from "./notes.js";
-import { readTapArgs, resolveTaps } from "./taps.js";
+import { readTapArgs, resolveTaps, tapWordOf } from "./taps.js";
 import { warnEnvLevel, readValue, valueCtx, writeSnap, writeLfoTable, writePcmPoint, writeParam, semiAsPitch } from "./params.js";
 import { emitWave, waveExpr, waveLeaf, warnWaveLen, waveIndexOf, emitVoice } from "./voices.js";
 import { makeEnv, evalScalarValue, lookupBound, readsSlot, evalLet, evalFor, evalIf } from "../mmlisp-eval.js";
@@ -1257,18 +1257,19 @@ export function compileChannelBody(
       // (echo 1 :vel+ -n2 :back n1).
       // Delay: (delay [N] :vel+|:vel* V :time T) — sticky; every following
       // note gets taps overlaid at +k·T (expandTrackDelays); (delay none) and
-      // (delay :vel none) clear it. Both read V the same way (readTapArgs).
+      // (delay :vel+ none) clear it. Both read V the same way (readTapArgs).
       if (head === "echo" || head === "delay") {
         const items = node.items.filter((n) => n.kind !== "comment");
         const isDelay = head === "delay";
-        // (delay none) ends it; (delay :semi+ none) one word of it.
-        const clearWord = /^:(vel[+*]?|semi\+?|gate\*?|pan)$/.exec(atomValue(items[1]) ?? "");
-        if (isDelay && (atomValue(items[1]) === "none" || (clearWord && atomValue(items[2]) === "none"))) {
+        // (delay none) ends it; (delay :semi+ none) one word of it, a tap
+        // word as it is written (any other is readTapArgs's to refuse).
+        const clearWord = isDelay && atomValue(items[2]) === "none" ? tapWordOf(head, atomValue(items[1])) : null;
+        if (isDelay && (atomValue(items[1]) === "none" || clearWord)) {
           // A spec is a value: the word is left out of a new one.
           let words = trackState.delaySpec?.words;
           if (clearWord && words) {
             words = { ...words };
-            delete words[clearWord[1].replace(/[+*]$/, "")];
+            delete words[clearWord.word];
             trackState.delaySpec = { ...trackState.delaySpec, words };
           }
           // A :pan left alone has no count of its own: the delay ends, said.
