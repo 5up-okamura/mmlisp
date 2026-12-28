@@ -90,11 +90,6 @@ export function expandNode(node, defs, paramDefs, depth, diagnostics) {
       expandNode(substituteParams(n, paramMap), defs, paramDefs, depth + 1, diagnostics),
     );
   }
-  if (head && defs.has(head) && node.items.length === 1)
-    return defs
-      .get(head)
-      .flatMap((n) => expandNode(n, defs, paramDefs, depth + 1, diagnostics));
-
   // An `if`'s branch is one item: a snippet that expands to several stays one
   // branch, wrapped in an empty `let` (which compiles in place), so the else
   // is still the item after it.

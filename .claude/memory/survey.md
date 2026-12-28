@@ -356,15 +356,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: Detect the cycle itself with a stack of the names being expanded. The depth limit becomes unnecessary.
 - Check: Addition: a def that refers to itself twice (`(def rr c rr rr)`) expands 2^16 times before stopping (measured 610 ms). With 3 references it is 3^16 and in effect hangs. Detecting the cycle is not just tidying but also a bug fix.
 
-### lang-forms 46 — `(name)` also passes as a call of a def with no arguments [unclear]
-
-- Where: live/src/lang/compile/expand.js:93-96
-- Rule: A def is written as a bare name, and with arguments as (name arg…) (language.md §9, §9.1).
-- Exception: A 1-element list `(riff)` expands the same as a bare `riff` (2 spellings).
-- Evidence: Code. No description of this spelling was found in language.md §9.1.
-- Proposal: Grepping for `(name)` in the scores, snippets and importer output decides it. If there is none, delete the branch.
-- Check: Confirmed that `(riff)` and `riff` expand the same. language.md §9.1 writes only `(name arg…)`. The uses were not grepped.
-
 ### lang-forms 47 — A let / for name cannot shadow a def (E_LET_SHADOWS_DEF) [convenience]
 
 - Where: live/src/lang/compile/expand.js:114-132

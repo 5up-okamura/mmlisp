@@ -428,6 +428,13 @@ async function main() {
       src: "(def-val d 5)\n(fm1 :pitch* $d :semi (* $d $d) :snap (* $d $d) :tl1 (* $d $d) c)\n(noise :noise-rate (* $d $d) c)",
       expected: ["E_EVAL_NOT_LOWERABLE", "E_EVAL_NOT_LOWERABLE", "E_EVAL_NOT_LOWERABLE"],
     },
+    // A def with no parameters is its bare name; a list is a call of a def
+    // that has them (language.md §9.1).
+    {
+      label: "a def with no parameters is written bare",
+      src: "(def riff c e g)\n(def (up n) c e n)\n(fm1 riff (up g))\n(fm2 (riff))",
+      expected: ["E_UNKNOWN_LIST"],
+    },
     {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +
