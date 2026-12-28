@@ -552,15 +552,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: Fold into the rule 'a number is a one-step signal', or keep and say why in the doc.
 - Check: language.md:815-817 states it without a reason.
 
-### lang-values 16 — Scaled macro: no further arithmetic; depth is the slot's low byte [driver-load]
-
-- Where: live/src/lang/mmlisp-eval.js:112-114;  live/src/ir/curves.js:417-425
-- Rule: `* $slot` is ×slot/256 (PARAM_MUL: 256 = ×1).
-- Exception: As a macro's depth the slot is & 0xff — 256 is ×0, not ×1 — and `(+ (* sig $d) 10)` is not lowerable.
-- Evidence: ir/curves.js:417 'as mmlispseq.c scale_macro_sample does'; language-open.md 'Macro-curve $slot params stay baked on MMB … reopen as an offset slot on the scaled-macro mechanism' (decided). language.md:945 says the depth slot 'reads the /256 too', which hides the 256→0 difference.
-- Proposal: Keep (decided). Fix language.md:945's wording so the low-byte wrap is stated once.
-- Check: The doc does state the wrap once: language.md:806 'The slot is a 0..255 depth (its low byte; 255 ≈ full, 0 = off)'. Only the cross-reference at :945 and the '256 = ×1' example at :1128 sit beside it without the caveat.
-
 ### lang-values 17 — An undefined `$name` is caught only on an inline word [unbuilt]
 
 - Where: live/src/lang/compile/params.js:66-79 (resolveValRef → E_VAL_UNDEFINED) vs macros.js:514, curves.js:176,247-248 (resolveSlot: raw.slice(1), no check)

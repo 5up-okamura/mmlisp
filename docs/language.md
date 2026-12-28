@@ -1006,8 +1006,9 @@ the driver each time the write fires:
 - **Terms**: `+ const` → `PARAM_ADD`; `+ $slot` → `PARAM_ADD` (slot); `× const`
   → `PARAM_MUL`; `× $slot` → `PARAM_MUL` (slot). A multiply is unsigned 8.8:
   a constant factor is kept to 1/256, and a slot **is** the 8.8 factor —
-  `256` is ×1, `128` ×½, `512` ×2 (the /256 a scaled macro's depth slot reads
-  too) — and the product drops its fraction. Constant sub-trees fold first
+  `256` is ×1, `128` ×½, `512` ×2 — and the product drops its fraction. (A
+  scaled macro's depth is a /256 too, but of the slot's low byte: 255 is its
+  most and 256 reads as 0, §10.) Constant sub-trees fold first
   (any builtin or `let` name), and a variadic `(+ a b c)` chains as
   `(+ (+ a b) c)`.
 
@@ -1190,7 +1191,7 @@ parameter, by name.
 
 ```lisp
 (def-val level 20 0..40 :step 2 :public)
-(def-val gain 128 0..256 :public)   ; a factor: 256 = ×1
+(def-val gain 128 0..256 :public)   ; a factor: 256 = ×1 (a macro's depth is 0..255, §10)
 (def-val swell 0)                   ; the score's own
 
 (fm1 :tl1 $level               ; PARAM_FROM_VAL
