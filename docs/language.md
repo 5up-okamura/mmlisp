@@ -1536,21 +1536,6 @@ A game's sound effects are written once, as defs, and every song carries them.
   no effect part (`E_SE_PART`): CH3's operator mode and CSM are chip-wide,
   so a song part there could not play on under an effect. Put an FM effect
   on `fm1`, `fm2` or `fm4`–`fm6`.
-
-  ```lisp
-  (def-fm kit :alg 7 :fb 0
-    :ar1 31 :dr1 6 :sr1 1 :rr1 6 :sl1 2 :tl1 10 :ml1 2 :ks1 0 :dt1 0
-    :ar2 31 :dr2 8 :sr2 2 :rr2 8 :sl2 2 :tl2 10 :ml2 1 :ks2 0 :dt2 0
-    :ar3 31 :dr3 6 :sr3 1 :rr3 6 :sl3 2 :tl3 10 :ml3 4 :ks3 0 :dt3 0
-    :ar4 31 :dr4 9 :sr4 2 :rr4 9 :sl4 3 :tl4 10 :ml4 1 :ks4 0 :dt4 0)
-  (def-se chord :prio 5                      ; three pitches from one channel
-    (fm3 kit)
-    (fm3-1 :oct 5 :len 4 c e)
-    (fm3-2 :oct 5 :len 4 e g)
-    (fm3-3 :oct 5 :len 4 g b))
-  (def-se buzz :prio 5                       ; a CSM formant, its rate swept
-    (fm3-csm kit :oct 3 :len 4 :csm-rate 440 c :csm-rate (linear 440..880 :len 4) c))
-  ```
 - **Not the song's.** A part is compiled like any track, but it is never played
   with the song. The game plays an effect by its **number** — its place among
   the def-se forms, imports first. `drv/tools/install-sgdk.mjs` writes the numbers

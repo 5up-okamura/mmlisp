@@ -330,15 +330,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: Keep the restriction. Derive the lists from the target's channel table (minus fm3's voices) and isSongWord + keywordOf.
 - Check: Confirmed at defs.js:517-527. SE_FORBIDDEN_TARGETS is the 8 song words + LFO_SYNC.
 
-### lang-forms 40 — A CH3 def-se example remains under "Not on CH3" in language.md §9.3 [history]
-
-- Where: docs/language.md:1471-1484
-- Rule: A def-se cannot be placed on CH3 (E_SE_PART).
-- Exception: The example in the same bullet shows (def-se chord (fm3 kit) (fm3-1 …)) and (def-se buzz (fm3-csm …)). Compiling it is an error.
-- Evidence: Probe: `(def-se ch (fm3 init-fm) (fm3-1 c))` gives E_SE_PART ×3.
-- Proposal: Delete the example (docs are the present only). Also confirm that check:cheatsheet and check:reference do not look at this example.
-- Check: Still there at language.md 1471-1484, and compiling it gives E_SE_PART. After the refusals one more, "def-se ch has no parts", is emitted.
-
 ### lang-forms 41 — A def-se part can place :tempo but cannot sweep it [driver-load]
 
 - Where: live/src/lang/mmlisp2ir.js:756-760
