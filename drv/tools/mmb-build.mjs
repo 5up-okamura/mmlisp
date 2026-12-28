@@ -64,7 +64,7 @@ export function buildMmb(sourcePath, { frameHz, seFile, multibank, voiceHoist, l
   }
   // PCM songs need the sample blobs (SAMPLE_BANK); load the WAVs the compiler
   // resolved. Non-PCM songs skip this entirely.
-  const opts = { multibank, voiceHoist: loopHoist, voiceRepeat };
+  const opts = { multibank, loopHoist, voiceRepeat };
   const sampleDiags = [];
   if ((ir.metadata?.samples ?? []).length) {
     opts.samples = loadSamplesForIr(ir, sampleDiags);

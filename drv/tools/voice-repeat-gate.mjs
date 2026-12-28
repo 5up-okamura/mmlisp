@@ -18,7 +18,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { buildMmb } from "./mmb-build.mjs";
 import { DrvPlayer } from "../../live/src/driver/drv-player.js";
-import { planVoiceRepeats, planVoiceHoists } from "../../live/src/driver/export-mmb.js";
+import { planVoiceRepeats, planLoopHoists } from "../../live/src/driver/export-mmb.js";
 import { planVoices } from "../../live/src/driver/mmb-voices.js";
 
 const MAX_FRAMES = 3600;
@@ -67,7 +67,7 @@ const drops = Object.fromEntries(fx.ir.tracks.map((t, i) => [(t.se ? "se:" : "")
 assert.deepEqual(drops, { fm1: 7, fm2: 1, fm4: 1, fm5: 1, fm6: 2, fm3: 0, sqr1: 0, "se:fm1": 1 },
   "m4-voice-repeat: each track drops what its comment says");
 const hs = buildMmb("tests/m4-loop-hoist-tail.mmlisp", {});
-const hoists = planVoiceHoists(hs.ir, planVoices(hs.ir).plans);
+const hoists = planLoopHoists(hs.ir, planVoices(hs.ir).plans);
 assert.deepEqual([...hoists.keys()].map((i) => hs.ir.tracks[i].scoreChannel), ["fm2", "fm4"],
   "m4-loop-hoist-tail: fm2's and fm4's loop heads hoist, fm1's stays under its macro tail");
 assert.equal(failed, 0, `${failed} voice-repeat failures`);

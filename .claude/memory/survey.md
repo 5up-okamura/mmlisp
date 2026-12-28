@@ -853,14 +853,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: mmlisp-eval.js:717-720 comment says so.
 - Proposal: One owner at length.js; the evaluator uses ctx.isNoteStreamToken for the operand message too.
 
-### lang-values M9 — Two passes and one option are called 'voice hoist' [copy]
-
-- Where: /Users/okamura/Developer/mmlisp/live/src/lang/voice-hoist.js (the compiler's pass;  compile option `voiceHoist`);  /Users/okamura/Developer/mmlisp/live/src/driver/export-mmb.js:722-725 (planVoiceHoists: a loop-invariant VOICE_SET out of a loop body;  export option `voiceHoist`);  /Users/okamura/Developer/mmlisp/drv/tools/mmb-build.mjs:47-67 (maps `loopHoist` to the exporter's `voiceHoist`)
-- Rule: One name, one thing.
-- Exception: `voiceHoist: false` means 'do not move voices ahead of notes' to the compiler and 'keep VOICE_SETs inside loops' to the exporter; mmb-build renames one to tell them apart.
-- Evidence: The three files; mmb-build.mjs:47 comment.
-- Proposal: Rename the exporter's option (e.g. `loopHoist`, as mmb-build already calls it). No output change.
-
 ## player
 
 **Model.** The model has three layers. (1) One rule `_word(ev, when, {read, write, sweep?})` carries every way a word is written, (2) one note path `_playNote(ev, when, v)` and `VOICE_KINDS` (a site's prefix → level / pitch / pan / silence) carry the differences between voices, and (3) a frame-ordered work queue (`_at` / `_step`) carries the driver's order. The chips' differences are, by principle, held by machine/'s encoders and the parts' properties, and up to here this really is a model. Where there is no model is the step before it: the "track → core / site" mapping and the dispatch. core is one of the strings "fm" / "psg" / "sample" / "none", `_dispatchEvent` is a chain of ifs with FM as the default fall-through, the site is decided in 8 places, and the sample kinds have a dispatcher per part name repeating the same switch. The song-wide words (LFO) have three tables and two paths.
@@ -1196,7 +1188,7 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Rule: A voice change is written where the score writes it.
 - Exception: A loop-head VOICE_SET moves ahead of the label; a VOICE_SET for the entry the channel already holds is dropped — except on CH3's group, fm6 beside PCM, a shared channel, across any control flow, or after a macro on a voiced register.
 - Evidence: driver.md §10.2: 'the drop saves its 2 stream bytes and the 68000's walk of the entry against the shadow'. Gate voice-repeat: same registers in the same frames with each switch on and off. This is the model case the user named (language-open.md, `:voice` vector).
-- Proposal: Keep both, with their conservative conditions. The option name clashes with the compiler's: `opts.voiceHoist` here is the loop hoist, and mmb-build.mjs:67 has to rename it (`voiceHoist: loopHoist`) — rename the exporter's option to loopHoist.
+- Proposal: Keep both, with their conservative conditions.
 
 ### driver 15 — mmb-voices.js restates the FM words table and the driver's power-on state [copy]
 

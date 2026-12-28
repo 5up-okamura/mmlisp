@@ -128,7 +128,7 @@ export const MACRO_ARG_KEYS = new Set([
 // the drv gate asserts.
 //
 // Returns Map<trackIndex, Map<markerEventIndex, voiceEmitEventIndex>>.
-export function planVoiceHoists(ir, plans) {
+export function planLoopHoists(ir, plans) {
   const hoists = new Map();
   const tracks = ir.tracks ?? [];
   for (let ti = 0; ti < tracks.length; ti++) {
@@ -795,11 +795,11 @@ export function encodeMmb(ir, opts = {}) {
   // index; a null plan means the track has no coalescable voice. ON by default;
   // pass opts.voiceCoalesce === false to force the raw PARAM_SET burst.
   const voices = opts.voiceCoalesce !== false ? planVoices(ir) : { table: [], plans: new Map() };
-  // Which loop-head VOICE_SETs move above their marker (see planVoiceHoists).
-  // opts.voiceHoist === false keeps them in the loop body — an A/B switch for
+  // Which loop-head VOICE_SETs move above their marker (see planLoopHoists).
+  // opts.loopHoist === false keeps them in the loop body — an A/B switch for
   // proving the move leaves the register trace alone.
-  const voiceHoists =
-    opts.voiceHoist === false ? new Map() : planVoiceHoists(ir, voices.plans);
+  const loopHoists =
+    opts.loopHoist === false ? new Map() : planLoopHoists(ir, voices.plans);
   // Which VOICE_SETs repeat the voice the channel already holds (see
   // planVoiceRepeats). opts.voiceRepeat === false keeps them — the same A/B
   // switch as the hoist's.
@@ -811,7 +811,7 @@ export function encodeMmb(ir, opts = {}) {
     // The clock its lengths are on: the song's, or an effect's part's own.
     const trackBpmAt = track.se ? tempoMap(track.events ?? [], frameHz).bpmAt : (tick) => bpmAt(tick, track);
     const vplan = voices.plans.get(trackSeq) ?? null;
-    const hoistAt = voiceHoists.get(trackSeq) ?? null; // marker idx → voice emit idx
+    const hoistAt = loopHoists.get(trackSeq) ?? null; // marker idx → voice emit idx
     const hoisted = new Set(); // voice emit indices already written before a marker
     const repeated = voiceRepeats.get(trackSeq) ?? null; // voice emit indices to drop
     const label = track.scoreChannel ?? track.channel ?? String(track.id);

@@ -1107,13 +1107,13 @@ per-frame final value, which makes the A/B baseline coalescing-invariant.
 
 ### 10.1 Loop-invariant VOICE_SET (encode-time hoist)
 
-`planVoiceHoists` (`live/src/driver/export-mmb.js`) emits a loop head's VOICE_SET
+`planLoopHoists` (`live/src/driver/export-mmb.js`) emits a loop head's VOICE_SET
 **before** the loop's jump target, so pass 1 applies it and the backward JUMP
 lands past it. The target is an offset a label resolved to and the label emits
 no bytes (opcodes.md §0x42), so the hoist moves the VOICE_SET across nothing
 that writes a register: the register trace is unchanged — asserted by the
 `voice-repeat` gate, which traces every test score encoded with
-`opts.voiceHoist` on and off.
+`opts.loopHoist` on and off.
 
 The hoist is skipped when the loop body can leave the voiced registers different
 from what that VOICE_SET set: another voice change, a PARAM_SET/ADD/MUL/SWEEP on
