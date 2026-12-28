@@ -18,7 +18,7 @@ import { expandLoops, songTempo, FRAME_HZ_NTSC, FRAME_HZ_PAL } from "../ir/timin
 import { resetDrawStreams, enterScoreSeeds, buildTempoSweep, parseCurveSpec } from "./compile/curves.js";
 import { collectDefs, resolveSampleExtends, parseSampleDef, resolveSampleEffects, SE_FORBIDDEN_TARGETS } from "./compile/defs.js";
 import { nodeSrc, atomValue, parseNumberLike, pushDiag, parseIntLike } from "./compile/diag.js";
-import { expandRoots } from "./compile/expand.js";
+import { expandRoots, refuseDefCycles } from "./compile/expand.js";
 import { resolveImports, dirnamePosix, normalizePathSeparators, overlayDefs, IMPORT_DEF_KINDS, isAbsolutePath, resolveSamplePath } from "./compile/imports.js";
 import { writesVelSens, targetDiag, keywordOf } from "./compile/keywords.js";
 import { isSongWord } from "../ir/words.js";
@@ -140,6 +140,9 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
       for (const [name, def] of imported[kind]) local[kind].set(name, def);
     }
   }
+  // The snippets as the score has them, its imports' among them: none may
+  // refer to itself, before anything expands one.
+  refuseDefCycles(defs, paramDefs, diagnostics);
   if (!typedDefs.has("init-fm")) {
     typedDefs.set("init-fm", {
       tag: "voice",

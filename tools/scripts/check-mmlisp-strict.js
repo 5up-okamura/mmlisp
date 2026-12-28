@@ -435,6 +435,20 @@ async function main() {
       src: "(def riff c e g)\n(def (up n) c e n)\n(fm1 riff (up g))\n(fm2 (riff))",
       expected: ["E_UNKNOWN_LIST"],
     },
+    // A def that refers to itself is said where it is written, once, and
+    // expands to nothing — used or not, directly or through another, however
+    // many times its body names it. A parameter hides a def of its name, and
+    // a call nested in its own argument is no ring.
+    {
+      label: "a def that refers to itself",
+      src: "(def rr c rr rr rr)\n(def xa c xb)\n(def xb e xa)\n(def (ff n) c (ff n))\n(fm1 rr xa (ff e))",
+      expected: ["E_DEF_RECURSION", "E_DEF_RECURSION", "E_DEF_RECURSION", "E_DEF_RECURSION"],
+    },
+    {
+      label: "defs that only look like a ring",
+      src: "(def (up n) c e n)\n(def (ff riff) riff)\n(def riff (ff c))\n(fm1 (up (up g)) riff)",
+      expected: [],
+    },
     {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +

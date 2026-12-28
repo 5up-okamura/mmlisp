@@ -1307,7 +1307,7 @@ stream bytes is shared by the encoder's CALL/RET pass (opcodes.md §5.2). A `let
 
 | Form                                  | Kind                                    |
 | ------------------------------------- | --------------------------------------- |
-| `(def name item…)`                    | Snippet — inline expansion at the reference (snippets within snippets ≤ 16 deep, else `E_DEF_RECURSION`) |
+| `(def name item…)`                    | Snippet — inline expansion at the reference. A def cannot refer to itself, directly or through another (`E_DEF_RECURSION`, said at the def); snippets within snippets go 16 deep (the same code) |
 | `(def (name param…) item…)`           | Parametric snippet — call as `(name arg…)`; each `arg` node is substituted for its `param` in the body (§9.1) |
 | `(def-fm name :alg … :tl1 … …)`       | FM voice, keyword map                   |
 | `(def-fm name base :tl1 … …)`         | FM voice extending `base` (its keys override; a base that is not a voice, or a cycle, is `E_VOICE_EXTENDS`) |

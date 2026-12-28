@@ -53,12 +53,67 @@ function substituteParams(node, paramMap, argAtoms = null) {
   return { ...node, items: node.items.map((it) => substituteParams(it, paramMap, argAtoms)) };
 }
 
+// A def cannot refer to itself, directly or through others: a call is
+// substituted before any `if` is read, so it would never end. Each def on
+// such a ring is said once, where it is written (E_DEF_RECURSION), and
+// expands to nothing. What a def refers to is what expandNode expands in its
+// body: an atom that names a snippet, a list whose head names a parametric
+// def — a parameter of its own hides either.
+export function refuseDefCycles(defs, paramDefs, diagnostics) {
+  const refs = new Map(); // "d:name" | "p:name" → the keys its body refers to
+  const scan = (node, hidden, out) => {
+    if (node.kind === "atom") {
+      if (defs.has(node.value) && !hidden.has(node.value)) out.add(`d:${node.value}`);
+      return;
+    }
+    if (node.kind !== "list") return;
+    const head = atomValue(node.items[0]);
+    const call = head && paramDefs.has(head) && !hidden.has(head);
+    if (call) out.add(`p:${head}`);
+    for (const it of call ? node.items.slice(1) : node.items) scan(it, hidden, out);
+  };
+  const none = new Set();
+  for (const [name, body] of defs) {
+    const out = new Set();
+    for (const n of body) scan(n, none, out);
+    refs.set(`d:${name}`, out);
+  }
+  for (const [name, def] of paramDefs) {
+    const out = new Set(), hidden = new Set(def.params);
+    for (const n of def.body) scan(n, hidden, out);
+    refs.set(`p:${name}`, out);
+  }
+  const reachesItself = (key) => {
+    const seen = new Set(), todo = [...refs.get(key)];
+    while (todo.length) {
+      const k = todo.pop();
+      if (k === key) return true;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      todo.push(...(refs.get(k) ?? []));
+    }
+    return false;
+  };
+  for (const key of [...refs.keys()].filter(reachesItself)) {
+    const name = key.slice(2), param = key[0] === "p";
+    const direct = refs.get(key).has(key);
+    pushDiag(diagnostics, "error", "E_DEF_RECURSION",
+      `def '${name}' refers to itself${direct ? "" : " through another def"}: a def is expanded where it is written, so this would never end`,
+      param ? paramDefs.get(name).src : (defs.get(name)[0] ? nodeSrc(defs.get(name)[0]) : null), null);
+    if (param) paramDefs.set(name, { ...paramDefs.get(name), body: [] });
+    else defs.set(name, []);
+  }
+}
+
 // `depth` counts snippet expansions only — a def expanding into a def — so a
-// deep expression is not mistaken for recursion (its own limit is E_EVAL_DEPTH).
+// deep expression is not mistaken for recursion (its own limit is
+// E_EVAL_DEPTH). A def that refers to itself is refused before any is
+// expanded (refuseDefCycles); this stops what only a call's arguments can
+// build, a def handed its own name.
 export function expandNode(node, defs, paramDefs, depth, diagnostics) {
   if (depth > 16) {
     pushDiag(diagnostics, "error", "E_DEF_RECURSION",
-      "snippet expansion nested more than 16 deep (a def that refers to itself?)",
+      "snippet expansion nested more than 16 deep",
       nodeSrc(node), null);
     return [];
   }

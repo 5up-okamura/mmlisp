@@ -347,15 +347,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: The comments at mmlisp2ir.js:81-97, :216-218. If the lookahead hits, the 2nd compile is not needed. CLAUDE.md does not ask for micro-optimizing the JS toolchain.
 - Proposal: Drop the lookahead, and have the opening tempo too enter the 2nd pass from songTempo's result. A song whose opening is not 120 always compiles twice (in exchange for speed). Needs confirming.
 
-### lang-forms 45 — Snippet expansion's depth of 16 stands in for self-reference detection [convenience]
-
-- Where: live/src/lang/compile/expand.js:58-64
-- Rule: A def cannot refer to itself.
-- Exception: It does not look for a cycle, and gives E_DEF_RECURSION at depth 17. It refuses a legitimate 17-level nesting too.
-- Evidence: The message "nested more than 16 deep (a def that refers to itself?)".
-- Proposal: Detect the cycle itself with a stack of the names being expanded. The depth limit becomes unnecessary.
-- Check: Addition: a def that refers to itself twice (`(def rr c rr rr)`) expands 2^16 times before stopping (measured 610 ms). With 3 references it is 3^16 and in effect hangs. Detecting the cycle is not just tidying but also a bug fix.
-
 ### lang-forms 47 — A let / for name cannot shadow a def (E_LET_SHADOWS_DEF) [convenience]
 
 - Where: live/src/lang/compile/expand.js:114-132
@@ -748,8 +739,8 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Where: live/src/lang/mmlisp-eval.js:21,731 (E_EVAL_DEPTH), 618 (E_FOR_COUNT);  compile/expand.js:58-63 (E_DEF_RECURSION)
 - Rule: An expression, a def and a `for` are of any size.
 - Exception: Three fixed limits.
-- Evidence: A def is substituted before `if` is evaluated, so a self-referring def cannot end: the depth limit is what terminates it (expand.js:55-57). 32 and 4096 are guards against a runaway compile.
-- Proposal: Keep E_DEF_RECURSION (needed). The other two are arbitrary numbers; keep as guards, no rule for the composer in practice.
+- Evidence: 16, 32 and 4096 are guards against a runaway compile.
+- Proposal: Keep all three as guards, no rule for the composer in practice. (A def that refers to itself is refused where it is written, expand.js refuseDefCycles; the depth of 16 still stops what a call's arguments build, `(def (ff x) (x x))` called `(ff ff)`.)
 - Check: Documented at language.md:853, 1078, 1239.
 
 ### lang-values 43 — def-mod: its own small option set [convenience]
