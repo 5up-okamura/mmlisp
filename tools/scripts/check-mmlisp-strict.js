@@ -409,6 +409,18 @@ async function main() {
       src: "(fm1 :gate-ratio 0.5 c :gate-ratio .25 c (let [r 0.25] :gate-ratio r c :gate-ratio (* r 2) c))\n(fm2 :gate-ratio 0.5abc c)",
       expected: ["E_GATE_INVALID"],
     },
+    // :pcm-voices' 0-3 is the part's that reads it: a target with no such
+    // choice says only that it ignores the setting.
+    {
+      label: ":pcm-voices out of range on a target that ignores it",
+      src: "(def-score :target pc88 :pcm-voices 5)\n(fm1 c)",
+      expected: ["W_TARGET"],
+    },
+    {
+      label: ":pcm-voices out of range on the Mega Drive",
+      src: "(def-score :pcm-voices 5)\n(fm1 c)",
+      expected: ["E_PCM_VOICES"],
+    },
     {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +

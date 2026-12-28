@@ -559,13 +559,12 @@ function parseScoreDef(root, fileMeta, diagnostics) {
     }
     if (field === "pcmVoices") {
       // How many PCM voices the driver plays: it picks the engine image and
-      // with it the DAC rate (driver.md §5).
+      // with it the DAC rate (driver.md §5). Its 0-3 is the part's that
+      // reads it, so the score's target says it (mmlisp2ir.js): `n` is null
+      // where the value is not one of them.
       const r = readConstNumber(v, null, diagnostics, "global", nodeSrc(v));
-      const n = r == null || !Number.isInteger(r) ? null : r;
-      if (n === null || n < 0 || n > 3)
-        pushDiag(diagnostics, "error", "E_PCM_VOICES",
-          `def-score :pcm-voices takes 0-3 (got ${atomValue(v) ?? "a list"})`, nodeSrc(v), "global");
-      else fileMeta.pcmVoices = n;
+      if (r === undefined) continue; // the evaluator has said why
+      fileMeta.pcmVoices = { n: Number.isInteger(r) && r >= 0 && r <= 3 ? r : null, raw: atomValue(v) ?? "a list", src: nodeSrc(v) };
     } else if (field === "seed") {
       // The seed every stochastic curve takes when nothing nearer is written
       // (language.md §11.1).

@@ -57,8 +57,9 @@ optional; several `def-score` forms combine, a key given twice is
   about 10.1/10.0 kHz for one or two voices and 6.65/6.59 kHz for three (NTSC/PAL); see [Multi-bank PCM](pcm-multibank.md). Fewer voices
   buy a higher rate, so state the number you actually need. Omitted, it is the
   highest `pcmN` track the score uses; a `pcmM` track above the stated number
-  is `E_PCM_VOICES`, and a value outside 0–3 is the same error. See §16 and
-  driver.md §5.
+  is `E_PCM_VOICES`, and a value outside 0–3 is the same error. A target
+  with no such choice says only that it ignores the setting (`W_TARGET`,
+  §19), whatever the number. See §16 and driver.md §5.
 - **`:seed N`** — the seed of every stochastic curve nothing nearer seeds,
   0–4294967295 (§11.1): another `:seed` is another roll of the score's
   random choices.

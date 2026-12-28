@@ -647,7 +647,7 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Exception: On a macro, `*` is :vel's alone and `+` is :vel / :pitch / :semi's; `(macro :tl1+ …)` is an error though inline `:tl1+` is a live read-modify-write.
 - Evidence: language.md §7.0: vel is baked per note at compile, pitch/semi add on the driver each frame; no opcode adds a macro sample to another register's live value. Probably driver-load, but the doc states the list, not the reason. Settled by the owner / opcodes.md.
 - Proposal: Keep if driver-shaped, and state the one rule ('a macro adds where the driver sums it: the note's vel at compile, the pitch offset each frame) — the column is the table's `macroOps`.
-- Check: Settled by language.md:786-802: vel has a compile-time base and is baked per note-on; `:pitch+` / `:semi+` are summed by the driver each frame with the live offset; no other word has either. The message is inexact: `:tl1+` says '+/* apply only to vel' though pitch and semi take `+`.
+- Check: Settled by language.md:786-802: vel has a compile-time base and is baked per note-on; `:pitch+` / `:semi+` are summed by the driver each frame with the live offset; no other word has either.
 
 ### lang-values 28 — A macro value's symbols: three lookups, one of them a chip by name [copy]
 
@@ -828,14 +828,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Exception: `(def-score :title … :title …)` is E_SCORE_OPTION. `(def-wave w :wave a :wave b)` compiles clean (probe), and a def-fm or def-pcm key given twice keeps the last.
 - Evidence: The code. A base's key overridden by the extending def is intended (voices.js:267-268); a repeat inside one def is not mentioned anywhere.
 - Proposal: One rule for a repeated key in one form — the owner picks error or last-wins. Belongs with the single def-reader proposal.
-
-### lang-values M6 — `:pcm-voices` is range-checked on targets that then ignore it [driver-load]
-
-- Where: /Users/okamura/Developer/mmlisp/live/src/lang/compile/defs.js:559-567
-- Rule: A setting a target has not is said once (W_TARGET).
-- Exception: Under `:target pc88`, `:pcm-voices 5` is E_PCM_VOICES 'takes 0-3', while `:pcm-voices 2` is W_TARGET '… ignored' (probes): an error about a value nothing reads.
-- Evidence: defs.js:560-561 'it picks the engine image and with it the DAC rate (driver.md §5)'; probes.
-- Proposal: Keep 0–3 for md. On a target without the setting, say only the W_TARGET.
 
 ### lang-values M7 — A vector takes no `$` and no curve [unbuilt]
 

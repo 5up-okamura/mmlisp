@@ -348,7 +348,12 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
   let pcmUsed = 0;
   for (const head of allHeads)
     if (countsVoices(target.partOf(head))) pcmUsed = Math.max(pcmUsed, target.channels[head].voice + 1);
-  const pcmVoices = target.parts.some(countsVoices) ? fileMeta.pcmVoices ?? pcmUsed : 0;
+  // The written count is read by a target that has the choice; one that has
+  // none says only that (W_TARGET, below), whatever the number.
+  if (fileMeta.pcmVoices?.n === null && target.parts.some(countsVoices))
+    pushDiag(diagnostics, "error", "E_PCM_VOICES",
+      `def-score :pcm-voices takes 0-3 (got ${fileMeta.pcmVoices.raw})`, fileMeta.pcmVoices.src, "global");
+  const pcmVoices = target.parts.some(countsVoices) ? fileMeta.pcmVoices?.n ?? pcmUsed : 0;
 
   // What the target has, and what it does not: its parts' rules
   // (chips/parts.js `checkScore`), then the rules every target shares. The
