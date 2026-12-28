@@ -6,10 +6,11 @@ import { waveSteps, waveData } from "../../ir/ranges.js";
 import { wordOf, isPcmPoint } from "../../ir/words.js";
 import { compileTimeScalar, makeEvalCtx, readConstNumber, readCount, buildTempoSweep, wordSweep, isConstNumberNode, enterTrackSeeds, writeTrackSeed } from "./curves.js";
 import { pushDiag, nodeSrc, atomValue, parseNumberLike, describeNodeToken, pushUnknownDiag } from "./diag.js";
+import { pitchToMidi } from "../../ir/pitch.js";
 import { opSuffix, targetDiag, canonicalTarget, isPitchWord, pcmRejectsPitch, wordLacks, takesInline, takesMacro, isListWord, isPartList, modesOf, modeWordOf, readMode, symbolsOf, macroKeyword, isBodyWord } from "./keywords.js";
 import { isPerNoteLengthAtom, isRestAtom, isNoteAtom, resolveLengthNode, gateInvalid, framesToTicks, isOctShiftAtom, isVelShiftAtom, parseRestLength, parsePerNoteLength, parseLengthToken } from "./length.js";
 import { extractMacroStep, macroTargetGroup, clearMacroTarget, parseMacroSpec, macroOpOk, applyMacroEntryToState } from "./macros.js";
-import { makeShuffle, emitCsmRateEvent, isPcmModeSymbol, PCM_MODES, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote } from "./notes.js";
+import { makeShuffle, emitCsmRateEvent, isPcmModeSymbol, PCM_MODES, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote, csmPitchToHz } from "./notes.js";
 import { readTapArgs, resolveTaps, tapWordOf } from "./taps.js";
 import { warnEnvLevel, readValue, valueCtx, writeSnap, writeLfoTable, writePcmPoint, writeParam, semiAsPitch } from "./params.js";
 import { emitWave, waveExpr, waveLeaf, warnWaveLen, waveIndexOf, emitVoice } from "./voices.js";
@@ -1350,8 +1351,32 @@ export function compileChannelBody(
           continue;
         }
         const items = node.items.filter((n) => n.kind !== "comment");
-        const has2 = items.length >= 3;
+        if (items.length > 3) {
+          pushDiag(diagnostics, "error", "E_GLIDE_ARGS",
+            "(glide [from] T) takes a start pitch and a length, or none", nodeSrc(items[3]), trackName);
+          i++;
+          continue;
+        }
+        const has2 = items.length === 3;
         const timeNode = items[has2 ? 2 : 1];
+        // The start: a pitch with its octave (`f5`), or a number — written, a
+        // let name or an expression — the note's as (note …) reads one, and
+        // the rate in Hz on fm3-csm-rate, where a number is a note.
+        let from = null;
+        if (has2) {
+          const v = atomValue(items[1]);
+          if (typeof v === "string" && /^[a-g][+\-]?\d+$/.test(v) && lookupBound(evalEnv, v) === undefined)
+            from = trackState.isCsmRateTrack ? csmPitchToHz(v) : pitchToMidi(v);
+          else from = readConstNumber(items[1], evalEnv, diagnostics, trackName, nodeSrc(items[1]), typedDefs);
+          if (from == null) {
+            if (from === null) // not what the evaluator has already said
+              pushDiag(diagnostics, "error", "E_GLIDE_ARGS",
+                `(glide from T): the start is a pitch with its octave (f5) or a number, ${trackState.isCsmRateTrack ? "the rate in Hz" : "the note's as (note …) reads it"}, not ${describeNodeToken(items[1])}`,
+                nodeSrc(items[1]), trackName);
+            i++;
+            continue;
+          }
+        }
         // `none` disables glide (off-unification: none = clear a feature).
         const t = !timeNode ? null : atomValue(timeNode) === "none" ? 0 : resolveLengthNode(timeNode, trackState,
           makeEvalCtx(diagnostics, trackName, nodeSrc(node), typedDefs), evalEnv, "(glide …) (or none)");
@@ -1360,7 +1385,7 @@ export function compileChannelBody(
             "(glide …) takes a length or none", nodeSrc(node), trackName);
         // A refused form changes nothing: its start pitch too.
         if (t !== null) {
-          if (has2) trackState.glideFrom = atomValue(items[1]);
+          if (has2) trackState.glideFrom = from;
           trackState.glide = t;
         }
         i++;

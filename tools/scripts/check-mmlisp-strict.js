@@ -461,6 +461,16 @@ async function main() {
       src: "(fm1 :prio (+ 1 1) c)\n(fm1 :prio 3 e)\n(fm2 :prio 2.5 c)\n(fm3 :prio [1 2] c)",
       expected: ["E_PRIO_INVALID", "E_PRIO_INVALID"],
     },
+    // A glide's start is a pitch with its octave or a number (the note's, or
+    // the rate's Hz on fm3-csm-rate); what does not read is said, and so is
+    // an argument past the length.
+    {
+      label: "(glide from T) reads its start",
+      src: "(fm1 c (glide f5 8) d (glide 77 8) e (let [n 70] (glide (+ n 7) 8) d))\n" +
+        "(fm2 c (glide zz 8) d (glide e 8) d (glide c4 8 9 9) d)\n" +
+        "(fm3-csm init-fm c)\n(fm3-csm-rate c (glide 440 8) e (glide a4 8) c (glide (* 2 220) 8) e)",
+      expected: ["E_GLIDE_ARGS", "E_GLIDE_ARGS", "E_GLIDE_ARGS"],
+    },
     {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +

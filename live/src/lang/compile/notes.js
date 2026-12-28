@@ -5,7 +5,7 @@
 import { csmTimerHz, csmTimerPeriod, pitchToMidi, midiToHz } from "../../ir/pitch.js";
 import { sampleCurveUnit } from "../../ir/curves.js";
 import { makeEvalCtx, sweepWait } from "./curves.js";
-import { parseNumberLike, pushDiag, nodeSrc } from "./diag.js";
+import { pushDiag, nodeSrc } from "./diag.js";
 import { targetDiag } from "./keywords.js";
 import { resolveGateTicks, resolveMacroLen, midiToNoteParts, resolveLengthNode, shiftPitch } from "./length.js";
 import { keyOnWords, noteMomentCtx, takeLength } from "./per-note.js";
@@ -190,10 +190,7 @@ export function emitCsmRateNoteHz(
   if (glideTicks > 0 && ramp) {
     const override = trackState.glideFrom;
     trackState.glideFrom = null; // one-shot reset, mirrors emitGlideIfNeeded
-    if (override != null) {
-      const n = parseNumberLike(String(override));
-      fromHz = n !== null ? n : csmPitchToHz(String(override));
-    }
+    if (override != null) fromHz = override; // the rate in Hz (track.js)
     if (!Number.isFinite(fromHz))
       fromHz = Math.round(csmTimerHz(rampAt(ramp, tick), trackState.fmClock) * 100) / 100;
   }
@@ -606,8 +603,8 @@ function emitGlideIfNeeded(trackState, newPitch, events, glideTicks, nodeSrc) {
   }
   const override = trackState.glideFrom;
   trackState.glideFrom = null; // One-shot reset
-  const from = override
-    ? pitchToMidi(String(override)) * 100 + sticky
+  const from = override != null // the note's number (track.js)
+    ? override * 100 + sticky
     : rampAt(ramp, tick) ??
       pitchToMidi(String(trackState.lastNotePitch)) * 100 + sticky;
   trackState.glideRamp = { tick, ticks: glideTicks, from, to: base + sticky };
@@ -945,7 +942,7 @@ function clampCsmRateHz(hz, diagnostics, src, trackName) {
   return clamped;
 }
 
-function csmPitchToHz(pitch) {
+export function csmPitchToHz(pitch) {
   return midiToHz(pitchToMidi(pitch));
 }
 

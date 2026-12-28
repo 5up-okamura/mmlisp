@@ -2326,7 +2326,7 @@ the phrase.
 | Form               | Meaning                                                     |
 | ------------------ | ----------------------------------------------------------- |
 | `(glide T)`        | Portamento into each following note, from the pitch sounding, over `T` (length token) |
-| `(glide from T)`   | One-shot override: next glide starts from absolute pitch `from` (note + octave, e.g. `f5`) |
+| `(glide from T)`   | One-shot override: next glide starts from absolute pitch `from` — a note with its octave (`f5`), or the note's number as `(note …)` reads it (§7.3): written, a `let` name or an expression. Anything else there, or an argument past `T`, is `E_GLIDE_ARGS` |
 | `(glide none)`     | Disable                                                     |
 
 `T` is a length as everywhere (§7.4); one that is neither a length nor
@@ -2352,7 +2352,8 @@ On `fm3-csm-rate`, glide instead slides the Timer A rate between rate notes
 by the same rule: a swept `CSM_RATE {from,to,len}` from the rate running at
 the note — a slide still under way included — over the full `T`; a rate
 note with no glide ends a running slide. The `(glide from T)` override
-accepts a raw Hz literal or a pitch.
+is a pitch with its octave or the rate in Hz, a number as a rate note is
+(written, a `let` name or an expression).
 
 ```lisp
 (fm1 (glide 8) c e (glide f5 32) g (glide none) c)

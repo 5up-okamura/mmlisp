@@ -216,15 +216,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: Keep the form, and have its content just pass `[:vel+ n]` / `[:oct+ n]` to the body compile.
 - Check: v± is an integer, so VEL_FINE's rounding does no real harm. The only difference is that it does not go through warnEnvLevel.
 
-### lang-forms 29 — The from of (glide from T) is not checked [unbuilt]
-
-- Where: live/src/lang/compile/track.js:1316, live/src/lang/compile/notes.js:563-568, :141-148
-- Rule: An unreadable value is said.
-- Exception: from is stored as the atom's string as it is, and if it is not a note name it silently falls to "from the previous note". It takes no expression either. On fm3-csm-rate it is an Hz literal or a note name.
-- Evidence: Probe: `(glide zz 8)` gives from −200 (the previous c) with no diagnostic.
-- Proposal: Send it through the pitch reader and say an E_. Confirm whether it takes the same MIDI expression as (note …).
-- Check: Confirmed that `(glide zz 8)` and `(glide (+ 1 1) 8)` have no diagnostic. Extra arguments (`(glide c 8 9 9)`) are silently ignored too.
-
 ### lang-forms 30 — A glide uses the same sweep slot as :pitch [driver-load]
 
 - Where: live/src/lang/compile/notes.js:545-626
