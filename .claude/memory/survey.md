@@ -697,7 +697,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Exception: Two keywords take no value; `:public` must come after the positional range (probe: `(def-val x 1 :public 0..10)` → E_DEFVAL_OPTION '0..10 — unknown option').
 - Evidence: language.md §8 table, §9.2.
 - Proposal: Keep or give them values; at least make the positional range order-free or the message say the order.
-- Check: The import reads `:over` by scanning for it (defs.js:246), so any other token there is dropped unsaid: `(import "a.mmlisp" :ovr)` compiles clean (probe).
 
 ### lang-values 38 — def-val: 16 slots, i16 init, said on every target [driver-load]
 

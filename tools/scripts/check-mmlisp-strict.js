@@ -449,6 +449,12 @@ async function main() {
       src: "(def (up n) c e n)\n(def (ff riff) riff)\n(def riff (ff c))\n(fm1 (up (up g)) riff)",
       expected: [],
     },
+    // An import's options are :fx [...] and :over; anything else is said.
+    {
+      label: "an import's unknown option",
+      src: "(import \"a.mmlisp\" :ovr)\n(import \"b.mmlisp\" :fx)\n(fm1 c)",
+      expected: ["E_IMPORT_OPTION", "E_IMPORT_OPTION", "E_IMPORT_NOT_FOUND", "E_IMPORT_NOT_FOUND"],
+    },
     {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +

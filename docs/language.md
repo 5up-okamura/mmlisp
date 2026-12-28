@@ -1461,6 +1461,8 @@ inline.
   layout, the settings and modifiers are the score's own, and tracks are songs,
   not a library, so all are ignored with a `W_IMPORT_IGNORED` warning. Import
   folds defs only.
+- **Options** follow the path: `:fx [...]` and `:over`, below. Anything
+  else there is `E_IMPORT_OPTION`.
 - **`:fx`**: `(import "path" :fx [...])` puts one effect chain (§16)
   on every sample the import brings in — a whole kit processed at once. It
   runs **before** each def's own `:fx`, so the kit is evened out first and

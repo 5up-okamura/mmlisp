@@ -240,11 +240,23 @@ export function collectDefs(roots, diagnostics) {
         );
         continue;
       }
-      const at = root.items.findIndex((n) => atomValue(n) === ":fx");
-      // `:over`: this import's defs replace same-named ones from the imports
-      // written before it (mergeImportsStrict) instead of conflicting.
-      const over = root.items.slice(2).some((n) => atomValue(n) === ":over");
-      imports.push({ path: pathNode.value, src: nodeSrc(root), fxNode: at > 1 ? root.items[at + 1] : null, over });
+      // Its options: `:fx [...]`, a chain on every sample it brings in, and
+      // `:over`, whose defs replace same-named ones from the imports written
+      // before it (mergeImportsStrict) instead of conflicting. Anything else
+      // there is said.
+      let fxNode = null, over = false;
+      const opts = root.items.slice(2).filter((n) => n.kind !== "comment");
+      for (let k = 0; k < opts.length; k++) {
+        const key = atomValue(opts[k]);
+        if (key === ":over") over = true;
+        else if (key === ":fx" && opts[k + 1]) fxNode = opts[++k];
+        else
+          pushDiag(diagnostics, "error", "E_IMPORT_OPTION",
+            key === ":fx" ? "import: :fx needs a value, an effect chain [...]"
+              : `import takes :fx [...] and :over after its path, not ${describeNodeToken(opts[k])}`,
+            nodeSrc(opts[k]), null);
+      }
+      imports.push({ path: pathNode.value, src: nodeSrc(root), fxNode, over });
       continue;
     }
 
