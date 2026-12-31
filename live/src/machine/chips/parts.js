@@ -55,7 +55,11 @@
 //   pitched   true: a noise that is a wave channel turned to noise (the
 //             PC Engine's): its note a pitch, played as a tone lane's
 //   noteOfHz  (hz) → the note of the noise rate nearest it, for a noise an
-//             import read in Hz (a rateNote part's; the HuC6280's too)
+//             import read in Hz (a rateNote part's; the HuC6280's too), and
+//   hzOfNote  (note) → its rate: a noise whose rate is each note's pitch,
+//             as a conversion reads and writes it
+//   shape     a tone part's wave where it is not a square ("triangle",
+//             "saw"), as a conversion says and plays it
 //   loopIsRange true: a sample part whose loop is a note's whole range (the
 //             2A03's DMC): a :loop-* point is left out (W_TARGET)
 //   rangeLoops true: a sample part that repeats a note's whole range and

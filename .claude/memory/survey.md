@@ -1051,14 +1051,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: scope-pitch.js:3-4 cites 'targets.js scopeLane', which does not exist (toneLaneOf does).
 - Proposal: One `scopeLaneOf(c)` in machine/targets.js (FM voice, or FM_LANES + toneLaneOf) and the synths read their lanes from their target's channel table; the constants go. Synth internals were read at interface depth only — check each synth's taps before proposing the edit.
 
-### outputs 19 — Noise models and tone shapes keyed by part name [convenience]
-
-- Where: live/src/port/score-port.js:75-76 (PITCHED_NOISE, noiseModel), 93 (TONE_SHAPE), 1523, 1613, 1922-1925, 2075
-- Rule: What a part is like is its property (targets.md: 'grep outside chips/ … for part.name === … declare them on the part or chip instead').
-- Exception: `{ "fc-noise": fcApu, "gb-noise": gbApu, "pce-noise": pcePsg }` picks a chip module by part name; 'mode' is inferred from a part having a `white\d` mode; `{ "fc-tri": "triangle", "vrc6-saw": "saw" }` gives a tone part's shape by name.
-- Evidence: targets.md ruling 'Review the layering regularly'. noiseRateIsTone (line 68) is already the declared form of the same kind of fact.
-- Proposal: On the parts: `noise: { model: "pitch" | "mode" | "rate", hzOfNote, noteOfHz }` and `shape: "triangle" | "saw"`; score-port reads them and drops three chip imports.
-
 ### outputs 21 — FDS <-> PC Engine LFO: a pair by name [chip]
 
 - Where: live/src/port/score-port.js:198, 591, 701-703, 1953, 1995-2040, 2353, 2450;  live/src/port/wave-port.js:166-248

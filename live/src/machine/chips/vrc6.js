@@ -54,6 +54,7 @@ export const vrc6Pulse = {
 export const vrc6Saw = {
   name: "vrc6-saw",
   label: "VRC6 saw",
+  shape: "saw",
   unit: "vrc6",
   kind: "tone",
   level: { scale: "linear", steps: 64 }, // the rate: 63 loud .. 0 off, over 42 wrapping

@@ -114,6 +114,7 @@ export const gbNoise = {
   init: [{ target: "NOISE_MODE", value: 0 }],
   rateNote: true,
   noteOfHz: noiseNoteOfHz,
+  hzOfNote: noiseHzOfNote,
 };
 
 // The APU as the IR player's PSG: lanes 0-1 the pulses, 3 the noise, 4 the

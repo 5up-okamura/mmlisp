@@ -89,6 +89,7 @@ export const fcPulse = {
 export const fcTriangle = {
   name: "fc-tri",
   label: "2A03 triangle",
+  shape: "triangle",
   bass: true, // the Famicom's bass channel: a conversion's bass part goes here
   unit: "apu",
   kind: "tone",
@@ -112,6 +113,7 @@ export const fcNoise = {
   init: [{ target: "NOISE_MODE", value: 0 }],
   rateNote: true,
   noteOfHz: noiseNoteOfHz,
+  hzOfNote: noiseHzOfNote,
 };
 
 // pcm1: the DMC, one sample voice. A note's sample is baked at its pitch

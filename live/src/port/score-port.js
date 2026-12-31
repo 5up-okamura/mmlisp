@@ -41,9 +41,6 @@ import { compileMMLisp } from "../lang/mmlisp2ir.js";
 import { loudDefs } from "../import/import-song.js";
 import { OPN_LFO_HZ, lfoHz } from "../machine/chips/ym2151.js";
 import { opllRomVoices, romVoicesAs4op, opllWordsAs4op } from "../machine/chips/ym2413.js";
-import * as fcApu from "../machine/chips/rp2a03.js";
-import * as gbApu from "../machine/chips/lr35902.js";
-import * as pcePsg from "../machine/chips/huc6280.js";
 import { shapeOf, wave32, envelopeOf, WAVETABLE_SET, fdsAsPce, pceAsFds, pceFmsOf, fdsFreqAsPce, pceFreqAsFds } from "./wave-port.js";
 import { fdsCounter } from "../machine/chips/fds.js";
 import { SN_NOISE_CLOCK, SN_WHITE_HZ as WHITE_HZ, nearestWhite } from "../machine/chips/sn76489.js";
@@ -73,8 +70,8 @@ const nearestLfoRate = (hz) => 1 + OPN_LFO_HZ.reduce((b, w, i) => (Math.abs(Math
 // How a noise's rate is written: the SN76489's `:mode whiteN` / `periodicN`,
 // a song-wide `:noise-rate n` (the SSG's, the OPM's, the 5B's: 125 kHz / n),
 // or each note's pitch (the 2A03's and the Game Boy's: c2 the slowest).
-const PITCHED_NOISE = { "fc-noise": fcApu, "gb-noise": gbApu, "pce-noise": pcePsg };
-const noiseModel = (part) => (PITCHED_NOISE[part?.name] ? "pitch" : part?.modes && Object.keys(part.modes).some((m) => /^white\d$/.test(m)) ? "mode" : "rate");
+// (a part says the last: its `hzOfNote` / `noteOfHz`, chips/parts.js)
+const noiseModel = (part) => (part?.hzOfNote ? "pitch" : part?.modes && Object.keys(part.modes).some((m) => /^white\d$/.test(m)) ? "mode" : "rate");
 const NOISE_RATE_START = 9; // the SSG's and the OPM's rate before one is written
 const PITCH_NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
 const SEMI = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
@@ -88,8 +85,6 @@ const midiOfNote = (v, oct) => {
 const TIMBRE_KINDS = ["fm", "wave", "sample"];
 // A machine's kit roles (the ROM rhythms').
 const kitRoles = (target) => new Set(target.parts.flatMap((p) => Object.keys(p.kit ?? {})));
-// A tone part whose shape is its own, on a wave channel.
-const TONE_SHAPE = { "fc-tri": "triangle", "vrc6-saw": "saw" };
 // The words a form writes before its first note or rest: [[keyword, value node]].
 function leadWords(form) {
   const out = [];
@@ -1658,7 +1653,7 @@ class Porter {
     }
     if (first && ctx.srcPart.kind === "tone" && ctx.destPart.kind === "wave") {
       // The 2A03's triangle and the VRC6's saw keep their shape.
-      const shape = TONE_SHAPE[ctx.srcPart.name] ?? "square";
+      const shape = ctx.srcPart.shape ?? "square";
       this.needsWaves = true;
       lead.push(shape);
       this.say(`${this.nameOf(ctx.head)} plays on ${ctx.dest} as presets/wavetable's ${shape}`);
@@ -1967,10 +1962,10 @@ class Porter {
   noiseNote(v, ctx) {
     const n = ctx.noise;
     const suffix = NOTE.exec(v)[2];
-    if (n.from === "pitch") n.hz = PITCHED_NOISE[n.src.name].noiseHzOfNote(midiOfNote(v, n.oct));
+    if (n.from === "pitch") n.hz = n.src.hzOfNote(midiOfNote(v, n.oct));
     let state, note = v;
     if (n.to === "pitch") {
-      const midi = PITCHED_NOISE[n.dst.name].noiseNoteOfHz(n.hz);
+      const midi = n.dst.noteOfHz(n.hz);
       const oct = Math.floor(midi / 12) - 1;
       note = `${PITCH_NAMES[midi % 12]}${suffix}`;
       // The 2A03's and the Game Boy's are white or periodic; the PC Engine's white only.
@@ -2120,7 +2115,7 @@ class Porter {
       this.say(`${what} on ${this.nameOf(ctx.head)}: ${ctx.dest}'s ${duty === 8 ? "square" : `pulse (:duty ${duty})`}`);
       return `:duty ${duty}`;
     }
-    this.say(`${what} on ${this.nameOf(ctx.head)}: ${ctx.dest} plays its own ${TONE_SHAPE[dst.name] ?? "square"}`);
+    this.say(`${what} on ${this.nameOf(ctx.head)}: ${ctx.dest} plays its own ${dst.shape ?? "square"}`);
     return null;
   }
 
