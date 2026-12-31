@@ -16,7 +16,7 @@ import { parse } from "./mmlisp-parser.js";
 import { WAVE } from "../ir/ranges.js";
 import { expandLoops, songTempo, FRAME_HZ_NTSC, FRAME_HZ_PAL } from "../ir/timing.js";
 import { resetDrawStreams, enterScoreVals, enterScoreSeeds, buildTempoSweep, parseCurveSpec, readConstNumber } from "./compile/curves.js";
-import { collectDefs, resolveSampleExtends, parseSampleDef, resolveSampleEffects, SE_FORBIDDEN_TARGETS } from "./compile/defs.js";
+import { collectDefs, resolveSampleExtends, parseSampleDef, resolveSampleEffects, seParts } from "./compile/defs.js";
 import { nodeSrc, atomValue, parseNumberLike, pushDiag } from "./compile/diag.js";
 import { expandRoots, refuseDefCycles } from "./compile/expand.js";
 import { resolveImports, dirnamePosix, normalizePathSeparators, overlayDefs, IMPORT_DEF_KINDS, isAbsolutePath, resolveSamplePath } from "./compile/imports.js";
@@ -345,6 +345,15 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
   // the highest of the part's voices a track uses. Any other target has none.
   // An effect's channels count here too: its PCM needs the voices, and fm6 is
   // the DAC for an effect as for the song.
+  // Sound effects are started by a game through the target's driver; their
+  // parts are its channels'.
+  if (!target.driver && seDefs.size > 0) {
+    targetDiag(diagnostics, "error",
+      `def-se is a sound effect a game starts through the Mega Drive's driver; the ${target.system}'s score (:target ${target.name}) is a VGM and has none`,
+      [...seDefs.values()][0].src ?? fileSrc, "global");
+    seDefs.clear();
+  }
+  for (const se of seDefs.values()) se.parts = seParts(se, target, diagnostics);
   const allHeads = new Set(channelHeads);
   for (const se of seDefs.values())
     for (const part of se.parts) allHeads.add(atomValue(part.items[0]));
@@ -391,11 +400,6 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
       `on ${target.name} ${by} and ${other} are one channel, so a score has one or the other${hint ? ` — ${hint}` : ""}`,
       fileSrc, "global");
   }
-  // Sound effects are started by a game through the target's driver.
-  if (!target.driver && seDefs.size > 0)
-    targetDiag(diagnostics, "error",
-      `def-se is a sound effect a game starts through the Mega Drive's driver; the ${target.system}'s score (:target ${target.name}) is a VGM and has none`,
-      [...seDefs.values()][0].src ?? fileSrc, "global");
 
   // A track's compile state — all of it sticky, persisting across
   // consecutive forms of the same channel. `tempoAt` is the song's tempo map
@@ -785,7 +789,8 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
         const written = ev.cmd === "NOTE_ON" || ev.cmd === "PCM_NOTE_ON"
           ? Object.keys(ev.args ?? {}).map((k) => k.toUpperCase()) : [ev.args?.target];
         for (const target of written) {
-          const t = SE_FORBIDDEN_TARGETS[target] ?? valNames.get(target);
+          // (and :lfo-sync, which starts the chip's one LFO over)
+          const t = isSongWord(target) || target === "LFO_SYNC" ? valNames.get(target) ?? keywordOf(target) : null;
           if (t) pushDiag(diagnostics, "error", "E_SE_PART",
             `def-se ${se.name}: ${t} is the song's, not an effect's`, ev.src ?? se.src, null);
         }

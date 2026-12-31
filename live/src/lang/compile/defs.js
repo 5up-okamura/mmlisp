@@ -466,18 +466,24 @@ export function collectDefs(roots, diagnostics) {
   return { defs, paramDefs, typedDefs, sampleDefs, waveDefs, seDefs, vals, fileMeta, imports, mods, remaining };
 }
 
-// The channels a sound effect may play on — every one a song may but CH3.
-const SE_CHANNELS = new Set([
-  "fm1", "fm2", "fm4", "fm5", "fm6", "sqr1", "sqr2", "sqr3", "noise",
-  "pcm1", "pcm2", "pcm3",
-]);
-// CH3 is not an effect's: its operator mode and CSM are chip-wide, and the
-// song's CH3 parts could not play on under an effect (driver.md §2.5).
-const SE_CH3 = new Set(["fm3", "fm3-1", "fm3-2", "fm3-3", "fm3-4", "fm3-csm", "fm3-csm-rate"]);
-// What an effect may not write, by IR target: the source keyword to name.
-export const SE_FORBIDDEN_TARGETS = { MASTER: ":master", LFO_RATE: ":lfo-rate", LFO_FREQ: ":lfo-freq", LFO_PMD: ":lfo-pmd",
-  LFO_AMD: ":lfo-amd", LFO_WAVE: ":lfo-wave", LFO_SYNC: ":lfo-sync", NOISE_RATE: ":noise-rate",
-  ENV_RATE: ":env-rate" };
+// An effect's parts on the score's target (its channel table): the channels
+// a song may play on, but one a track plays in several ways — the Mega
+// Drive's CH3, whose operator mode and CSM are chip-wide, so the song's CH3
+// parts could not play on under an effect (driver.md §2.5).
+export function seParts(se, target, diagnostics) {
+  const ways = (head) => target.channelNames.filter((h) => target.voiceKey(h) === target.voiceKey(head));
+  return se.parts.filter((part) => {
+    const head = atomValue(part.items[0]);
+    const say = (msg) => { pushDiag(diagnostics, "error", "E_SE_PART", msg, nodeSrc(part), null); return false; };
+    if (!target.channels[head])
+      return say(`a def-se part is a channel form, e.g. (${target.channelNames[0]} …), not (${head} …)`);
+    if (ways(head).length > 1) {
+      const free = target.headsOfKind(target.partOf(head).kind).filter((h) => ways(h).length === 1);
+      return say(`def-se ${se.name}: an effect cannot play on ${head}, a channel played several ways (${ways(head).join(", ")}); put it on ${free.join(", ")}`);
+    }
+    return true;
+  });
+}
 
 // (def-se name [:prio N] [:tempo T] (channel body…)…). The head options are
 // the effect's: :prio its default priority (0-255, the host may pass its
@@ -579,16 +585,9 @@ function parseSeDef(root, diagnostics) {
   const seen = new Set();
   for (const part of items.slice(i)) {
     const head = part.kind === "list" ? atomValue(part.items[0]) : null;
-    if (head && SE_CH3.has(head)) {
+    if (!head) {
       pushDiag(diagnostics, "error", "E_SE_PART",
-        `def-se ${name}: an effect cannot play on CH3 (${head}); put it on fm1, fm2 or fm4–fm6`,
-        nodeSrc(part), null);
-      continue;
-    }
-    if (!head || !SE_CHANNELS.has(head)) {
-      pushDiag(diagnostics, "error", "E_SE_PART",
-        `a def-se part is a channel form, e.g. (fm1 …), not ${head ? `(${head} …)` : "that"}`,
-        nodeSrc(part), null);
+        "a def-se part is a channel form, e.g. (fm1 …), not that", nodeSrc(part), null);
       continue;
     }
     if (seen.has(head)) {

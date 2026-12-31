@@ -534,6 +534,11 @@ async function main() {
       expected: ["W_TIE_NOTHING", "W_TIE_NOTHING", "W_SAMPLE_BASE_UNKNOWN"],
     },
     {
+      label: "a def-se part is one of the target's channels but one played several ways, and writes no song word",
+      src: "(def-val q 1) (def-se z (fm3-1 c) (zz c) (fm1 :master 3 :lfo-sync on c) (fm2 :q 3 c) (sqr1 :tempo 100 c)) (fm1 c)",
+      expected: ["E_SE_PART", "E_SE_PART", "E_SE_PART", "E_SE_PART", "E_SE_PART"],
+    },
+    {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +
         "c (echo 2 :pan left) (delay 2 :tl1+ 3 :time 16) c)",

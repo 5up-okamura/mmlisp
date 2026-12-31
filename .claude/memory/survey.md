@@ -285,15 +285,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: Confirm whether Timer A's rate can be one "song word" (later wins, a rest's meaning is constant). Checking in driver.md the reason the exclusion is needed (the driver's handling of CSM_RATE) decides it.
 - Check: Confirmed by probe (a rest with an inline rate is CSM_RATE run:false; without one it is REST only). language.md 2262-2281 and 2299-2302 write "exactly one source per score" and the rest's meaning as design, but do not write the reason for the exclusion.
 
-### lang-forms 39 — def-se's channel list and forbidden-word list are copies [copy]
-
-- Where: live/src/lang/compile/defs.js:516-528, live/src/lang/mmlisp2ir.js:751-764
-- Rule: Channels are the target's table, and song words are the table's (ir/words.js `song`).
-- Exception: SE_CHANNELS is md's channel names hard-coded (without CH3). SE_FORBIDDEN_TARGETS writes the song words + LFO_SYNC once more, with keyword names.
-- Evidence: Code (the contents of the 2 sets were compared). The restriction itself (no CH3, no writing song values) is ruled and is driver load: language-open.md "No def-se on CH3", language.md 1458-1469, driver.md §2.5.
-- Proposal: Keep the restriction. Derive the lists from the target's channel table (minus fm3's voices) and isSongWord + keywordOf.
-- Check: Confirmed at defs.js:517-527. SE_FORBIDDEN_TARGETS is the 8 song words + LFO_SYNC.
-
 ### lang-forms 41 — A def-se part can place :tempo but cannot sweep it [driver-load]
 
 - Where: live/src/lang/mmlisp2ir.js:756-760
@@ -655,15 +646,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: language.md §9.4. Whether the narrowness is intended (a mixer's mute and trim) or unbuilt is not said.
 - Proposal: Leave; ask the owner whether def-mod is meant to grow to 'any word' before touching it.
 - Check: The narrowness is stated as intended: language.md:1510-1513 'It is for trying things out: silence a part … or move the hi-hats', and :1551-1553 'compile-time only'. A tool, not an unbuilt general form.
-
-### lang-values 44 — def-se parts: md channel names in the language layer [driver-load]
-
-- Where: live/src/lang/compile/defs.js:517-528 (SE_CHANNELS, SE_CH3, SE_FORBIDDEN_TARGETS)
-- Rule: A channel table is its target's (machine/targets).
-- Exception: The effect's allowed channels and forbidden song words are literal md names in lang/compile; CH3 is refused.
-- Evidence: defs.js:522-523 'its operator mode and CSM are chip-wide … (driver.md §2.5)'; language-open.md 'No def-se on CH3' (decided).
-- Proposal: Keep the rule (decided). Tidy: derive SE_CHANNELS from targetProfile's heads minus CH3 and SE_FORBIDDEN_TARGETS from the part's songWords, so lang/ names no machine.
-- Check: def-se on any other target is E_TARGET (probe on pc88), so the literal md list is consistent with the one driver; the tidy stands.
 
 ### lang-values M3 — A `$slot` on a curve: bare only, on four keys only, and no arithmetic after [driver-load]
 
