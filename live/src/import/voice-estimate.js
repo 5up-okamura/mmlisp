@@ -20,6 +20,7 @@
  * The stages are separate functions that take and return plain data, so the
  * page can run the algorithms in parallel workers (voice-estimate-worker.js).
  */
+import { slug } from "./import-shapes.js";
 import { renderModel, RATE } from "../machine/chips/fm-model.js";
 import { FM_CARRIER_OPS as CARRIERS } from "../machine/chips/opn-regs.js";
 
@@ -437,7 +438,7 @@ export function patchToRegs(patch, key = undefined) {
  *  read from. `key`: the note goes into the voice as `:key` (a noise, as
  *  presets/fm-drums do), so c4 plays it as found. */
 export function patchToDef(patch, name, pitch, fileName, key = false) {
-  let id = String(name).toLowerCase().replace(/\.[^.]*$/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "voice";
+  let id = slug(String(name).replace(/\.[^.]*$/, "")) || "voice";
   // a name the score would read as a note or a length (`a`, `c4`, `8`) gets a prefix
   if (/^\d/.test(id) || /^[a-g][+-]?\d*$/.test(id) || /^[ov][+-]?\d*$/.test(id)) id = `fm-${id}`;
   const note = `${noteName(pitch.midi)}${octOf(pitch.midi)}`;

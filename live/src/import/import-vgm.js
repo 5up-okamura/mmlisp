@@ -84,7 +84,7 @@ import { nearestWhite } from "../machine/chips/sn76489.js";
 import { rhythmRom, RHYTHM_SOUNDS, RHYTHM_KIT } from "../machine/chips/rhythm-rom.js";
 import { PCM8_OVER_CARRIER } from "../machine/chips/msm6258.js";
 import { ringGate } from "./import-song.js";
-import { assignEnvelopes, shapeOf } from "./import-shapes.js";
+import { assignEnvelopes, shapeOf, numberedDefs } from "./import-shapes.js";
 import { beatClock, shuffleTokens, timingLine } from "./import-timing.js";
 import { fmVoiceDef, nearestRomVoice } from "./import-fm-voices.js";
 import { encodeWav } from "../audio/wav-encode.js";
@@ -1203,26 +1203,14 @@ export function vgmToMmlisp(parsed, options, a = analyzeVgm(parsed)) {
   const standIns = new Set();
   const loudStands = standInsLoud(target, vgmChannels(a, target.name).filter((c) => (dest[c.key] ?? "drop") !== "drop").map((c) => c.kind));
   // The waves the wave channels play: one def-wave each, by its steps.
-  const waveDefs = new Map(); // steps → name
-  const waveName = (steps) => {
-    const k = steps.join(" ");
-    if (!waveDefs.has(k)) waveDefs.set(k, `wave-${String(waveDefs.size + 1).padStart(2, "0")}`);
-    return waveDefs.get(k);
-  };
+  const waveDefs = numberedDefs("wave");
+  const waveName = (steps) => waveDefs.name(steps.join(" "), (name) => `(def-wave ${name} :wave [${steps.join(" ")}])`);
   // The FDS's modulation tables: one def each, by its steps.
-  const lfoDefs = new Map(); // steps → name
-  const lfoName = (steps) => {
-    const k = steps.join(" ");
-    if (!lfoDefs.has(k)) lfoDefs.set(k, `lfo-${String(lfoDefs.size + 1).padStart(2, "0")}`);
-    return lfoDefs.get(k);
-  };
+  const lfoDefs = numberedDefs("lfo");
+  const lfoName = (steps) => lfoDefs.name(steps.join(" "), (name) => `(def ${name} [${steps.join(" ")}])`);
   // A wave moving under a note: a :wave macro of its frames, one def each.
-  const waveMacs = new Map(); // steps → name
-  const waveMacName = (steps) => {
-    const k = steps.join(" ");
-    if (!waveMacs.has(k)) waveMacs.set(k, `wmac-${String(waveMacs.size + 1).padStart(2, "0")}`);
-    return waveMacs.get(k);
-  };
+  const waveMacs = numberedDefs("wmac");
+  const waveMacName = (steps) => waveMacs.name(steps.join(" "), (name) => `(def ${name} (macro :wave [${steps.join(" ")}]))`);
   // A YM2413's voice on FM: its ROM voice by its built-in name, the VRC7's
   // ROM voices and a user voice as defs (chips/ym2413.js's 4-op reading).
   // On an OPLL part of the same ROM (fc's vrc7-fm for the VRC7) a ROM voice
@@ -1644,9 +1632,7 @@ export function vgmToMmlisp(parsed, options, a = analyzeVgm(parsed)) {
   // user has not loaded (language.md §19). (The FM-PAC's sounds are its own.)
   if (rhythmOut.length && !target.hasPart("opll-rhythm"))
     header.push(`(import ${qstr(RHYTHM_KIT)})  ; ${kitRhythm ? "the YM2608 rhythm on the RX5 kit" : "the rhythm's sounds without a rhythm ROM (File > Import > YM2608 Rhythm ROM…)"}`);
-  if (waveDefs.size) header.push("", ...[...waveDefs].map(([steps, name]) => `(def-wave ${name} :wave [${steps}])`));
-  if (waveMacs.size) header.push("", ...[...waveMacs].map(([steps, name]) => `(def ${name} (macro :wave [${steps}]))`));
-  if (lfoDefs.size) header.push("", ...[...lfoDefs].map(([steps, name]) => `(def ${name} [${steps}])`));
+  for (const defs of [waveDefs, waveMacs, lfoDefs]) if (defs.texts.length) header.push("", ...defs.texts);
   if (envs.length) header.push("", ...envs);
   if (bends.length) header.push("", ...bends);
   if (dacOut) header.push("", ...dacOut.defs);

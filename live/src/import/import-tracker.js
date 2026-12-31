@@ -71,7 +71,7 @@ import { pceWave, NOISE_NOTE_BASE as PCE_NOISE_BASE } from "../machine/chips/huc
 import { FM_CARRIER_SLOTS } from "../machine/chips/opn-regs.js";
 import { NOISE_NOTE_BASE as GB_NOISE_BASE, NOISE_TABLE as GB_NOISE_TABLE, WAVE_LEVELS as GB_WAVE_LEVELS } from "../machine/chips/lr35902.js";
 import { encodeWav } from "../audio/wav-encode.js";
-import { defTable } from "./import-shapes.js";
+import { defTable, slug as nameSlug } from "./import-shapes.js";
 import { midiToHz, NOTE_NAMES, PSG_MASTER_CLOCK, YM2612_MASTER_CLOCK } from "../ir/pitch.js";
 
 // What each source channel kind is, for the defaults and the voice: an FM
@@ -545,8 +545,7 @@ export function defaultTrackerOptions(a, target = a.target ?? "md") {
   return { dest, phrases: true, bpm: null, target };
 }
 
-const slug = (s) => String(s || "").toLowerCase().normalize("NFKD")
-  .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24);
+const slug = (s) => nameSlug(String(s || "").toLowerCase().normalize("NFKD")).slice(0, 24);
 
 /**
  * @param options {dest: {channelIndex: channel | "drop"}, phrases: bool,

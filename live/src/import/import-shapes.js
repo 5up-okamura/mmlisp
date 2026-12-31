@@ -46,6 +46,22 @@ export function defTable(taken = []) {
   };
 }
 
+/**
+ * Defs of one kind numbered as they come — `wave-01`, `wave-02` — one for
+ * each content: `name(key, text)` the name `key` has, `text(name)` its def
+ * written on its first use; `texts` the defs.
+ */
+export function numberedDefs(prefix) {
+  const defs = defTable();
+  return {
+    name: (key, text) => defs.of(key, () => { const name = `${prefix}-${String(defs.texts.length + 1).padStart(2, "0")}`; return { name, text: text(name) }; }).name,
+    texts: defs.texts,
+  };
+}
+
+/** A name as a def's: lower case, every run of other characters one `-`. */
+export const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+
 /** Text in Shift-JIS, as an X68000's or an MSX's file holds it. */
 export const sjis = (u8) => { try { return new TextDecoder("shift-jis").decode(u8); } catch { return String.fromCharCode(...u8); } };
 

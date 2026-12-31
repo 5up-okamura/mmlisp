@@ -44,6 +44,7 @@
 
 import { noteName, octOf, hzToMidi } from "../ir/pitch.js";
 import { faderOfDb } from "../ir/levels.js";
+import { slug } from "./import-shapes.js";
 
 const FPS = 60;
 export const ANALYSIS_RATE = 8000; // formants live below 4 kHz; the analysis runs here
@@ -461,7 +462,7 @@ export function resynthToMmlisp(a, opts, fileName = "sound.wav") {
   // The tracks are one def, a section (language.md §9.5): its name, written
   // at the top level, is the phrase — said again, or moved to where it goes.
   // A name that reads as a note or a length (a, b-, e8, 4) is E_DEF_NAME.
-  let section = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  let section = slug(name);
   if (!/^[a-z]/.test(section) || /^[a-g][+-]?\d*\.?$/.test(section) || /^[vo][+-]?\d+$/.test(section)) section = `say-${section}`;
   const head = csm
     ? `; ${name}: CSM with formant tracks (language.md §15). Each fm3-N follows one\n; formant of the recording — its frequency as a :pitch table, its level as a\n; :vol table, one value a frame — the fm3-csm-rate track is the voice (its\n; rates the pitch), and the noise track the consonants.`

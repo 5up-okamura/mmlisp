@@ -836,13 +836,11 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: import-shapes.js:66 claims the one way; import-tracker.js:71 imports `{ defTable }` only. The tracker importer (2026-10-05) predates import-shapes' writers (MDX/MGS, 2026-10-25).
 - Proposal: Fold into the rule: tracker's `arr` → frameVector (it has the #sus mark; add #rel there), levelToken → lineItems with unit 't'. Output gets shorter vectors with the same frames; hold by the Furnace A/B's level score (targets.md: FM 99.1%, PSG 98.0%).
 
-### import 14 — Defs keyed by content: defTable has three users, the rest keep their own maps [copy]
+### import 14 — Defs keyed by content: some importers still keep their own maps [copy]
 
-- Where: owner import-shapes.js:15 (defTable: of(key, make), uniq). Own maps: import-vgm.js:~1640-1650 (voices, opllDefs, waveDefs, waveMacs, lfoDefs — Maps keyed by content), import-shapes.js:215 (assignEnvelopes' env-NN) and import-song.js:1227 (assignBends) with their own numbering;  import-mucom.js:2691 (lfoRegistry, envRegistry, echoRegistry, pcmRegistry), 2511 (buildVoiceLabels);  import-song.js:388-396 (emitPhrased's byText / names);  import-fm-voices.js:613-616. Name slugs: import-fm-voices.js:488, import-tracker.js:547, voice-estimate.js:439, import-resynth.js:489, import-sf2.js:389, import-mucom.js:2470
+- Where: owner import-shapes.js (defTable, numberedDefs, slug). Own maps left: import-vgm.js `voices` (its text is written after the levels are settled) and `opllDefs` (numbered by its user voices alone); import-shapes.js assignEnvelopes' env-NN and import-song.js assignBends with their own numbering; import-mucom.js lfoRegistry / envRegistry / echoRegistry / pcmRegistry, buildVoiceLabels. Name slugs left: import-fm-voices.js slugFromFileName (keeps `_`, shared with the sample defs), import-mucom.js's.
 - Rule: A def an import writes is keyed by its content, named once, uniquely (defTable).
-- Exception: Only MDX, MGS and the tracker use it; six slug functions turn a file's name into a def name, each with a slightly different character set and fallback.
-- Evidence: import-shapes.js:7-14 header for defTable; grep for `defTable(`: import-mdx.js:492, import-mgs.js:675, import-tracker.js:654.
-- Proposal: One owner at defTable (plus one `slug` beside it): VGM's five maps, assignEnvelopes / assignBends and mucom's registries become defs.of(...) calls. Names an existing score depends on do not change if each keeps its prefix.
+- Measured (batch 8): import-vgm's wave / wave-macro / LFO defs go through numberedDefs, and resynth, sf2, voice-estimate and the tracker share one slug — 91 files byte-identical. The rest each number or order their defs their own way; moving them changes names or the header's order, so each needs its output diffed.
 
 ### import 15 — The white-noise → noise-rate map is pc88's, applied on any target [copy]
 

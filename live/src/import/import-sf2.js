@@ -19,6 +19,7 @@
  * and 24-bit samples' low byte (sm24).
  */
 
+import { slug } from "./import-shapes.js";
 import { encodeWav } from "../audio/wav-encode.js";
 import { GM_KIT_ROLES } from "../machine/chips/gm-names.js";
 
@@ -386,7 +387,7 @@ export function sf2KitToMmlisp(sf2, preset, fileName = "soundfont.sf2") {
   if (!sounds.length) warnings.push(`no GM drum keys in "${preset.name}"`);
 
   const base = String(fileName).replace(/^.*[\\/]/, "").replace(/\.[^.]*$/, "");
-  const kitSlug = preset.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const kitSlug = slug(preset.name);
   const wavFile = `${base}${kitSlug ? "-" + kitSlug : ""}.wav`;
   const mono = new Float32Array(sounds.reduce((n, s) => n + s.data.length, 0));
   const lines = [
