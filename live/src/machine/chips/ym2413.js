@@ -283,6 +283,9 @@ export const opllRhythm = {
   level: { stepDb: 3, steps: 16 }, // the 4-bit volume, 15 loud .. 0 (the register's 0 .. 15)
   points: false,
   pitch: true, // the channel's F-number, written while the sound rings
+  // A hit's gate is its key-off: the sound releases from there (a sample's
+  // `:mode gate` is cut there — what a conversion onto samples reads).
+  releasesAtGate: true,
   kit: { kick: "bd", snare: "sd", tom4: "tom", ride: "top", hat: "hh" },
   // A sound's scope lane after its part's first (targets.js scopeLane): its
   // channel's, the pairs sharing one.

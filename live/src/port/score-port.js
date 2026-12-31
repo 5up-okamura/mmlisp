@@ -350,14 +350,22 @@ const isRate = (from, key) => !!from.channels[key]?.rateOf;
 // says so each (the PC Engine's DDA: one); none says so: [].
 const sampleStreams = (target) => target.parts.filter((p) => p.kind === "sample" && p.streams).map((p) => p.streams);
 
+// A channel's modes: its entry's own (x68k fm8) or its part's.
+const modesOf = (target, head) => target.channels[head]?.modes ?? target.partOf(head)?.modes ?? {};
 // Whether `head`'s noise notes split off onto `to`'s noise: its own channel
-// plays them by its :mode (x68k fm8, an SSG square), and `to`'s own squares
-// cannot (the PC-8801's and the MSX's SSG can: there it stays as written).
+// plays them by its :mode (x68k fm8, an SSG square), and `to`'s own channels
+// of its kind cannot (the PC-8801's and the MSX's SSG can: there it stays
+// as written).
 function splits(from, to, head) {
-  if (from.name === "x68k") return head === "fm8" && to.name !== "x68k";
   const p = from.partOf(head);
-  if (p?.kind !== "tone" || !Object.hasOwn(p.modes ?? {}, "noise")) return false;
-  return !channelsOf(to, "tone").some((h) => Object.hasOwn(to.partOf(h).modes ?? {}, "noise"));
+  if (!MELODIC_KINDS.includes(p?.kind) || !Object.hasOwn(modesOf(from, head), "noise")) return false;
+  return !channelsOf(to, p.kind).some((h) => Object.hasOwn(modesOf(to, h), "noise"));
+}
+// The channel a machine's sample part takes over (its `claims`: the Mega
+// Drive's PCM plays on fm6's DAC), or null.
+function claimedHead(target) {
+  const c = target.parts.find((p) => p.claims)?.claims;
+  return (c && target.channelNames.find((h) => target.partOf(h).kind === c.kind && target.channels[h].voice === c.voice)) ?? null;
 }
 
 // FM3's patch: `(fm3 voice)` or `(fm3-csm voice)` with no notes, beside
@@ -491,7 +499,8 @@ function planRows(s, from, to, loopOf = () => null) {
   // The Mega Drive's PCM plays on fm6's DAC: fm6 is kept from the rows, and
   // a source's fm6 row goes to a free FM channel (which FM rows give theirs
   // up for it, where they are more than the channels: `yielding`, below).
-  if (to.name === "md" && sampleRows) takenBy.set(to.voiceKey("fm6"), "dac");
+  const dacHead = claimedHead(to);
+  if (dacHead && sampleRows) takenBy.set(to.voiceKey(dacHead), "dac");
   const srcKey = (k) => srcKeyOf(from, k);
   const free = (k, h) => {
     if (taken.has(h)) return false;
@@ -638,7 +647,7 @@ function planRows(s, from, to, loopOf = () => null) {
   // fit without it and the source has an fm6 row of its own to keep it
   // beside the PCM in turn (`yielding`, below).
   const melodicParts = new Set(keys.filter((k) => melodic(k) && notesOf(k) > 0 && !(k in dest)).map(groupOf)).size;
-  const dacRoom = to.name === "md" && sampleRows && !(kindOf(from, "fm6") === "fm" && notesOf("fm6") > 0 && melodicParts > melodicRoom - 1) ? 1 : 0;
+  const dacRoom = dacHead && sampleRows && !(kindOf(from, dacHead) === "fm" && notesOf(dacHead) > 0 && melodicParts > melodicRoom - 1) ? 1 : 0;
   // A machine whose kinds share its voices (the PC Engine: wave5, noise5 and
   // pcm5 are channel 5) has one room for them all: its voices.
   const voiceKeysOf = (kinds) => new Set(kinds.flatMap((kind) => channelsOf(to, kind)).map((h) => to.voiceKey(h)));
@@ -769,7 +778,7 @@ function planRows(s, from, to, loopOf = () => null) {
         .sort((a, b) => level(a) - level(b) || notesOf(a) - notesOf(b) || keys.indexOf(b) - keys.indexOf(a)); // (alike: the later channel, as the table's order spills)
       for (const k of backing.slice(0, Math.max(0, Math.min(excess, room)))) { yielding.add(k); excess--; }
     }
-    if (excess > 0 && takenBy.get(to.voiceKey("fm6")) === "dac" && fmRows.includes("fm6")) takenBy.delete(to.voiceKey("fm6"));
+    if (excess > 0 && dacHead && takenBy.get(to.voiceKey(dacHead)) === "dac" && fmRows.includes(dacHead)) takenBy.delete(to.voiceKey(dacHead));
   }
   // First the channels the destination has as they are: the noise before a
   // square (a drum is a drum), then in the table's order.
@@ -886,7 +895,7 @@ export function portScore(text, toName, { rows = {}, imports = null, header = tr
     seen.set(key, { k, h });
   }
   const out = new Porter(plan.text, from, to, map, imports, names, plan.s).run(header);
-  return to.name === "md" ? fitBank(out, imports) : out;
+  return to.driver ? fitBank(out, imports) : out; // (the driver's bank)
 }
 
 // A note on the Mega Drive bakes one blob at the engine's rate and its own
@@ -1270,7 +1279,7 @@ class Porter {
   }
 
   pcmVoices() {
-    if (this.to.name !== "md") return 0;
+    if (!this.to.driver) return 0; // (the driver's voices)
     const used = Object.values(this.map).map((h) => /^pcm(\d)$/.exec(h)?.[1]).filter(Boolean).map(Number);
     return used.length ? Math.max(...used) : 0;
   }
@@ -1285,7 +1294,7 @@ class Porter {
     for (let i = 1; i < n.items.length; i++) {
       const kw = n.items[i].value;
       if (kw === ":target") { outs[i + 1] = this.to.name; hasTarget = true; i++; continue; }
-      if (kw === ":pcm-voices" && this.to.name === "md") { hasVoices = true; if (this.pcmVoices()) outs[i + 1] = String(Math.max(this.pcmVoices(), num(n.items[i + 1]) ?? 0)); i++; continue; }
+      if (kw === ":pcm-voices" && this.to.driver) { hasVoices = true; if (this.pcmVoices()) outs[i + 1] = String(Math.max(this.pcmVoices(), num(n.items[i + 1]) ?? 0)); i++; continue; }
       const setting = typeof kw === "string" && kw.startsWith(":") && this.from.parts.find((p) => p.settings?.includes(kw));
       if (setting && !this.to.parts.some((p) => p.settings?.includes(kw))) {
         this.say(`${kw} is the ${setting.label}'s setting; the ${this.to.system} has none`);
@@ -2429,7 +2438,7 @@ class Porter {
     if (w === "SSG_ENV" && ctx.destPart && !ctx.destPart.words(w)) return this.envAsLevel(val, ctx);
     // The Mega Drive's PCM has one pan, fm6's (language.md §16): a voice's
     // own pan there would move every voice and fm6, so it is taken out.
-    const sharedPan = w === "PAN" && ctx.destPart?.name === "dac" && this.from.name !== "md";
+    const sharedPan = w === "PAN" && !!ctx.destPart?.claims && this.from.name !== this.to.name;
     if (!sharedPan && (ctx.destPart ? ctx.destPart.words(w) : this.toHas(w))) return KEEP;
     if (w === "PAN" && (val.value === "center" || val.value === "0")) return DROP; // as a channel with none plays
     if (sharedPan) {
@@ -2549,7 +2558,7 @@ class Porter {
     // The FM-PAC's rhythm releases at its gate (its sound decays from
     // there); a sample's :mode gate is cut there: onto samples its hits
     // are shots, played out (a snare's short gate choked it).
-    if (ctx.srcPart?.name === "opll-rhythm" && ctx.destPart?.kind === "sample" && ctx.destPart !== ctx.srcPart && val.kind === "atom" && val.value === "gate") {
+    if (ctx.srcPart?.releasesAtGate && ctx.destPart?.kind === "sample" && ctx.destPart !== ctx.srcPart && val.kind === "atom" && val.value === "gate") {
       if (!this.saidRelease) { this.saidRelease = true; this.say(`the FM-PAC's rhythm releases at its gate: onto ${this.to.system} samples its hits play out as shots (:mode gate taken out)`); }
       return DROP;
     }

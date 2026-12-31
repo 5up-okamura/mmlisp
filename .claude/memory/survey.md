@@ -1059,14 +1059,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: targets.md ruling 'Review the layering regularly'. noiseRateIsTone (line 68) is already the declared form of the same kind of fact.
 - Proposal: On the parts: `noise: { model: "pitch" | "mode" | "rate", hzOfNote, noteOfHz }` and `shape: "triangle" | "saw"`; score-port reads them and drops three chip imports.
 
-### outputs 20 — Machines named where a part property already says it [history]
-
-- Where: live/src/port/score-port.js:451, 598 (`to.name === "md"` + `to.voiceKey("fm6")`);  846, 1234, 1249 (`to.name === "md"` for the bank fit and :pcm-voices);  352 (`from.name === "x68k"` + 'fm8');  2388 (`destPart?.name === "dac" && from.name !== "md"`);  2514 (`srcPart?.name === "opll-rhythm"`);  1627, 2477 (wording)
-- Rule: As above: a machine's ability is declared, not named.
-- Exception: The DAC taking fm6 is the dac part's `claims` (read that way by app/new-score.js:25-26) but named here; the bank fit and :pcm-voices are the driver's (`target.driver`, targets/md.js:17) and the 'mmb' bank's; fm8's noise is a part with a `noise` mode on an FM channel (the general test is two lines below at 354-355); the one shared pan is the dac part's; 'releases at its gate' is the OPLL rhythm's.
-- Evidence: new-score.js header: 'so a new machine needs nothing here'; targets.md 'The voice hoist is the driver's alone (target.driver)'.
-- Proposal: Read `part.claims` for fm6; `sampleBankKind(to) === "mmb"` (or target.driver) for fitBank / pcmVoices; fold fm8 into the modes test; add `sharedPan` and `releasesAtGate` on the two parts. No change to any conversion's output: hold with check:score-port.
-
 ### outputs 21 — FDS <-> PC Engine LFO: a pair by name [chip]
 
 - Where: live/src/port/score-port.js:198, 591, 701-703, 1953, 1995-2040, 2353, 2450;  live/src/port/wave-port.js:166-248
