@@ -2070,6 +2070,9 @@ export class IRPlayer {
       this._setReg27State({}, when);
       if (run !== undefined) return;
     }
+    // The track's next rate ends a sweep of it, as on the driver: a glide
+    // longer than its rate note is cut by the next one (the sweep's slot).
+    this._slots.delete("csm:rate");
     const hz = Number(ev.args?.hz);
     if (Number.isFinite(hz) && hz > 0) {
       this._setCsmRateHz(hz, when);
@@ -2089,21 +2092,12 @@ export class IRPlayer {
     // sweeps it (a linear sweep in Hz would bow away from it mid-way).
     const taFrom = this._fmEnc.timerAOf(from);
     const taTo = this._fmEnc.timerAOf(to);
-    // The track's next rate ends the sweep, as on the driver: a glide longer
-    // than its rate note is cut by the next one.
-    let runFrames = frames;
-    const track = ev._trackIndex != null ? this._tracks[ev._trackIndex] : null;
-    let next = null;
-    for (let i = (track?.flatIndex ?? 0) + 1; track && i < track.events.length; i++) {
-      const e = track.events[i];
-      if (e.cmd === "CSM_RATE" && e.args?.run === undefined) { next = e; break; }
-    }
-    if (next && next.tick < ev.tick + lenTicks) {
-      const nextWhen = when + (next.tick - ev.tick) * this._secsPerTick;
-      runFrames = Math.max(1, this._eventFrame(nextWhen) - this._eventFrame(when));
-    }
-    for (let frame = 0; frame < runFrames; frame++)
-      this._writes(this._fmEnc.timerA(Math.max(0, Math.min(1023, sweepFrameAsWritten(curve, ev.args?.params, taFrom, taTo, frames, false, frame)))), when + frame / 60);
+    // A step a frame, as any word's sweep (_runSweep).
+    this._runSweep("csm:rate", SWEEP, {
+      baseFrames: frames, loop: false, startWhen: when, startFrame: this._eventFrame(when),
+      valueAt: (f) => Math.max(0, Math.min(1023, sweepFrameAsWritten(curve, ev.args?.params, taFrom, taTo, frames, false, f))),
+      timeOf: (f) => when + f / 60,
+    }, (ta, t) => this._writes(this._fmEnc.timerA(ta), t));
   }
 
   // `:target midi`'s levels as the score writes them, for the panel: a

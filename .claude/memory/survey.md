@@ -690,6 +690,7 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Exception: The same rule is checked separately at the dispatch's entry, inside FM's write, and in the wrapper of a song word's write. This is to let a sweep's step through: a step does not go through `_word` and calls write directly.
 - Evidence: The explanation at panel.js:22-28 writes it as one rule: "gated: the score's writes of one in hand are skipped (_scoreWrites)".
 - Proposal: Have the word `w` hold the control's id, and check just once at the entry of `_word`'s and `_runSweep`'s write. A cleanup that does not change behavior (check with check:panel).
+- Measured (batch 6): the proposal does not hold as written. A note's macro steps write through `_applyParam` directly (`_fmNoteKey`'s `_noteMacro`), not through `_word` or `_runSweep`, so the gate inside `_applyParam` is the one that holds a register in hand through macros. Folding the entry gate (handWordOf) into the word would let a held LFO word's sweep start and run unheard, to be heard from where it has got to once let go — today the event is skipped whole. That is a change of the panel's rule: the user's decision.
 
 ### player 13 — The FM and the tone cores each list the six word commands [copy]
 
@@ -706,14 +707,7 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Exception: The preview keeps this order only for "a track with a leading NOISE_RATE, on a `noiseRateIsTone` chip". The other words and the other machines stay in time order and track order.
 - Evidence: The comment at 1370-1375 cites §4.2 and says it is audible only on the SN76489, which shares the period register with sqr3.
 - Proposal: Apply §4.2 unconditionally to the leading settings of every track on every machine (one rule, no chip test). If the snapshot moves, confirm it separately as a change of behavior. Move the default 9 and the mode's range to the encoder or the part.
-
-### player 18 — Only the CSM rate's sweep is written out in full at dispatch time [history]
-
-- Where: live/src/player/ir-player.js:2083-2113(_applyCsmRate)
-- Rule: A sweep holds the word's slot and advances one step per frame. Nothing is looked ahead (live-app.md "nothing of either is forecast", _runSweep).
-- Exception: CSM_RATE's from / to / len are written ahead, for every frame, at `when + frame/60` on a float curve. It reads ahead to the track's next CSM_RATE to cut the length. It goes through neither a slot nor `_word`.
-- Evidence: The code itself. It is left outside what the 2011-11 restructuring (live-app.md) moved into `_runSweep`. The tempo sweep (1778-1794) and `_tempoChangesAhead`, look-aheads of the same kind, are already ruled to stay under "Decided against", and are out of scope.
-- Proposal: Make the CSM rate a word `{read, write, sweep}`, its slot released by the next CSM_RATE (the same integer steps as _sweepUnits). Check with ab-compare whether it matches the driver's steps. A change of behavior.
+- Measured (batch 6): with the chip test and the NOISE_RATE test removed (every track's events before its first note ahead of the other tracks' of the instant), 138 of the 368 snapshot scores' preview register logs move, and the A/B gate against the driver gets worse — m4-song-sweeps 0 → 5 mismatches, m4-csm-ops 11 → 12. "Leading events first" is not the driver's order as it stands; the rule to copy has to be read from drv-player first. Not applied.
 
 ### player 20 — Operations on every voice are hand-written loops per kind [copy]
 

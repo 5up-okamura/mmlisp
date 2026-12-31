@@ -66,17 +66,17 @@
  "drv/tests/m2-csm.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "d62799423e62fa4d",
-  "regs": "df4e05e15f408441",
+  "regs": "4278a73f3d3317a2",
   "mmb": "ebd423824b2996a6",
-  "vgm": "9d0af9939cfdd751",
+  "vgm": "8166be89653415a8",
   "mid": "06f3fc0d9154c13e"
  },
  "drv/tests/m2-csm.mmlisp @pal": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "67d4a3ae0305c8d7",
-  "regs": "df4e05e15f408441",
+  "regs": "4278a73f3d3317a2",
   "mmb": "b3b6b9888851d726",
-  "vgm": "9d0af9939cfdd751",
+  "vgm": "8166be89653415a8",
   "mid": "06f3fc0d9154c13e"
  },
  "drv/tests/m2-mailbox.mmlisp": {
@@ -1042,33 +1042,33 @@
  "drv/tests/m4-csm-rest.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "3e090ee4d343d4f5",
-  "regs": "495609fa7341088e",
+  "regs": "c391f7cf380c249b",
   "mmb": "b9dff7528f426696",
-  "vgm": "5fc0415b0ec1341a",
+  "vgm": "51e1ea3992ea7e04",
   "mid": "09530f8c442109c9"
  },
  "drv/tests/m4-csm-rest.mmlisp @pal": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "81a5f614a92cc2f7",
-  "regs": "495609fa7341088e",
+  "regs": "c391f7cf380c249b",
   "mmb": "7c0d44c6f0d4ec65",
-  "vgm": "5fc0415b0ec1341a",
+  "vgm": "51e1ea3992ea7e04",
   "mid": "09530f8c442109c9"
  },
  "drv/tests/m4-curve-tables.mmlisp": {
   "diagnostics": "ab77988e1a526bf3",
   "ir": "b48afe2e14548872",
-  "regs": "187dffcea804a622",
+  "regs": "63e3987d4c1a125a",
   "mmb": "e2539f4e418d322b",
-  "vgm": "c3da31d894ce9d05",
+  "vgm": "ca071dd028a68bbd",
   "mid": "eea78f152beca3b9"
  },
  "drv/tests/m4-curve-tables.mmlisp @pal": {
   "diagnostics": "ab77988e1a526bf3",
   "ir": "a5fbd3f80161b273",
-  "regs": "9245cb7896e7bed9",
+  "regs": "a4eb8de9ba5066e8",
   "mmb": "5b67718ba22357f0",
-  "vgm": "233daaf1a5479154",
+  "vgm": "961bd25e27edff3d",
   "mid": "dfa9add9735bcdf6"
  },
  "drv/tests/m4-delay-prio.mmlisp": {
@@ -2538,9 +2538,9 @@
  "examples/daisy-bell.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "a5ac74f0c4db0f48",
-  "regs": "1bfd1f2ff75c13d4",
+  "regs": "114cff5e919c79cc",
   "mmb": "04d432dc86905806",
-  "vgm": "a06bb834db1a6118",
+  "vgm": "fcde409ad8de3d1d",
   "mid": "9aaba7f9fb8d6471"
  },
  "tools/tests/fc/5b.mmlisp": {
