@@ -352,14 +352,6 @@ export function midiToNoteParts(midi) {
   };
 }
 
-// A pitch ("c4") moved by `semi` semitones, or null past MIDI's range.
-export function shiftPitch(pitch, semi) {
-  const midi = pitchToMidi(String(pitch)) + semi;
-  if (!(midi >= 0 && midi <= 127)) return null;
-  const { name, octave } = midiToNoteParts(midi);
-  return name + octave;
-}
-
 // A name that would be a note-stream token cannot be a `let` binding name
 // (E_LET_NAME) — bindings must not shadow the literal note grammar.
 export function isNoteStreamToken(name) {

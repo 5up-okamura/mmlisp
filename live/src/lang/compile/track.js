@@ -16,7 +16,7 @@ import { readTapArgs, resolveTaps, tapWordOf } from "./taps.js";
 import { warnEnvLevel, readValue, valueCtx, writeSnap, writeLfoTable, writePcmPoint, writeParam, semiAsPitch } from "./params.js";
 import { emitWave, waveExpr, waveLeaf, warnWaveLen, waveIndexOf, heldWaveSteps, emitVoice } from "./voices.js";
 import { makeEnv, evalScalarValue, lookupBound, readsSlot, evalLet, evalFor, evalIf } from "../mmlisp-eval.js";
-import { movingValue, startMoving, writeNumber, setOctave, loopOverWords, keyOnElements, startWriting, addWriting, holdsVector, endWriting, isOwnWord, takeLength, gateKind, isMoving, REFUSED } from "./per-note.js";
+import { movingValue, startMoving, writeNumber, loopOverWords, keyOnElements, startWriting, addWriting, holdsVector, endWriting, isOwnWord, takeLength, gateKind, isMoving, REFUSED } from "./per-note.js";
 import { ALL_CHANNEL_NAMES } from "../../machine/targets.js";
 
 // A written vector of lengths, `[8 4. 24t]`, in ticks — each element read
@@ -322,7 +322,7 @@ export function compileChannelBody(
               );
               if (raw !== null && !Number.isNaN(raw)) {
                 writeNumber(trackState, "oct", op, raw);
-                setOctave(trackState, Math.round(op === "+" ? trackState.defaultOct + raw : op === "*" ? trackState.defaultOct * raw : raw), say(nodeSrc(node)));
+                trackState.defaultOct = Math.round(op === "+" ? trackState.defaultOct + raw : op === "*" ? trackState.defaultOct * raw : raw);
               }
               break;
             }

@@ -174,8 +174,12 @@ pitch that moves there does (`:pitch`, `:semi`, a macro, a glide — a bend
 down runs to the bottom and stays), and the track says so once, with the
 count (`W_TARGET`): write the part an octave over, or on a channel that
 reaches. A sample's, a
-noise's and a rhythm sound's notes are not the chip's period, and CSM's two
-tracks' are a ring and a rate: none of them is held to a range. Edit ▸
+noise's and a rhythm sound's notes are not the chip's period, nor are a MIDI
+channel's or a CSM ring's: they reach what a pitch names, `c0` to `g9` (MIDI
+12–127). `fm3-csm-rate`'s note is a rate, `a1` to `b10` (§15). One rule holds
+them all — a note at any octave, `(note …)`'s number, a `:key` voice's moved
+note, an echo's or a delay's tap: past its track's reach it plays the end's
+pitch and is counted. Edit ▸
 Convert to Machine… writes a note under the new machine's reach up by
 octaves, keeping the scale.
 
@@ -351,7 +355,7 @@ keywords at the form's first tick.
 
 | Keyword    | Value                     | Effect                                                   |
 | ---------- | ------------------------- | -------------------------------------------------------- |
-| `:oct`     | integer ≥ 0               | Octave (also `:oct+` / `:oct*`, §7.0; a curve or a vector moves it note by note, §5.4); under 0 (`:oct -1`, a `<` or `o-` from 0) and a note it puts past MIDI 127 are `E_NOTE_RANGE` |
+| `:oct`     | integer                   | Octave (also `:oct+` / `:oct*`, §7.0; a curve or a vector moves it note by note, §5.4); a note it puts past what the track reaches (`:oct -1 c`, `:oct 11 c`) plays the end's pitch (§3, `W_TARGET`) |
 | `:len`     | length token, a vector or a curve | Default note length; `0` = hold, the track waits for the key-off (§17); a vector or a curve gives each note its own (§5.4); `:len+` adds a length, `:len*` scales it (§7.0) |
 | `:gate`    | length token              | Absolute sounding time per slot; `0` = hold until runtime KEY-OFF; `:gate+` / `:gate*` on the time it holds (§7.0) |
 | `:gate-ratio` | ratio `0.0`–`1.0`       | Gate as a fraction of the note length (`1.0` = full; above 0 it keeps at least one tick); `:gate-ratio+` / `:gate-ratio*` on the ratio it holds (§7.0) |
@@ -630,7 +634,7 @@ it moves **from note to note**.
   expression gives is a note denominator, rounded (below 0 is
   `E_GATE_INVALID`).
 - **Where a value lands** it is held to the word's range: `:vel` to 0–15 on its
-  eighths, `:oct` rounded (below 0 is `E_NOTE_RANGE`), `:gate-ratio` to 0–1 (a value
+  eighths, `:oct` rounded, `:gate-ratio` to 0–1 (a value
   outside it is `E_GATE_INVALID`).
 - **The clock is the written stream.** `(x N …)` compiles its body once and
   the driver plays it N times, so every pass reads the first pass's values; a
@@ -1080,9 +1084,9 @@ scoped to its body.
 `(note expr [length])` evaluates `expr` to a MIDI number (C4 = 60) and emits one
 note, behaving exactly like a literal note (ties, glide, shuffle, PCM, macros).
 The optional length is any length token (`4`, `24t`, `20f`, `1/2`), a
-`(ticks …)` / `(frames …)` bridge, or a bare expression (§7.4). Out of MIDI
-range 0–127 → `E_NOTE_RANGE`; no pitch, or more than a pitch and a length, is
-`E_NOTE_ARGS`.
+`(ticks …)` / `(frames …)` bridge, or a bare expression (§7.4). A number past
+what the track reaches plays the end's pitch, as a written note does (§3,
+`W_TARGET`); no pitch, or more than a pitch and a length, is `E_NOTE_ARGS`.
 
 ```lisp
 (fm1 :len 8 (note 60) (note (+ 60 7)) (note (* 12 6)))   ; c4 g4 c6
@@ -1406,7 +1410,7 @@ plays its bass drum when a track at `:oct 4` writes `c` — while a written
 `d` still sounds two semitones higher, as a drum retuned. The compiler moves
 the note itself, so ties, slurs, glides, `(note …)` and echoes all see the
 sounding pitch, and nothing reaches the IR or the driver but the moved
-note; a note moved outside 0–127 is `E_NOTE_RANGE`. Runtime pitch (`:semi`,
+note; a note moved past what the track reaches plays the end's pitch (§3). Runtime pitch (`:semi`,
 `:pitch`, `(glide from …)`'s absolute start) is not moved. A voice that
 extends a `:key` voice inherits the key unless it sets its own, and
 switching to a voice without one ends the move.
@@ -2136,7 +2140,7 @@ note's copy, and each word changes one thing of it:
 | Word | Tap k | |
 | --- | --- | --- |
 | `:vel+` / `:vel*` | the note's velocity, plus / times V | clamped to 0–15 |
-| `:semi+` | the note's pitch, plus V semitones | a tap past MIDI's range is left out |
+| `:semi+` | the note's pitch, plus V semitones | a tap past what the track reaches plays the end's pitch (§3, `W_TARGET`) |
 | `:gate*` | the note's sounding length, times V | — |
 | `:pan` | the channel's pan, V (`left` `center` `right`, −1..1) | `(delay …)` only, written back after the tap (below) |
 
@@ -2440,16 +2444,18 @@ Timer A frequency comes from exactly one source per score:
    `:csm-rate (ease-out :from A :to B :len L)` (swept Hz; with no `:from` it
    sweeps from the rate running) on the `fm3-csm` track, or
 2. **Companion track** `fm3-csm-rate`, where note tokens convert to Hz at
-   compile time. `:oct` range is 0–10 on this track only (values above are
-   clamped, `W_CSM_RATE_OCT_CLAMPED`); a number is a note too, its rate
-   in Hz — a rate between two notes, or above `:oct 10` — written, a `let`
+   compile time. Its notes reach `a1` (55 Hz) to `b10` — `:oct` runs to 10
+   on this track — and one past an end plays the end's rate (§3,
+   `W_TARGET`); a number is a note too, its rate
+   in Hz — a rate between two notes, under `a1` or above `:oct 10` — written, a `let`
    name or an expression (`(* f0 2)`, `(hz a4)`, a `noise`'s one draw; §7),
    and takes
    what a note takes: a `~`, a tuplet's share, a word that moves note by
    note. It has no length of its own (`:len`). `(glide …)` slides Hz between
    notes (§14).
 
-Valid rate range: 52–53270 Hz, clamped with `W_CSM_RATE_CLAMPED`. An inline
+Valid rate range: 52–53270 Hz; a rate written in Hz past it is clamped with
+`W_CSM_RATE_CLAMPED`. An inline
 `:csm-rate` that is neither a number, a curve nor `none` is
 `E_CSM_RATE_INVALID`, and so is a `:csm-rate+` / `:csm-rate*`, or a curve with
 no `:from`, before any rate; a `$slot` is `E_VALUE_COMPILE_TIME` (§8). A score

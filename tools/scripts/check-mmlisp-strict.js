@@ -918,7 +918,7 @@ async function main() {
     },
     {
       label: "parametric def: a name the argument mentions is not captured",
-      // Captured, (hi n) would play n + n = 180 (E_NOTE_RANGE), and (sh 0)
+      // Captured, (hi n) would play n + n = 180 (past g9: W_TARGET), and (sh 0)
       // would bind the name 0 (E_LET_NAME).
       src: "(def (hi root) (for [n [0 90]] (note (+ root n))))\n(def (sh n) (let [m (+ n 1) n 5] (note (+ 60 m n))))\n(fm1 :len 8 (let [n 20] (hi n)) (sh 0))",
       expected: [],
@@ -959,9 +959,14 @@ async function main() {
       expected: ["W_TARGET", "W_TARGET"],
     },
     {
-      label: "an octave under 0: :oct, < and o- alike",
-      src: "(fm1 :oct -1 c)\n(fm2 :oct 0 < c)\n(fm3 o-5 c)\n(fm4 :oct 0 c)",
-      expected: ["E_NOTE_RANGE", "E_NOTE_RANGE", "E_NOTE_RANGE"],
+      label: "a note past its track's reach plays the end's pitch, said once a track: any octave, (note N), a :key, a tap",
+      src: "(def-fm k init-fm :key 100)\n(fm1 :oct -1 c c)\n(fm2 :oct 0 < c)\n(fm3 o-5 c)\n(fm4 :oct 0 c :oct 11 c (note 5) (note 130))\n(fm5 k :oct 8 c)\n(fm6 :oct 8 g (echo 1 :semi+ 24) (delay 2 :time 8 :semi+ 24) g)",
+      expected: ["W_TARGET", "W_TARGET", "W_TARGET", "W_TARGET", "W_TARGET", "W_TARGET"],
+    },
+    {
+      label: "fm3-csm-rate's notes reach a1–b10; a rate in Hz past Timer A's is clamped, each said",
+      src: "(fm3-csm :len 1 c)\n(fm3-csm-rate :len 4 :oct 10 c :oct 11 c :oct 0 c 20)",
+      expected: ["W_CSM_RATE_CLAMPED", "W_TARGET"],
     },
     {
       label: "echo before any note",

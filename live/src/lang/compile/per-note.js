@@ -51,10 +51,8 @@ const WORDS = {
   oct: {
     label: ":oct",
     now: (s) => ({ value: s.defaultOct }),
-    hold: (v, say) => {
-      if (v < 0) say("E_NOTE_RANGE", `octave ${Math.round(v)} is below 0: c0 is the lowest note`);
-      return Math.max(0, v);
-    },
+    // (Any octave: a note it puts past what its track reaches is held there, notes.js.)
+    hold: (v) => v,
     set: (s, v) => { s.defaultOct = Math.round(v); },
   },
   // The gate is one value written three ways — `:gate` a time, `:gate-ratio` a
@@ -96,14 +94,6 @@ const WORDS = {
 export function gateKind(trackState) {
   const terms = trackState.held?.get("gate");
   return terms ? terms[0].kind ?? "ratio" : trackState.defaultGate?.type ?? "ratio";
-}
-
-// The octave a :oct, an o± or a > / < leaves: below 0 there is no note to
-// play (c0 is MIDI 12, the lowest a note names), as past the top a note is
-// out of MIDI's range — E_NOTE_RANGE either way, the octave held at 0.
-export function setOctave(trackState, oct, say) {
-  if (oct < 0) say("E_NOTE_RANGE", `octave ${oct} is below 0: c0 is the lowest note`);
-  trackState.defaultOct = Math.max(0, oct);
 }
 
 // A curve's value `elapsed` ticks after its start, on the track's tempo: a

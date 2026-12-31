@@ -113,15 +113,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: Code. No score in the repo writes it; import-mucom.js writes its `#loop` and `(go loop)` in separate forms.
 - Proposal: stays unless refused — one reader here needs a rewrite across forms.
 
-### lang-forms 15 — A pitch out of range has 4 different answers [copy]
-
-- Where: live/src/lang/compile/notes.js:234-245 (E_NOTE_RANGE), :260-268 + :918-926 (W_TARGET), :897-911 (W_CSM_RATE_OCT_CLAMPED), :876-891 (W_CSM_RATE_CLAMPED), :766, live/src/lang/compile/layers.js:166
-- Rule: A note the chip cannot reach plays the end note and is said once (note-ranges, W_TARGET).
-- Exception: Outside MIDI 0..127 is an error and the note is dropped. fm3-csm-rate rounds the octave to 10 and warns, and rounds Hz to 52..53270 and warns. A delay's tap silently disappears, and an echo's tap silently becomes a rest.
-- Evidence: Code. The Hz rounding is the chip (Timer A's width), but it is said differently from W_TARGET. Octave 10 is a matter of representing MIDI 127 = g9. language.md 2001 "a tap past MIDI's range is left out".
-- Proposal: Move to "plays at the range's end and is said once". The two CSM warnings go to trackReach, outside MIDI is treated the same, and taps follow the same rule. The behavior changes (an error becomes a warning), so it needs confirming.
-- Check: The behavior is confirmed (E_NOTE_RANGE drops the note and only advances time, a delay's tap disappears, an echo's tap is a rest). It is not history: E_NOTE_RANGE is in language.md §5's table as design, and Hz 52..53270 is the chip (Timer A). Accurately: there are 4 places that answer one fact. Of the same kind: `:vel 20` / `:vel -3` / `v-20` silently round to 0..15, and `:oct` out of range is an error.
-
 ### lang-forms 17 — (echo) and (delay) make a tap in two ways [history]
 
 - Where: live/src/lang/compile/notes.js:735-793 (emitEchoReplay), live/src/lang/compile/layers.js:130-208 (expandTrackDelays)

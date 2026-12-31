@@ -8,7 +8,7 @@ import { sampleCurveUnit } from "../../ir/curves.js";
 import { makeEvalCtx, sweepWait } from "./curves.js";
 import { pushDiag, nodeSrc } from "./diag.js";
 import { targetDiag } from "./keywords.js";
-import { resolveGateTicks, resolveMacroLen, midiToNoteParts, resolveLengthNode, shiftPitch } from "./length.js";
+import { resolveGateTicks, resolveMacroLen, midiToNoteParts, resolveLengthNode } from "./length.js";
 import { keyOnWords, noteMomentCtx, takeLength } from "./per-note.js";
 import { scaleMacroValues, addMacroValues } from "./macros.js";
 import { resolveTaps } from "./taps.js";
@@ -254,7 +254,54 @@ function pushTie(state, events, length, src) {
   return tie;
 }
 
-function emitNoteForTrack(
+// The notes a pitch names, c0 to g9 (MIDI 12–127): what a track reaches
+// where its channel's chip has no range of its own (a sample, a MIDI
+// channel). `fm3-csm-rate`'s note is a rate: a1, the first over Timer A's
+// 52 Hz, to b10.
+const NAMED_NOTES = [12, 127];
+const CSM_RATE_NOTES = [33, 143];
+const reachOf = (trackState) => (trackState.isCsmRateTrack ? CSM_RATE_NOTES : trackState.noteRange ?? NAMED_NOTES);
+
+// A note at `midi` on the track, a written one's or a tap's: one its channel
+// does not reach plays the end's pitch — the chip's period stops there, as it
+// does under a pitch that moves — and is counted for the track's one
+// W_TARGET (trackReach), so it is not played so in silence. Returns the note
+// the event names: held to what a pitch names, the rate track's to its range
+// (its rate is computed here; a chip holds its own).
+function reachNote(trackState, midi, src) {
+  const [lo, hi] = reachOf(trackState);
+  if (midi < lo || midi > hi) (trackState.pastReach ??= { low: 0, high: 0, src })[midi < lo ? "low" : "high"]++;
+  const [min, max] = trackState.isCsmRateTrack ? CSM_RATE_NOTES : NAMED_NOTES;
+  return Math.max(min, Math.min(max, midi));
+}
+
+// A written note: a rate in Hz on `fm3-csm-rate`, else the note its name and
+// the octave give — any octave, a negative one too.
+function emitNoteForTrack(trackState, noteName, lengthTicks, events, diagnostics, src, trackName) {
+  if (typeof noteName === "number") return emitSoundingNote(trackState, noteName, lengthTicks, events, diagnostics, src, trackName);
+  emitMidiNote(trackState, pitchToMidi(noteName + "0") + 12 * trackState.defaultOct, lengthTicks, events, diagnostics, src, trackName, noteName);
+}
+
+// The one entry every note takes, a literal's and `(note …)`'s: a `:key`
+// voice moves the written note by its key − 60 (§9) — so ties, slurs, glides
+// and echoes all see the sounding pitch, as if it had been written — and the
+// note is held to what the track reaches (reachNote). `noteName` is its
+// spelling where it sounds as written.
+function emitMidiNote(trackState, written, lengthTicks, events, diagnostics, src, trackName, noteName = null) {
+  const shift = trackState.isPcmTrack || trackState.isCsmRateTrack ? 0 : trackState.voiceKeyShift ?? 0;
+  const midi = reachNote(trackState, written + shift, src);
+  const { name, octave } = midiToNoteParts(midi);
+  const saved = [trackState.defaultOct, trackState.voiceKeyShift];
+  trackState.defaultOct = octave;
+  if (shift) trackState.voiceKeyShift = 0;
+  try {
+    emitSoundingNote(trackState, noteName !== null && midi === written ? noteName : name, lengthTicks, events, diagnostics, src, trackName);
+  } finally {
+    [trackState.defaultOct, trackState.voiceKeyShift] = saved;
+  }
+}
+
+function emitSoundingNote(
   trackState,
   noteName,
   lengthTicks,
@@ -269,45 +316,6 @@ function emitNoteForTrack(
   if (trackState.noteAnalysis && trackState.pendingLegato) {
     const head = trackState.isPcmTrack ? trackState.pcmTiedHead : trackState.tiedHead;
     if (head?.ev?._edit) head.ev._edit.tied = true;
-  }
-  // A `:key` voice moves the written note by its key − 60 (§9). Done here, at
-  // the one entry every note takes, so ties, slurs, glides and echoes all see
-  // the sounding pitch, as if it had been written.
-  const shift = trackState.voiceKeyShift ?? 0;
-  // Every written note is held to MIDI 0..127, as `(note …)` is: an octave
-  // past the range (`:oct 11 c`) would otherwise play on the chip's top block.
-  if (!trackState.isCsmRateTrack) {
-    const midi = pitchToMidi(noteName + trackState.defaultOct) + (trackState.isPcmTrack ? 0 : shift);
-    if (midi < 0 || midi > 127) {
-      pushDiag(diagnostics, "error", "E_NOTE_RANGE",
-        `note ${midi} out of MIDI range 0..127${shift && !trackState.isPcmTrack ? ` (the voice's :key moves it by ${shift})` : ""}`,
-        src, trackName);
-      trackState.tick += lengthTicks;
-      return;
-    }
-  }
-  if (shift !== 0 && !trackState.isPcmTrack && !trackState.isCsmRateTrack) {
-    const midi = pitchToMidi(noteName + trackState.defaultOct) + shift;
-    const { name, octave } = midiToNoteParts(midi);
-    const savedOct = trackState.defaultOct;
-    trackState.voiceKeyShift = 0;
-    trackState.defaultOct = octave;
-    try {
-      emitNoteForTrack(trackState, name, lengthTicks, events, diagnostics, src, trackName);
-    } finally {
-      trackState.defaultOct = savedOct;
-      trackState.voiceKeyShift = shift;
-    }
-    return;
-  }
-  // A note the channel's chip does not reach (machine/note-ranges.js) plays
-  // the end's pitch: the chip's period stops there, as it does under a pitch
-  // that moves. Counted for the track's one W_TARGET (trackReach), so it is
-  // not played so in silence.
-  const range = trackState.noteRange;
-  if (range) {
-    const midi = pitchToMidi(noteName + trackState.defaultOct);
-    if (midi < range[0] || midi > range[1]) (trackState.pastReach ??= { low: 0, high: 0, src })[midi < range[0] ? "low" : "high"]++;
   }
   // Slur/tie connector (X ~ Y): a pending `~` connects this note to the previous
   // one. Same pitch → TIE (extend the previous note; works on every channel).
@@ -397,7 +405,7 @@ function emitNoteForTrack(
   if (trackState.isCsmRateTrack) {
     // The rate is the note's, or the Hz written in a note's place.
     const hz = typeof noteName === "number" ? noteName
-      : csmPitchToHz(csmTrackPitch(trackState, noteName, diagnostics, src, trackName));
+      : csmPitchToHz(noteName + trackState.defaultOct);
     emitCsmRateNoteHz(trackState, events, diagnostics, src, trackName, hz, lengthTicks);
     trackState.tick += lengthTicks;
     return;
@@ -492,10 +500,6 @@ export function emitEvalNote(node, trackState, events, diagnostics, trackName, t
   const scalar = evalScalarValue(items[1], env, noteMomentCtx(trackState, ctx));
   if (scalar === null) return; // diagnostic already pushed
   const midi = Math.round(scalar);
-  if (midi < 0 || midi > 127) {
-    pushDiag(diagnostics, "error", "E_NOTE_RANGE", `note ${midi} out of MIDI range 0..127`, nodeSrc(node), trackName);
-    return;
-  }
   const hasLen = items.length === 3;
   const lengthTicks = hasLen
     ? resolveLengthNode(items[2], trackState, ctx, env, "(note …)'s length")
@@ -503,11 +507,7 @@ export function emitEvalNote(node, trackState, events, diagnostics, trackName, t
   if (lengthTicks === null) return; // the length's diagnostic is said
   // The shuffle warps the written length (§5.2).
   const ticks = resolveShuffleTicks(lengthTicks, trackState, diagnostics, nodeSrc(node), trackName);
-  const { name, octave } = midiToNoteParts(midi);
-  const savedOct = trackState.defaultOct;
-  trackState.defaultOct = octave;
-  emitNoteForTrack(trackState, name, ticks, events, diagnostics, nodeSrc(node), trackName);
-  trackState.defaultOct = savedOct;
+  emitMidiNote(trackState, midi, ticks, events, diagnostics, nodeSrc(node), trackName);
 }
 
 // What a following note connects to: the previous pitch (a `~` tie/slur and a
@@ -805,10 +805,9 @@ export function emitEchoReplay(trackState, events, spec, back, src) {
   for (const tap of resolveTaps(spec, nominal, note.vel ?? 15)) {
     const len = resolveShuffleTicks(nominal, trackState); // a tap is a slot of the grid (§5.2)
     const vel = tap.vel ?? note.vel ?? 15;
-    const pitch = tap.semi ? shiftPitch(note.pitch, tap.semi) : note.pitch;
+    const pitch = tap.semi ? tapPitch(trackState, note.pitch, tap.semi, src) : note.pitch;
     // `:gate*` a ratio of the slot's sounding length, as the current gate gives it.
     const tapGate = tap.gate == null ? gate : { type: "ticks", value: Math.max(1, Math.round(resolveGateTicks(gate, len) * tap.gate)) };
-    if (pitch === null) { trackState.tick += len; continue; } // past MIDI's range: a rest
     if (note.pcm) {
       pushPcmNote(trackState, events, {
         ...note.pcm, pitch, length: len, gateSpec: tapGate, vel, macros: null,
@@ -842,7 +841,15 @@ export function emitEchoReplay(trackState, events, spec, back, src) {
 function stampDelay(ev, trackState) {
   if (!(trackState.delayTicks > 0) || !trackState.delaySpec) return;
   const taps = resolveTaps(trackState.delaySpec, trackState.delayTicks, ev.args?.vel ?? 15);
-  if (taps.length) ev._delay = { ticks: trackState.delayTicks, taps };
+  // (Each tap's pitch is its note here, held as a written note's is.)
+  if (taps.length) ev._delay = { ticks: trackState.delayTicks, taps: taps.map((t) => (t.semi ? { ...t, pitch: tapPitch(trackState, ev.args.pitch, t.semi, ev.src) } : t)) };
+}
+
+// A tap's pitch, `semi` semitones from its note's: a note as a written one
+// is, past what the track reaches too (reachNote).
+function tapPitch(trackState, pitch, semi, src) {
+  const { name, octave } = midiToNoteParts(reachNote(trackState, pitchToMidi(String(pitch)) + semi, src));
+  return name + octave;
 }
 
 // How many passes of a loop body it takes to come back to the same place in
@@ -939,22 +946,6 @@ export function csmPitchToHz(pitch) {
   return midiToHz(pitchToMidi(pitch));
 }
 
-function csmTrackPitch(trackState, noteName, diagnostics, src, trackName) {
-  let oct = trackState.defaultOct;
-  if (oct > 10) {
-    pushDiag(
-      diagnostics,
-      "warning",
-      "W_CSM_RATE_OCT_CLAMPED",
-      `fm3-csm-rate note octave ${oct} exceeds 10; clamped to 10 (use raw Hz literal above this range)`,
-      src,
-      trackName,
-    );
-    oct = 10;
-  }
-  return `${noteName}${Math.max(0, oct)}`;
-}
-
 // A track's notes written outside its channel's range, said once: how many,
 // and what they play — the chip's lowest or highest pitch, whichever note
 // was written.
@@ -963,7 +954,7 @@ const pitchName = (midi) => `${PITCH_NAMES[midi % 12]}${Math.floor(midi / 12) - 
 export function trackReach(trackState, diagnostics, trackName) {
   const f = trackState.pastReach;
   if (!f) return;
-  const [lo, hi] = trackState.noteRange;
+  const [lo, hi] = reachOf(trackState);
   const said = (n, side, end, pitch) => (n ? [`${n} note${n === 1 ? "" : "s"} ${side} ${pitchName(end)} play${n === 1 ? "s" : ""} its ${pitch} pitch`] : []);
   pushDiag(diagnostics, "warning", "W_TARGET",
     `${trackState.head} (${trackState.part.label}) reaches ${pitchName(lo)}–${pitchName(hi)}: ${[...said(f.low, "under", lo, "lowest"), ...said(f.high, "over", hi, "highest")].join(" and ")}`,

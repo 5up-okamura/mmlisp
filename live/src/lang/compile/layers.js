@@ -5,7 +5,7 @@
 import { expandLoops, songTempo, tempoMap } from "../../ir/timing.js";
 import { pushDiag } from "./diag.js";
 import { isSongWord } from "../../ir/words.js";
-import { WHOLE_TICKS, PPQN, shiftPitch, resolveCurveHold } from "./length.js";
+import { WHOLE_TICKS, PPQN, resolveCurveHold } from "./length.js";
 import { pitchToMidi } from "../../ir/pitch.js";
 import { velMacroPeak, scaleMacroValues, INLINE_SWEEP_CMDS } from "./macros.js";
 
@@ -173,8 +173,7 @@ export function expandTrackDelays(track, diagnostics = [], layered = false) {
       }
       let opPitch = null;
       if (tap.semi) {
-        const pitch = shiftPitch(args.pitch, tap.semi);
-        if (pitch === null) continue; // past MIDI's range: no tap
+        const pitch = tap.pitch;
         args.pitch = pitch;
         // A sample's rate is its pitch's (notes.js pushPcmNote); an FM3
         // operator's pitch is the write before its key-on.

@@ -75,7 +75,7 @@ eighth), `N.` dotted, `N/M` a fraction of a whole note, `Nt` `Nf` `Nms`.
 
 | Keyword | Default | |
 | --- | --- | --- |
-| `:oct` | 4 | octave, 0 up; under 0 (`:oct -1`, `<` from 0) or a note past MIDI 127 (`:oct 11 c`) is `E_NOTE_RANGE` |
+| `:oct` | 4 | octave; a note past what its channel reaches (`:oct -1 c`, `:oct 11 c`, `(note 130)`, an echo's tap) plays the end's pitch, said once a track (`W_TARGET`) |
 | `:len` | 8 | default note length; `0` = hold; the track waits for the key-off (§17); `:len [8 16 16]` or a curve: each note or rest without a length takes the next (§5.4) |
 | `:gate` `:gate-ratio` `:gate-cut` | full | sounding part: absolute, a ratio (`0.7`), or length minus (`12t`) |
 | `:vel` | 15 | 0–15, 2 dB a step, in eighths (`14.5`); never mutes |
