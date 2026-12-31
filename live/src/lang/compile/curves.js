@@ -2,12 +2,11 @@
 // folded, the compile's seeded draw streams, a constant read at compile
 // time, a tempo sweep from a curve, a macro's curve as steps.
 
-import { curveStepUnits, STOCHASTIC_LUT_SEED } from "../../ir/curves.js";
+import { curveStepUnits, STOCHASTIC_LUT_SEED, LOOP_CURVE_NAMES, STOCHASTIC_CURVE_NAMES } from "../../ir/curves.js";
 import { parseNumberLike, atomValue, pushDiag, parseIntLike, nodeSrc } from "./diag.js";
 import { parseRangeToken, parseLengthToken, isFrameToken, resolveCurveHold, isNoteStreamToken, framesToTicks, parseStepToken, resolveMacroLen } from "./length.js";
 import { lookupBound, isEvalHead, evalScalarValue, evalLengthValue, evalValue, SEED_DEFAULT } from "../mmlisp-eval.js";
 
-const STOCHASTIC_CURVE_NAMES = new Set(["noise", "pink", "perlin", "brown"]);
 
 // Curve function names recognized in inline curve specs (PARAM_SWEEP authoring)
 export const CURVE_NAMES = new Set([
@@ -57,17 +56,7 @@ export const CURVE_NAMES = new Set([
 ]);
 
 // Loop waveforms produce PARAM_SWEEP with loop:true; easing/linear produce loop:false
-export const LOOP_CURVE_NAMES = new Set([
-  "sin",
-  "triangle",
-  "square",
-  "saw",
-  "ramp",
-  "noise",
-  "pink",
-  "perlin",
-  "brown",
-]);
+export { LOOP_CURVE_NAMES };
 
 // A compile-time number in a value position (language.md §7.1): a literal, a
 // `let` name, or an expression — `(+ 1 2)`, `(midi c4)`, a `noise` draw. The

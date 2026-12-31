@@ -410,14 +410,13 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: Fold into the rule: all four become errors.
 - Check: All four are documented behaviour (language.md:1698, 1734, 1885-1886, 1916, 2409), none with a reason. More cases of the same warning, by probe: `:to top` (unbound name), `:phase $d` (a slot on a key that takes none), `:seed 1.5`, `:duty 0.3`. In each the param is dropped — a dropped `:from` turns the curve into 'from the current value'.
 
-### lang-values 22 — Curve param ranges and name sets are written twice and disagree [copy]
+### lang-values 22 — A curve's params are accepted more widely than the sampler reads them [copy]
 
-- Where: live/src/lang/compile/curves.js:10,60-70,250-283,486-586 vs live/src/ir/curves.js:142-152,185,188-233,396-399;  macros.js:546
+- Where: live/src/lang/compile/curves.js (supportsParamKey, the param switch) vs live/src/ir/curves.js (sampleCurveUnit's switch)
 - Rule: A curve's params and their ranges are one fact.
-- Exception: The compiler clamps with W_CURVE_PARAM_CLAMPED, the sampler clamps again with other bounds (:beta ≥0.0001 vs ≥0.1; :lacunarity / :persistence ≥0.0001 vs ≥0.01). LOOP_CURVE_NAMES ×2, the stochastic set ×3 (curves.js:10, macros.js:546, ir/curves.js:185), CURVE_NAMES vs the sampler's switch (an unknown name there is silently linear, ir/curves.js:412). supportsParamKey is coarser than the sampler: `:duty` is accepted on sin/triangle/saw/ramp and `:skew` on square, both no-ops (probes compile clean).
-- Evidence: The two files; probes 'duty on sin', 'skew on square'.
-- Proposal: One owner at ir/curves.js: a table name → {loop, stochastic, params:{key:{kind,min,max}}, fn}; the compiler's param switch (curves.js:431-596) becomes one loop over it and the sampler stops re-clamping.
-- Check: The doc is finer than the code: language.md:1892-1893 gives `:duty` to square only and `:skew` to sin/triangle/saw/ramp.
+- Exception: supportsParamKey is coarser than the sampler: `:duty` is accepted on sin/triangle/saw/ramp and `:skew` on square, both no-ops (probes compile clean). CURVE_NAMES and the sampler's switch are two lists (an unknown name there is silently linear). The loop and stochastic name sets are ir/curves.js's now, and the sampler no longer re-clamps `:beta` / `:lacunarity` / `:persistence` under the compiler's bound (> 0, as language.md has it).
+- Evidence: probes 'duty on sin', 'skew on square'; language.md gives `:duty` to square only and `:skew` to sin/triangle/saw/ramp.
+- Proposal: One owner at ir/curves.js: a table name → {loop, stochastic, params:{key:{kind,min,max}}, fn}; the compiler's param switch becomes one loop over it. A `:duty` on a sin is then said (R2) — a score that writes one today gets a warning.
 
 ### lang-values 23 — A :seed out of range: a curve's is held and said, a track's and def-score's are errors [copy ✗]
 

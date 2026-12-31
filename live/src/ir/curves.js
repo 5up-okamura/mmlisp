@@ -139,7 +139,9 @@ function getStochasticLuts(seed) {
   return luts;
 }
 
-const LOOP_CURVE_NAMES = new Set([
+// The curves that repeat (a period, not a way from :from to :to), and of
+// them the stochastic ones, seeded.
+export const LOOP_CURVE_NAMES = new Set([
   "sin",
   "triangle",
   "square",
@@ -182,7 +184,7 @@ function applySkew(phase, skewRaw) {
   return 0.5 + 0.5 * ((phase - p) / (1 - p));
 }
 
-const STOCHASTIC_HOLD_CURVES = new Set(["noise", "pink", "perlin", "brown"]);
+export const STOCHASTIC_CURVE_NAMES = new Set(["noise", "pink", "perlin", "brown"]);
 
 function sampleStochasticCurve(curve, phase, params) {
   const jitter = clamp01(Number(params?.jitter) || 0);
@@ -197,7 +199,7 @@ function sampleStochasticCurve(curve, phase, params) {
   if (curve === "noise") {
     base = sampleLut(noiseLut, phase);
   } else if (curve === "pink") {
-    const beta = Math.max(0.1, Number(params?.beta) || 1.0);
+    const beta = Number(params?.beta) > 0 ? Number(params.beta) : 1.0; // > 0: the compiler holds it there
     const pink = sampleLut(pinkLut, phase);
     if (beta === 1) {
       base = pink;
@@ -215,8 +217,8 @@ function sampleStochasticCurve(curve, phase, params) {
       1,
       Math.min(8, Math.round(Number(params?.octaves) || 3)),
     );
-    const lacunarity = Math.max(0.01, Number(params?.lacunarity) || 2.0);
-    const persistence = Math.max(0.01, Number(params?.persistence) || 0.5);
+    const lacunarity = Number(params?.lacunarity) > 0 ? Number(params.lacunarity) : 2.0;
+    const persistence = Number(params?.persistence) > 0 ? Number(params.persistence) : 0.5;
     let total = 0;
     let amp = 1;
     let freq = 1;
@@ -244,7 +246,7 @@ export function sampleCurveUnit(curve, phase, params = null) {
   // resolveCurveHold). The time is held on that grid before :rate and :phase,
   // so each value lasts the hold's length whatever the curve's speed.
   const hold = Number(params?.hold);
-  if (hold > 0 && STOCHASTIC_HOLD_CURVES.has(curve))
+  if (hold > 0 && STOCHASTIC_CURVE_NAMES.has(curve))
     phase = Math.floor(phase / hold + 1e-9) * hold;
   const phaseOffset = (Number(params?.phase) || 0) / 256;
   const rate = Number(params?.rate);
