@@ -873,11 +873,10 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 
 ### import 19 — mucom's two large functions have a shape; their state lists are hand-kept [history]
 
-- Where: import-mucom.js:276-825 (tokenizeBody: a character loop, 42 top-level branches), 1654-2076 (renderOps: `switch (op.t)`, 39 cases), 1529 (RUNTIME_FIELDS), 1533 (RUNTIME_STATE), 2691 (the ctx literal, ~40 fields), 2100, 2111 (ssgFader / adpcmFader = ctx.isSsg / ctx.isAdpcm), 2082-2090 (ssgRegVel on the SN's measured levels)
+- Where: import-mucom.js tokenizeBody (a character loop, 42 top-level branches), renderOps (`switch (op.t)`, 39 cases), RUNTIME_FIELDS, RUNTIME_STATE, the ctx literal (~40 fields), ssgRegVel (an SSG envelope step on the SN's measured levels)
 - Rule: Tokenise to ops, then render ops against one context — a real two-pass shape (the op list is mucom's model).
-- Exception: What is 'state a loop pass can leave stale' and 'state a macro carries on' are two string lists of ctx field names kept by hand beside a ctx built in one 600-character literal; part kind is four booleans (isSsg, isPcm, isAdpcm, fm3Op; 69 tests). ssgFader / adpcmFader are named predicates that only return a boolean — leftovers of when md was the written target; ssgRegVel still maps an SSG level onto the Mega Drive PSG's measured ladder although the score is :target pc88 (it survives at 2183 for envelope steps).
-- Evidence: import-mucom.js:4-6 'written as a :target pc88 score… another machine is that score converted'; 2078-2082 comment still explains the Mega Drive attenuator; 2092-2096 'pc88: an SSG part's level is its fader'.
-- Proposal: Keep the two-pass shape. Small folds: the ctx as a declared table of fields each tagged {runtime, carried} from which RUNTIME_FIELDS / RUNTIME_STATE derive; drop the two predicate wrappers; settle whether ssgRegVel's SN ladder at 2183 is right for a pc88 SSG envelope (ear-checked: needs the mucom88 A/B, tools/scripts/ab-mucom88.mjs) and if not, use the SSG part's 3 dB ladder through the shared dB → :vel.
+- Exception: What is 'state a loop pass can leave stale' and 'state a macro carries on' are two string lists of ctx field names kept by hand beside a ctx built in one literal; part kind is four booleans (isSsg, isPcm, isAdpcm, fm3Op). ssgRegVel still maps an SSG level onto the Mega Drive PSG's measured ladder although the score is :target pc88.
+- Measured (batch 8): the ssgFader / adpcmFader wrappers are gone. Left: the ctx as a declared table of fields tagged {runtime, carried} from which the two lists derive (a mechanical fold, 30 songs to diff), and ssgRegVel's ladder — whether an SSG envelope step should sit on the SSG part's 3 dB ladder is ear-checked against mucom88 (tools/scripts/ab-mucom88.mjs): the user's call.
 
 ### import 20 — VGM/NSF: one chip-reader model, mostly held; the same local helpers repeated inside it [copy]
 

@@ -1729,7 +1729,7 @@ function renderOps(ops, ctx, out, depth = 0) {
         break;
       case "detune": {
         // The ADPCM-B takes :pitch; the rhythm part (G) has none.
-        if (ctx.isPcm && !adpcmFader(ctx)) { warnOnce(ctx.warnings, "pcmDetune", "part G: detune (D) has no rhythm equivalent; dropped"); break; }
+        if (ctx.isPcm && !ctx.isAdpcm) { warnOnce(ctx.warnings, "pcmDetune", "part G: detune (D) has no rhythm equivalent; dropped"); break; }
         // Track the raw mucom D value (so relative D+ accumulates), then map to
         // cents with the chip's representative factor.
         ctx.detune = op.rel ? (ctx.detune ?? 0) + op.val : op.val;
@@ -1865,7 +1865,7 @@ function renderOps(ops, ctx, out, depth = 0) {
       case "pcmVolMode":
         // vm<n> (K): non-zero, a sample brings its bank level and `v` adds to
         // it (music.asm OTOPCM/PCMVOL); the level is the fader.
-        if (!adpcmFader(ctx)) break;
+        if (!ctx.isAdpcm) break;
         ctx.pvMode = op.n;
         if (ctx.vel != null) pushVel(ctx, out, ctx.vel);
         break;
@@ -1889,7 +1889,7 @@ function renderOps(ops, ctx, out, depth = 0) {
         break;
       case "velAdj": {
         // `)` and `(` are not read on the hardware envelope (mucomDotNET).
-        if (ssgFader(ctx) && ctx.hwEnv != null) break;
+        if (ctx.isSsg && ctx.hwEnv != null) break;
         const nv = clamp((ctx.vel ?? (ctx.isPcm ? MUCOM_PCM_VEL_DEFAULT : 12)) + op.d, 0, ctx.isPcm ? MUCOM_PCM_VEL_MAX : 15);
         if (nv !== ctx.vel || ctx.verbose || stale(ctx, "vel")) pushVel(ctx, out, nv);
         break;
@@ -1955,7 +1955,7 @@ function renderOps(ops, ctx, out, depth = 0) {
             ctx.pcmRegistry.set(op.n, entry);
             ctx.pcmSample = op.n;
             out.push(entry.label);
-            if (ctx.pvMode && adpcmFader(ctx) && ctx.vel != null) pushVel(ctx, out, ctx.vel); // its bank level
+            if (ctx.pvMode && ctx.isAdpcm && ctx.vel != null) pushVel(ctx, out, ctx.vel); // its bank level
           } else if (!ctx.warnedVoices.has(`pcm@${op.n}`)) {
             ctx.warnedVoices.add(`pcm@${op.n}`);
             ctx.warnings.push(`part K: @${op.n} is not in the PCM bank; dropped`);
@@ -2085,7 +2085,6 @@ function ssgRegVel(r, offsetDb = 0) {
 // pc88: an SSG part's level is its fader (import-shapes.js ssgLevelVol). A
 // level move inside a tie is then a fader move (no chain), and an envelope a
 // :vel* macro under it.
-const ssgFader = (ctx) => ctx.isSsg;
 
 // pc88: part K's `v` sets the ADPCM-B's linear level register ($0B, 0-255),
 // played as the fader at :vel 15 — :vol's 2 dB steps, to within 1 dB. The
@@ -2096,7 +2095,6 @@ function adpcmLevelVol(v) {
   const r = v + MUCOM_ADPCM_LEVEL_ADD;
   return v <= 0 || r >= 250 ? 0 : clamp(VOL_UNITY + Math.round(gainDb(r / 255) / VOL_STEP_DB), 1, VOL_UNITY);
 }
-const adpcmFader = (ctx) => ctx.isAdpcm;
 
 // An SSG note the channel's mixer silences (P0) rests.
 function mutedHere(ctx) {
@@ -2118,8 +2116,8 @@ function mutedHere(ctx) {
 // place in the out arrays they were written to.
 function pushVel(ctx, out, v) {
   ctx.vel = v;
-  if (ssgFader(ctx)) { out.push(`:vol ${ssgLevelVol(clamp(v, 0, 15))}`); return; }
-  if (adpcmFader(ctx)) {
+  if (ctx.isSsg) { out.push(`:vol ${ssgLevelVol(clamp(v, 0, 15))}`); return; }
+  if (ctx.isAdpcm) {
     // Under vm, the level is the sample's bank level plus v.
     const level = ctx.pvMode ? (ctx.pcmEntries?.get(ctx.pcmSample)?.defaultVol ?? 0) + v : v;
     out.push(`:vol ${adpcmLevelVol(clamp(level, 0, 255))}`);
@@ -2147,7 +2145,7 @@ function fm3VelBeforeNote(ctx, out) {
 
 function startChain(ctx, out) {
   finishChain(ctx, out);
-  if (ctx.isPcm || ctx.vel == null || !fm3Carrier(ctx) || ssgFader(ctx)) return;
+  if (ctx.isPcm || ctx.vel == null || !fm3Carrier(ctx) || ctx.isSsg) return;
   ctx.chain = { arr: out, idx: out.length, base: ctx.vel, toks: [], cand: [] };
 }
 
@@ -2401,7 +2399,7 @@ function detuneChanged(ctx, out) {
 }
 
 function detuneBeforeNote(ctx, out, letter, acc) {
-  if (!ctx.detunePerNote || (ctx.isPcm && !adpcmFader(ctx))) return;
+  if (!ctx.detunePerNote || (ctx.isPcm && !ctx.isAdpcm)) return;
   const shift = (ctx.keyShift?.K ?? 0) + (ctx.keyShift?.k ?? 0);
   const pc = (((SEMI[letter] + acc + shift) % 12) + 12) % 12;
   const cents = Math.round(ctx.isPcm ? pcmDetuneCents(pc, rawDetune(ctx)) : lfoCents(ctx.isSsg, pc, rawDetune(ctx)));
@@ -2416,7 +2414,7 @@ function detuneBeforeNote(ctx, out, letter, acc) {
 // converts it to steps. Still lossy (16 steps), and v0 stays :vel 0.
 function velToken(v, ctx) {
   // An SSG `v` is the register value an envelope at full level writes.
-  if (ssgFader(ctx) || adpcmFader(ctx)) return 15; // the level is the fader
+  if (ctx.isSsg || ctx.isAdpcm) return 15; // the level is the fader
   if (!ctx.isPcm) return clamp(v, 0, 15);
   const max = ctx.pcmVelMax || 0;
   if (v <= 0 || max <= 0) return 0;
