@@ -401,14 +401,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: language.md §7.1 'but min and max of one vector alone are its least and greatest element'. Same word, two meanings by argument count.
 - Proposal: Owner's call: keep (documented), or give the reduction its own word so `min`/`max` have one rule. Not a removal without a say.
 
-### lang-values 19 — `noise` is the one curve that is also a number [convenience]
-
-- Where: live/src/lang/mmlisp-eval.js:378 (isDraw), 86-87, 403-404, 481, 509, 765, 822, 898
-- Rule: A curve is movement; a number is a number.
-- Exception: Where a number goes, `(noise a..b)` is one draw; pink/perlin/brown there are E_EVAL_TYPE. Nine call sites test isDraw.
-- Evidence: language.md §11.1 'A draw'; language-open.md 'Randomness is chosen, not rolled each play' and 'Draw streams are per track' (decided — draws stay).
-- Proposal: Keep the draw. Tidy only: the nine `isDraw … drawNoise` sites are one rule ('a position that takes a number draws') — one coercion at evalValue's exit instead of per builtin.
-
 ### lang-values 21 — A value that does not read: warning-and-default in four places, error elsewhere [history]
 
 - Where: live/src/lang/compile/curves.js:307-312 (W_CURVE_PARAM_INVALID), 480-483 and macros.js:403-407 (W_WAIT_INVALID, 'waits 1 tick'), macros.js:269-273 (W_MACRO_STEP_INVALID, default 1f), defs.js:134-142 (W_SAMPLE_KEY_INVALID)

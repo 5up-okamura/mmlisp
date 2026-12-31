@@ -399,14 +399,17 @@ function drawNoise(spec, ctx) {
   const from = Number(spec.from ?? 0), to = Number(spec.to ?? 0);
   return from + (to - from) * rng();
 }
+// A value where a number is needed: a `noise` written with no :len is one
+// draw, anything else itself.
+const drawn = (v, ctx) => (isDraw(v) ? drawNoise(v, ctx) : v);
 
 const scalarsOnly = (name, args, ctx) =>
   args.map((a) => {
     if (isVector(a)) throw new EvalError("E_EVAL_TYPE", `(${name} …) takes a number, not a vector`);
     if (isRuntime(a))
       throw NOT_LOWERABLE(`${name} with a runtime value has no param-opcode lowering`);
+    a = drawn(a, ctx); // (round (noise …)): a draw, rounded
     if (isSignal(a)) {
-      if (isDraw(a)) return drawNoise(a, ctx); // (round (noise …)): a draw, rounded
       throw new EvalError(
         "E_EVAL_SIGNAL_NONAFFINE",
         `(${name} …) is not defined on a signal`,
@@ -470,7 +473,7 @@ BUILTINS.set("mod", {
 // `if` (§7.6) takes any non-zero as true. They decide at compile time, so a
 // `$` value, known only on the driver, is E_EVAL_TYPE: the driver never branches.
 const decided = (name, args, ctx) => {
-  args = args.map((a) => (isDraw(a) ? drawNoise(a, ctx) : a)); // (> (noise 0..1) 0.5): a draw
+  args = args.map((a) => drawn(a, ctx)); // (> (noise 0..1) 0.5): a draw
   for (const a of args) {
     if (isRuntime(a))
       throw new EvalError("E_EVAL_TYPE", `(${name} …) decides at compile time; a $value is read at run time`);
@@ -498,7 +501,7 @@ BUILTINS.set("not", { arity: [1, 1], apply: (a, c, n) => (decided(n, a, c)[0] ==
 // vector.
 const DECIDING = new Set(["=", "<", ">", "<=", ">=", "not"]);
 function applyElementwise(builtin, args, ctx, head) {
-  args = args.map((a) => (isDraw(a) ? drawNoise(a, ctx) : a)); // (+ chord (noise 0..2)): a number
+  args = args.map((a) => drawn(a, ctx)); // (+ chord (noise 0..2)): a number
   if (DECIDING.has(head)) throw new EvalError("E_EVAL_TYPE", `(${head} …) decides one thing, not a vector`);
   if (args.some((a) => isRuntime(a) || isSignal(a)))
     throw new EvalError("E_EVAL_TYPE", `(${head} …) over a vector takes numbers: a vector holds numbers, not a ${args.some(isRuntime) ? "$value" : "curve"}`);
@@ -746,8 +749,7 @@ function evalNode(node, env, ctx) {
       const bound = frame.bindings.get(v);
       if (isVector(bound) && ctx.at) ctx.at.moved = true;
       if (isSignal(bound) && ctx.at) return curveAt(bound, frame, ctx);
-      if (isDraw(bound) && ctx.draws) return drawNoise(bound, ctx); // a let's noise draws at each use
-      return bound;
+      return ctx.draws ? drawn(bound, ctx) : bound; // a let's noise draws at each use
     }
     // No implicit note → number: the note stream's tokens (length.js, by ctx).
     if (ctx.isNoteStreamToken?.(v)) {
@@ -804,7 +806,7 @@ function evalNode(node, env, ctx) {
         throw new EvalError("E_EVAL_UNKNOWN_HEAD", `bad curve '${head}'`);
       }
       if (ctx.at) return curveAt(spec, null, ctx);
-      return isDraw(spec) && ctx.draws ? drawNoise(spec, ctx) : spec;
+      return ctx.draws ? drawn(spec, ctx) : spec;
     }
 
     const builtin = head && BUILTINS.get(head);
