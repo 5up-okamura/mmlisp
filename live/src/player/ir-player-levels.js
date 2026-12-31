@@ -7,7 +7,7 @@
 // `this` is the player.
 import { clampForTarget, isSongWord } from "../ir/words.js";
 import { pitchToMidi } from "../ir/pitch.js";
-import { VOL_UNITY } from "../ir/levels.js";
+import { VOL_UNITY, VEL_FINE } from "../ir/levels.js";
 import { KEYON, MACRO, LFO_TARGETS, WORD_MACROS } from "./ir-player-shared.js";
 
 // ---- a voice's kind ----
@@ -250,7 +250,7 @@ export const levelMethods = {
       }, this._stepSecs(spec.step), (end) => {
         if (end != null) lvl.at = Math.max(lvl.at ?? -Infinity, end);
         if (--lvl.left === 0) for (const f of lvl.waiters.splice(0)) f(lvl.at);
-      });
+      }, undefined, { fine: target === "VEL" ? VEL_FINE : 1 });
     };
     const keys = Object.keys(args);
     const pair = [[args.velMacro, "VEL", "liveVel"], [args.vol, "VOL", "liveVol"]];

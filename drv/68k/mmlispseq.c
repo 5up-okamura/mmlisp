@@ -473,6 +473,8 @@ MML_HOT int fm3_op_for(const MMLSeq *s, int ch);
 MML_HOT int macro_ch(int ch);
 static int vel_release_pending(const MMLSeq *s, int ch);
 static int macro_desc(const MMLSeq *s, int id, MMLMacro *m);
+static int scale_macro_sample(int sample, int slot_value);
+static int read_slot(const MMLSeq *s, uint8_t slot);
 static int macro_value(const MMLMacro *m, int idx, int *hold);
 static void pcm_apply_loop(MMLSeq *s, int vi);
 
@@ -484,7 +486,7 @@ static void pcm_apply_loop(MMLSeq *s, int vi);
  * A bound VEL / VOL macro wins: the note-on retrigger re-instantiates it and
  * its first sample lands in this same frame, so the note takes that sample
  * rather than write a level overwritten a moment later — unless it has none
- * (a leading hold, `[#rel …]`: the base), or is additive or scaled (the live
+ * (a leading hold, `[#rel …]`: the base), or is additive (the live
  * level stays). Mirrors drv-player.js _restoreLevelBase. */
 static void restore_level_base(MMLSeq *s, int ch, int target, int ex_vel) {
   int is_vel = target == T_VEL, max = is_vel ? VEL_MAX : 31;
@@ -513,8 +515,9 @@ static void restore_level_base(MMLSeq *s, int ch, int target, int ex_vel) {
         if (s->binds[mc][i].target == target) {
           MMLMacro d;
           int hold = 1;
-          if (!macro_desc(s, s->binds[mc][i].macro_id, &d) || (d.flags & 6)) return;
+          if (!macro_desc(s, s->binds[mc][i].macro_id, &d) || (d.flags & 2)) return;
           int v = d.release == 0 ? 0 : macro_value(&d, 0, &hold);
+          if (!hold && d.has_scale) v = scale_macro_sample(v, read_slot(s, d.scale_slot));
           *live = hold ? base : (uint8_t)clampi(v, 0, max);
           return;
         }

@@ -962,9 +962,9 @@ macro-owns-the-envelope side.
   this: its level belongs to its note.
 
 **Every note-on puts the fader back** before composing, unless a `:vol` macro
-is bound, whose first sample lands in the same frame and is taken instead (an
-additive or scaled macro keeps the live level; a leading hold takes the
-fader). So a macro that ended its note on a 0 step does not carry into the
+is bound, whose first sample lands in the same frame and is taken instead — a
+scaled macro's at its slot's depth (an additive macro keeps the live level; a
+leading hold takes the fader). So a macro that ended its note on a 0 step does not carry into the
 next note. **The hard mute reads the fader**: FM skips key-on on `vol_base == 0`
 (or master 0), never on a macro's level — a macro's 0 attenuates like any other
 value (vol_tl4, about −62 dB), which is what lets a `:vol [0 8 16 …]` fade a
@@ -1518,7 +1518,8 @@ In the frame loop (§4 step 3, after the sweep engines), each running macro:
    An empty attack/sustain (`[#rel …]`) writes nothing until key-off.
 
 A `:vel` macro owns the note's level, so a note-on composes from the macro's
-first sample (the one that lands in the same frame), not from a stale velocity
+first sample (the one that lands in the same frame, scaled by its slot where
+the macro is a scaled one), not from a stale velocity
 it would then overwrite; with no first sample (a leading hold) the note takes
 its own velocity. **Pitch goes the same way**: the note-on writes the pitch
 the note sounds from — the first sample of a bound `:semi` / `:pitch` macro

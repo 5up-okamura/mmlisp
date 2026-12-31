@@ -61,7 +61,7 @@ export const macroMethods = {
   // the track's next note (driver.md §13.2). A level's (:vel, :vol) and a
   // :keyon's stop there. With no run (the keys while stopped) nothing steps
   // a macro on, so there it ends at its gate, laid out as before.
-  _scheduleMacro(spec, noteFrames, gateSecs, when, writeFn, stepSecs = 1 / 60, onEnd = null, at = { phase: MACRO, ord: null }, { pastKeyOff = false } = {}) {
+  _scheduleMacro(spec, noteFrames, gateSecs, when, writeFn, stepSecs = 1 / 60, onEnd = null, at = { phase: MACRO, ord: null }, { pastKeyOff = false, fine = 1 } = {}) {
     if (!spec) return void onEnd?.(null);
     const runsOn = pastKeyOff && this._writeCursor !== Infinity && !macroHasRelease(spec);
     // The note's gate as its steps read it (_macroSteps): a held note's —
@@ -115,7 +115,7 @@ export const macroMethods = {
         if (t > limit) return;
         if (t <= this._writeCursor) {
           if (!ours()) return;
-          writeFn(this._macroValue(spec, v, t), t);
+          writeFn(this._macroValue(spec, v, t, fine), t);
           continue;
         }
         const mine = run;
@@ -123,7 +123,7 @@ export const macroMethods = {
         this._putWork(this._eventFrame(t), at.phase, t, () => {
           if (mine !== run || !ours()) return;
           pending = null;
-          writeFn(this._macroValue(spec, v, t), t);
+          writeFn(this._macroValue(spec, v, t, fine), t);
           pull();
         }, at.ord, endless);
         return;
@@ -198,9 +198,10 @@ export const macroMethods = {
 
   // A macro's sample as written at `t`: a scaled macro (§7.0) reads its
   // slot then — `(sample × slot) >> 8`, a per-frame depth knob, as the
-  // driver reads it live per frame.
-  _macroValue(spec, v, t) {
-    return spec.scale != null ? scaleMacroSample(Math.round(v), this._resolveSrc(spec.scale, t)) : v;
+  // driver reads it live per frame. The sample is the stream's integer:
+  // a :vel's in 1/`fine` steps (VEL_FINE, export-mmb.js velOnWire).
+  _macroValue(spec, v, t, fine = 1) {
+    return spec.scale != null ? scaleMacroSample(Math.round(v * fine), this._resolveSrc(spec.scale, t)) / fine : v;
   },
 
   // A macro's steps, one at a time — the core every target and type shares:

@@ -1,0 +1,15 @@
+; A scaled macro on a level (:vel, :vol): the note composes from the macro's
+; first sample at the slot's depth, as it does from an unscaled macro's — not
+; from the level the note before left, written a moment before the sample.
+; :vel is scaled on its 1/8 grid, as the stream carries it. A number is a
+; signal of one step: (* 12 $depth).
+(def-val depth 128 0..255 :public)
+(fm1 :tempo 120 :len 8
+  (macro :vel (* (linear :from 12 :to 4 :len 8f) $depth)) c e :depth 255 g :depth 40 c
+  (macro :vol (* (linear :from 31 :to 20 :len 8f) $depth)) e g
+  (macro :vel (* 12 $depth)) c e)
+(sqr1 :len 8
+  (macro :vel (* (linear :from 12 :to 4 :len 8f) $depth)) c e g c
+  (macro :vol (* (sin :from 31 :to 20 :len 6f) $depth)) e g c e)
+(noise :len 8 (macro :vel (* (sin :from 2 :to 14 :len 6f) $depth)) c c c c c c c c)
+(fm3-1 :len 8 (macro :vel (* (linear :from 12 :to 4 :len 8f) $depth)) c e g c e g c e)

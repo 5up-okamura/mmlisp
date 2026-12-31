@@ -1580,12 +1580,14 @@ export class DrvPlayer {
     if (exVel == null && mc >= 0 && this._macroActive[mc]?.has(target)) {
       // A bound level macro owns the level, and its first sample lands in this
       // same frame: the note composes from that sample, so it writes no level
-      // the macro overwrites a moment later. With no first sample (a leading
-      // hold, `[#rel …]`) the note takes the base; an additive or scaled
-      // macro keeps the live one.
+      // the macro overwrites a moment later — a scaled macro's at its slot's
+      // depth, as step 3 writes it. With no first sample (a leading hold,
+      // `[#rel …]`) the note takes the base; an additive macro keeps the
+      // live one.
       const d = this._macros[this._macroActive[mc].get(target)];
-      if (!d || d.flags & 6) return;
-      const v = d.release === 0 ? null : d.values[0];
+      if (!d || d.flags & 2) return;
+      let v = d.release === 0 ? null : d.values[0];
+      if (v != null && d.scaleSlot != null) v = scaleMacroSample(v, this._readSlot(d.scaleSlot));
       set(v != null ? clamp(v) : base);
       return;
     }

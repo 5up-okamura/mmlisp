@@ -909,6 +909,13 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: The lines above. Every one of the functions' definitions takes 1 argument.
 - Proposal: Remove them in one go as a cleanup that does not change the output.
 
+### player 27 — An FM3 operator note at master 0: the preview keys nothing, the driver keys [unclear]
+
+- Where: live/src/player/ir-player.js (`keys = !_fmNoteSilent(ch, when)`, an operator note's too);  live/src/driver/drv-player.js (the note-on's `fm3op` branch: `_fm3KeyOp(fm3op, true)` with no test; `_keyOn` alone holds the hard mute);  drv/68k/mmlispseq.c note_on
+- Rule: A note at vol or master 0 keys nothing (language.md §6).
+- Exception: An operator track's note in the driver is keyed whatever the fader. Found 2026-12-31 by a scaled `:master` macro that ends its note at 0: `(fm3-1 :len 4 :m 60 :master 20 c (macro :master (* (linear :from 31 :to 4 :len 8f) $m)) c :m 64 c)` — the third note keys in the driver ($28 = 0x12 at frame 60) and not in the preview. The preview there also reads the master the note before left (0), not the song's the note-on puts back.
+- Proposal: One test for every FM note, the operator's too, read after the note-on has put the song's words back; decided with player 25.
+
 ## driver
 
 **Model.** The area has a real model, in three pieces. (1) mmb.js is the single table of the wire (opcodes, target ids and widths, curve ids, the integer sweep arithmetic) that the writer, drv-player and the C all read. (2) The exporter is a linear walk of each track's IR that tracks the driver's sticky state (VEL, GATE, macro binds) and writes only what changed, followed by pure encode transforms that must leave the register trace alone (voice coalescing, VOICE_SET hoist and elision, CALL/RET dedup), each with an A/B switch and a gate. (3) PCM has one model for every consumer (pcm-voices.js for the sequencer side, pcm-model.js for the engine). Where the model stops: the linear walk has no general rule for control-flow joins (three mechanisms, and forward jumps are not covered); the driver's capacity limits are not one table (some are checked at compile, some at export, some nowhere); and encodeMmb is one 1,300-line closure that also plans the sample bank, which is why the preview runs a whole encode to get a bank.

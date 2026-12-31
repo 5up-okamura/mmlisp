@@ -179,6 +179,12 @@
     "compileErrors": 0,
     "digest": "811c9dc5"
   },
+  "m3-macro-scale-level.mmlisp": {
+    "ok": true,
+    "mismatches": 0,
+    "compileErrors": 0,
+    "digest": "811c9dc5"
+  },
   "m3-macro-scale.mmlisp": {
     "ok": true,
     "mismatches": 0,

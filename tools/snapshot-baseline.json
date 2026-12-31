@@ -479,6 +479,22 @@
   "vgm": "89affbff6e7774a2",
   "mid": "cb2cdc9f9f015eec"
  },
+ "drv/tests/m3-macro-scale-level.mmlisp": {
+  "diagnostics": "e3b0c44298fc1c14",
+  "ir": "afbc5958a07c4df7",
+  "regs": "4bb1afcc17f910ed",
+  "mmb": "5331ed26a4e89768",
+  "vgm": "ce65ed84b7556a5b",
+  "mid": "10c7b3c601b34647"
+ },
+ "drv/tests/m3-macro-scale-level.mmlisp @pal": {
+  "diagnostics": "e3b0c44298fc1c14",
+  "ir": "ca79affd9c62cd37",
+  "regs": "4bb1afcc17f910ed",
+  "mmb": "cbaf45f3b0c4a795",
+  "vgm": "ce65ed84b7556a5b",
+  "mid": "a365aad151df7176"
+ },
  "drv/tests/m3-macro-scale.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "817195b33e0dd6d5",

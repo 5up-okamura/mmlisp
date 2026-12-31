@@ -54,6 +54,8 @@ const FORMS = {
   // a note's macro: its note's, the song's value back at the next note
   // without it (a song word's), `+` from the song's
   macro: (w, a, b) => `:${w} ${a} c (macro :${w} [${b} ${a} ${b}]) c c (macro none) c :${w}+ 2 c c`,
+  // a scaled macro: its samples at the slot's depth, the first on the note
+  "macro-slot": (w, a, b, [f, t]) => `:m 200 :${w} ${a} c (macro :${w} (* (linear :from ${f} :to ${t} :len 8f) $m)) c :m 128 c (macro none) c c c`,
   "sweep-set": (w, a, b, [f, t]) => `:${w} ${a} c :${w} (linear ${f}..${t} :len 1/1) c :${w} ${b} c c c c`,
 };
 
