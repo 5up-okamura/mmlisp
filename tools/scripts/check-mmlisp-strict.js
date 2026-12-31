@@ -485,6 +485,11 @@ async function main() {
       expected: ["E_DEF_RESERVED", "E_DEF_RESERVED", "E_DEF_RESERVED", "E_DEF_NAME", "E_DEF_NAME"],
     },
     {
+      label: "a curve's :seed out of 0..4294967295 is said and held, as its other params are",
+      src: "(fm1 :vol (noise 0..10 :len 4 :seed -1) c :vol (noise 0..10 :len 4 :seed 5000000000) c :vol (noise 0..10 :len 4 :seed 7) c)",
+      expected: ["W_CURVE_PARAM_CLAMPED", "W_CURVE_PARAM_CLAMPED"],
+    },
+    {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +
         "c (echo 2 :pan left) (delay 2 :tl1+ 3 :time 16) c)",

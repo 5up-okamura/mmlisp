@@ -535,14 +535,11 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: One owner at ir/curves.js: a table name → {loop, stochastic, params:{key:{kind,min,max}}, fn}; the compiler's param switch (curves.js:431-596) becomes one loop over it and the sampler stops re-clamping.
 - Check: The doc is finer than the code: language.md:1892-1893 gives `:duty` to square only and `:skew` to sin/triangle/saw/ramp.
 
-### lang-values 23 — Curve :seed wraps silently; def-score :seed is range-checked [copy ✗]
+### lang-values 23 — A :seed out of range: a curve's is held and said, a track's and def-score's are errors [copy ✗]
 
-- Where: live/src/lang/compile/curves.js:587-594, 704-705 (n >>> 0) vs defs.js:568-575
+- Where: live/src/lang/compile/curves.js (`:seed`, W_CURVE_PARAM_CLAMPED as a curve's other params) vs track.js (E_PARAM_VALUE), defs.js (E_SCORE_OPTION)
 - Rule: `:seed` takes a u32.
-- Exception: `(noise … :seed -1)` and a track's `:seed -1` wrap to 4294967295 unsaid; `(def-score :seed -1)` is E_SCORE_OPTION.
-- Evidence: Probes 'curve seed neg' (clean) / 'score seed neg' (error).
-- Proposal: One seed reader for the three places.
-- Check: A track's `:seed -1` does not wrap: it is E_PARAM_VALUE ':seed takes a whole number 0..4294967295, not -1' (probe). Only the curve's own `:seed -1` wraps unsaid (curves.js:592). Three readers, two agree.
+- Exception: Three readers, two answers. Which one the word's and def-score's take is lang-words M2's ruling.
 
 ### lang-values 24 — `A..B` is a token: no names or expressions, and not on a PCM range curve [convenience]
 

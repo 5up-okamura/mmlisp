@@ -598,7 +598,7 @@ export function parseCurveSpec(
           // 0xDEAD keeps seedless sources byte-identical). Independent
           // statistical sequence, unlike :phase (a shift of the same table).
           const n = parseIntLike(v);
-          if (n !== null) setParam("seed", n >>> 0);
+          if (n !== null) setParam("seed", clampWithWarning(n, 0, 0xffffffff, ":seed"));
           if (n === null) badParam(k, v);
           break;
         }
