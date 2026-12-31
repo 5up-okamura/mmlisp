@@ -150,6 +150,9 @@ export const OPCODE_NAME = Object.fromEntries(
 // ── Target ids (opcodes.md §7) ────────────────────────────────────────────
 // 0x02 is unassigned and stays parked (opcodes.md §7.1). Width is 2 (i16) for
 // the WIDE_TARGET_IDS below, 1 (i8) for everything else.
+/** The value slots the driver's RAM holds (driver.md §6.4): a score's def-vals. */
+export const VAL_SLOTS = 16;
+
 export const TARGET_ID = {
   NOTE_PITCH: 0x01,
   TEMPO_SCALE: 0x03,
@@ -236,7 +239,7 @@ export const TARGET_ID = {
   // The value slots (def-val, language.md §8) as write targets: VAL0–VAL15,
   // i16 like the slots themselves. Score-global, so their sweeps run in the
   // driver's global sweep slots, not a channel's (driver.md §4).
-  ...Object.fromEntries(Array.from({ length: 16 }, (_, n) => [`VAL${n}`, 0x50 + n])),
+  ...Object.fromEntries(Array.from({ length: VAL_SLOTS }, (_, n) => [`VAL${n}`, 0x50 + n])),
 };
 export const TARGET_NAME = Object.fromEntries(
   Object.entries(TARGET_ID).map(([name, id]) => [id, name]),
@@ -247,7 +250,7 @@ export const PCM_POINT_TARGET_IDS = new Set([TARGET_ID.LOOP_START, TARGET_ID.LOO
   TARGET_ID.LOOP_LEN, TARGET_ID.RANGE_START, TARGET_ID.RANGE_END, TARGET_ID.RANGE_LEN]);
 
 /** The value-slot targets VAL0–VAL15, by id. */
-export const VAL_TARGET_IDS = new Set(Array.from({ length: 16 }, (_, n) => 0x50 + n));
+export const VAL_TARGET_IDS = new Set(Array.from({ length: VAL_SLOTS }, (_, n) => 0x50 + n));
 
 // i16 targets (mmb.md §7.4): NOTE_PITCH (cents), the reserved TEMPO_SCALE,
 // SNAP (a 12-bit mask), the six PCM points (byte offsets), the value slots

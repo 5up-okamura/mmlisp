@@ -463,9 +463,6 @@ export function collectDefs(roots, diagnostics) {
   const ordered = [...vals.values()].sort((a, b) => b.public - a.public || a.slot - b.slot);
   vals.clear();
   ordered.forEach((v, i) => vals.set(v.name, { ...v, slot: i }));
-  if (vals.size > 16)
-    pushDiag(diagnostics, "error", "E_DEFVAL_COUNT",
-      `${vals.size} def-val slots; the driver holds 16`, null, null);
   return { defs, paramDefs, typedDefs, sampleDefs, waveDefs, seDefs, vals, fileMeta, imports, mods, remaining };
 }
 

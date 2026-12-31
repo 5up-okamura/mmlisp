@@ -52,6 +52,7 @@ import {
   SAMPLE_FLAG,
   HEADER_PCM_VOICES_SHIFT,
   HEADER_FLAG,
+  VAL_SLOTS,
 } from "./mmb.js";
 import { pitchToMidi, YM2612_MASTER_CLOCK } from "../ir/pitch.js";
 import { LOOP_COUNT_MAX } from "../ir/ranges.js";
@@ -1623,15 +1624,10 @@ export function encodeMmb(ir, opts = {}) {
   const vals = ir.metadata?.vals ?? [];
   if (vals.length > 0) {
     const valTable = new Writer();
-    valTable.u16(Math.min(16, vals.length));
-    for (const v of vals.slice(0, 16)) valTable.i16(Math.round(v.init ?? 0));
-    if (vals.length > 16) {
-      diag(
-        "warning",
-        "W_MMB_VAL_OVERFLOW",
-        `${vals.length} value slots; driver RAM holds 16 — extras dropped`,
-      );
-    }
+    valTable.u16(Math.min(VAL_SLOTS, vals.length));
+    for (const v of vals.slice(0, VAL_SLOTS)) valTable.i16(Math.round(v.init ?? 0));
+    if (vals.length > VAL_SLOTS)
+      diag("error", "E_MMB_VAL_COUNT", `${vals.length} def-val slots; the driver holds ${VAL_SLOTS}`);
     sections.push({ id: SECTION_ID.VAL_TABLE, flags: 0, payload: valTable.bytes });
   }
 

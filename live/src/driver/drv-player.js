@@ -62,6 +62,7 @@ import {
   pcmMsBytes,
   VAL_TARGET_IDS,
   resolveChannelId,
+  VAL_SLOTS,
 } from "./mmb.js";
 import { toSlotValue, snapNote } from "../ir/ranges.js";
 import { midiToPsgPeriod, midiToFnumBlock, fnumBlockOf, psgPeriodOf } from "../ir/pitch.js";
@@ -508,10 +509,10 @@ export class DrvPlayer {
     this._psgLatchCh = -1;
     // Dynamic value slots (driver.md §6.4): 16 × i16, seeded from VAL_TABLE,
     // overwritten by SET_VAL. $time (slot 0xFF) reads the frame counter instead.
-    this._valSlots = new Int16Array(16);
-    this._valSong = new Int16Array(16); // each slot as the song or the host wrote it
+    this._valSlots = new Int16Array(VAL_SLOTS);
+    this._valSong = new Int16Array(VAL_SLOTS); // each slot as the song or the host wrote it
     const vi = song?.valInits ?? [];
-    for (let i = 0; i < 16; i++) this._valSlots[i] = this._valSong[i] = vi[i] ?? 0;
+    for (let i = 0; i < VAL_SLOTS; i++) this._valSlots[i] = this._valSong[i] = vi[i] ?? 0;
     this._tempoSweep = null;
     this._reg27 = 0; // CH3/CSM mode register (bit7 CSM, bit6 special)
     this._fm3Ops = false; // CH3's operators are tracks of their own (FM3_MODE 1 / 3)

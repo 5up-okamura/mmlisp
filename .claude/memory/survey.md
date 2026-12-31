@@ -623,14 +623,13 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: language.md §8 table, §9.2.
 - Proposal: Keep or give them values; at least make the positional range order-free or the message say the order.
 
-### lang-values 38 — def-val: 16 slots, i16 init, said on every target [driver-load]
+### lang-values 38 — def-val: an i16 init, and W_DEFVAL_INIT_RANGE [driver-load]
 
-- Where: live/src/lang/compile/defs.js:345-350 (E_DEFVAL_INIT), 511-513 (E_DEFVAL_COUNT 'the driver holds 16'), 351-354 (W_DEFVAL_INIT_RANGE)
+- Where: live/src/lang/compile/defs.js (E_DEFVAL_INIT, W_DEFVAL_INIT_RANGE)
 - Rule: A score declares the values it needs.
-- Exception: 16 slots and a 16-bit init are the driver's RAM; probe: 17 slots under `:target pc88` is the same error. W_DEFVAL_INIT_RANGE warns of an init outside the slider's travel though §8 says the range is the slider's, not the slot's.
-- Evidence: language.md §8 'A score holds 16 slots', 'A slot is a signed 16-bit integer'. By the 2026-12-02 ruling's reasoning (a limit of the stream's is the export's error) the count could be the MMB export's; the i16 is also the preview's clamp, so it stays.
-- Proposal: Keep i16. Owner's call on moving the 16 to export-mmb. W_DEFVAL_INIT_RANGE is advice about the panel, not the language — candidate to drop under 'nothing added to be friendly'.
-- Check: W_DEFVAL_INIT_RANGE has a stated reason (language.md:1189-1192, 'worth saying where it was authored'), so it is designed advice, not an accident.
+- Exception: A 16-bit init is the driver's RAM and the preview's clamp. W_DEFVAL_INIT_RANGE warns of an init outside the slider's travel though §8 says the range is the slider's, not the slot's.
+- Evidence: language.md §8 'A slot is a signed 16-bit integer'; W_DEFVAL_INIT_RANGE has a stated reason ('worth saying where it was authored').
+- Proposal: Keep both.
 
 ### lang-values 39 — Imports leave out def-val, def-score, def-mod and tracks [convenience ✗]
 
@@ -1005,14 +1004,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Exception: A third concurrent sweep on a channel warns at compile ('the channel runs two, so one is cut off') on any target. The preview has no slot cap, so it is not cut there.
 - Evidence: `(def-score :target pc88) (fm1 :tl1 (linear …) :tl2 (linear …) :tl3 (linear …) c1)` gives W_SWEEP_SLOTS; no sweep-slot cap exists under live/src/player/. The limit itself is the driver's state (driver.md §4.3, 2 slots a channel).
 - Proposal: Keep the limit (driver-load). Move the warning into encodeMmb as W_MMB_SWEEP_SLOTS so it is one place and md-only. lang/ is outside this area — confirm with its survey.
-
-### driver 9 — 16 value slots: checked twice, with two severities [copy]
-
-- Where: live/src/lang/compile/defs.js:511-513 (E_DEFVAL_COUNT, error, all targets);  live/src/driver/export-mmb.js:1575-1587 (W_MMB_VAL_OVERFLOW, warning, extras dropped);  mmb.js:233, :244;  drv-player.js:497-501
-- Rule: One owner for a limit, at the layer whose limit it is.
-- Exception: The compiler errors on a 17th def-val for every target ('the driver holds 16'); the exporter separately warns and truncates. The literal 16 is written in five places.
-- Evidence: 17 def-vals on md give compile error:E_DEFVAL_COUNT and export warning:W_MMB_VAL_OVERFLOW; on :target pc88 the compile error fires though no driver is involved. driver.md §6.4.
-- Proposal: One owner: the export error, with VAL_SLOTS in mmb.js. If the user wants it at compile for every target, drop the exporter's copy instead. Either way one place, one severity.
 
 ### driver 10 — 255 macro steps: a curve is cut, a vector or stages macro is dropped [unclear]
 

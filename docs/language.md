@@ -1222,7 +1222,9 @@ parameter, by name.
 | `:unit`    | `frame` (default) or `tick` — how the value is read when the slot feeds a curve `:len` |
 | `:public`  | The game's to write: its name goes in the MMB's metadata. Without it the value is the score's own (the live app's panel writes either) |
 
-A score holds 16 slots (`E_DEFVAL_COUNT`). The `:public` ones are indexed
+MMLispDRV holds 16 slots: a score with more is the MMB export's error
+(`E_MMB_VAL_COUNT`); the preview and the other machines hold as many as are
+declared. The `:public` ones are indexed
 first, each group in declaration order — so the indices a host writes do not
 move when the score adds a value of its own — and all are emitted in
 `metadata.vals` as `{name, slot, init, min, max, step, reversed, unit,

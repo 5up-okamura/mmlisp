@@ -518,6 +518,11 @@ async function main() {
       expected: [],
     },
     {
+      label: "a 17th def-val compiles: 16 is the driver's RAM, the MMB export's to say",
+      src: "(def-val v0 0 0..127) (def-val v1 1 0..127) (def-val v2 2 0..127) (def-val v3 3 0..127) (def-val v4 4 0..127) (def-val v5 5 0..127) (def-val v6 6 0..127) (def-val v7 7 0..127) (def-val v8 8 0..127) (def-val v9 9 0..127) (def-val v10 10 0..127) (def-val v11 11 0..127) (def-val v12 12 0..127) (def-val v13 13 0..127) (def-val v14 14 0..127) (def-val v15 15 0..127) (def-val v16 16 0..127) (fm1 :v16 5 :tl1 $v16 c)",
+      expected: [],
+    },
+    {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +
         "c (echo 2 :pan left) (delay 2 :tl1+ 3 :time 16) c)",
