@@ -6,7 +6,7 @@
 // `this` is the player.
 import { VOL_UNITY } from "../ir/levels.js";
 import { toneLaneOf } from "../machine/targets.js";
-import { WAVE_LFO_WORDS } from "./ir-player-shared.js";
+import { LFO_WORDS } from "./ir-player-shared.js";
 
 // ---- the panel's controls ----
 // A control is one thing the panel shows and can take in hand:
@@ -128,8 +128,8 @@ export const panelMethods = {
       case "LFO_RATE": return { v: this._lfoRate ?? 0, hand };
       default: {
         // The machine's LFO words: a wave chip's own where it has one, else the OPM's.
-        const wave = this._toneEnc.some((l) => l?.enc.lfoFreq) ? WAVE_LFO_WORDS[c.word] : null;
-        const opm = { LFO_FREQ: "freq", LFO_PMD: "pmd", LFO_AMD: "amd", LFO_WAVE: "wave" }[c.word];
+        const wave = this._toneEnc.some((l) => l?.enc.lfoFreq) ? LFO_WORDS[c.word]?.wave : null;
+        const opm = LFO_WORDS[c.word]?.key;
         if (wave && wave !== "lfoTable") return { v: this._waveLfo[wave] ?? 0, hand };
         return opm ? { v: this._opmLfo?.[opm] ?? 0, hand } : null;
       }

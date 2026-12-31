@@ -43,10 +43,18 @@ export const VOICES = 7;
 export const UNSHIFTED = new Set([KEYED, FM3_KEYS, FM3_TL, VOICES]);
 // The writes that free a sweep's slot (driver.md §4 step 3).
 export const SLOT_FREEING = new Set(["PARAM_SET", "PARAM_SWEEP", "PARAM_SWEEP_STOP"]);
-// The song-wide LFO words: the OPN's rate, the OPM's own (chips/ym2151.js).
-export const LFO_TARGETS = new Set(["LFO_RATE", "LFO_FREQ", "LFO_PMD", "LFO_AMD", "LFO_WAVE"]);
-// The song's LFO words a wave chip's encoder takes (chips/huc6280.js, fds.js).
-export const WAVE_LFO_WORDS = { LFO_FREQ: "lfoFreq", LFO_PMD: "lfoPmd", LFO_WAVE: "lfoTable" };
+// The chip's own LFO words (the OPM's: chips/ym2151.js), one table: the key
+// the player keeps each under (`_opmLfo`), the FM encoder's method, and the
+// wave encoder's where a wave chip with an LFO of its own takes the word
+// (chips/huc6280.js, fds.js — whose LFO_WAVE is a table, written whole).
+export const LFO_WORDS = {
+  LFO_FREQ: { key: "freq", enc: "lfoFreq", wave: "lfoFreq" },
+  LFO_PMD: { key: "pmd", enc: "lfoPmd", wave: "lfoPmd" },
+  LFO_AMD: { key: "amd", enc: "lfoAmd" },
+  LFO_WAVE: { key: "wave", enc: "lfoWave", wave: "lfoTable" },
+};
+// The song-wide LFO words: the OPN's rate, and the chip's own.
+export const LFO_TARGETS = new Set(["LFO_RATE", ...Object.keys(LFO_WORDS)]);
 // The song-wide words the panel takes in hand by a gate (IRPlayer.hold): a
 // score event's word, or null. (MASTER is a level: laid over, _handMaster.)
 export const HAND_PARAMS = new Set(LFO_TARGETS);

@@ -667,13 +667,12 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: No path was found by which the compiler emits a track with no channel.
 - Proposal: The same error as an unknown kind's (needs confirming as the IR's spec: ir.md does not say a track's channel is required).
 
-### player 10 — The song's LFO words go through two paths and three tables [copy]
+### player 10 — The FM chip's LFO words are written through FM channel 0, beside _songWord [copy]
 
-- Where: ir-player.js:2176-2180, 2196-2203(rerouted to FM ch0 by FM_LFO_ROUTE), 2362-2369(_readParam), 2426-2450(four like cases in _applyParam), 2642-2648, 2657-2663; ir-player-words.js:158-167; ir-player-panel.js:126-135; ir-player-shared.js:31, 57-62
-- Rule: The song-wide words are `_songWord`'s one table, the same whichever track writes them (the comment at words.js:104-111).
-- Exception: LFO_* is a song word (ir/words.js), yet for FM's LFO `_songWord` returns null, and the event is rewritten as addressed to FM channel 0 and passed through as an FM word. A wave chip's LFO goes through `_waveLfoRoute`. LFO_WAVE's table form is handled separately in `_dispatchEvent` (2197). The word → state mapping is in three places: `_opmLfo`'s 4 cases (read and write), the panel's `{LFO_FREQ:"freq",…}`, and WAVE_LFO_WORDS.
-- Evidence: The slot's key is `song:LFO_*` on either path (words.js:448). The 4 cases at 2426-2450 differ only in the word name and the encoder's method name.
-- Proposal: Make the LFO words' table one (word → the state's key and the encoder's method; the FM or the wave encoder, whichever it has). `_songWord` returns it. FM_LFO_ROUTE, the LFO cases of `_applyParam` / `_readParam`, and the panel's copy go away. Should be a cleanup that does not change the output (check with the snapshot).
+- Where: ir-player.js `_dispatchEvent` (FM_LFO_ROUTE: a non-FM track's LFO write rerouted to FM channel 0; LFO_WAVE's table written whole), `_applyParam` / `_readParam` (LFO_RATE and the chip's four), ir-player-words.js `_songWord` (the wave chips' LFO through `_waveLfoRoute`), ir-player-levels.js `_songMacroWord`
+- Rule: The song-wide words are `_songWord`'s one table, the same whichever track writes them.
+- Exception: LFO_* is a song word, yet for the FM chip's LFO `_songWord` returns null and the event goes through the FM core as channel 0's word; a wave chip's goes through `_waveLfoRoute`.
+- Measured (batch 9): the word → state key / encoder method mapping is one table now (ir-player-shared.js LFO_WORDS), read by `_applyParam`, `_readParam`, the panel, `_songMacroWord` and `_waveLfoRoute`. Left: `_songWord` returning the FM LFO's word too, so FM_LFO_ROUTE and the `_applyParam` cases go — the panel's hand gate for these words sits in `_applyParam` (HAND_PARAMS), so it moves with player 12 (C).
 
 ### player 12 — The gate for the panel's hands is in three places [copy]
 

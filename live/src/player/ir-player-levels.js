@@ -8,7 +8,7 @@
 import { clampForTarget, isSongWord } from "../ir/words.js";
 import { pitchToMidi } from "../ir/pitch.js";
 import { VOL_UNITY, VEL_FINE } from "../ir/levels.js";
-import { KEYON, MACRO, LFO_TARGETS, WORD_MACROS } from "./ir-player-shared.js";
+import { KEYON, MACRO, LFO_TARGETS, LFO_WORDS, WORD_MACROS } from "./ir-player-shared.js";
 
 // ---- a voice's kind ----
 // Every voice's site names its kind ("fm:0", "fm3op:1", "psg:2",
@@ -465,11 +465,10 @@ export const levelMethods = {
   _songMacroWord(ev, target) {
     const w = this._songWord({ ...ev, cmd: "PARAM_SET", args: { target } }, target);
     if (w || !LFO_TARGETS.has(target) || !this._chRegs?.[0]) return w;
-    const FIELD = { LFO_FREQ: "freq", LFO_PMD: "pmd", LFO_AMD: "amd", LFO_WAVE: "wave" };
     return {
       read: () => this._readParam(0, target),
       write: (v, t) => this._applyParam(0, { cmd: "PARAM_SET", args: { target, value: v } }, t),
-      hold: (v) => { if (target === "LFO_RATE") this._lfoRate = v; else this._opmLfo[FIELD[target]] = v; },
+      hold: (v) => { if (target === "LFO_RATE") this._lfoRate = v; else this._opmLfo[LFO_WORDS[target].key] = v; },
     };
   },
   _songMacros(ev, n, when) {

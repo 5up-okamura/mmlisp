@@ -26,7 +26,7 @@ import { KEY_OFF_LEAD_SECS, KEY_ORDER_EPS_SECS, HOLD_FRAMES, expandLoops, trackF
 import { toneLaneOf, targetProfile, notYet } from "../machine/targets.js";
 import { sweepFrameAsWritten, bpmToTickIncrement, tickIncrementToBpm } from "../driver/mmb.js";
 import { FM_OPS, FM_OP_REGS, fmInitVoice, fmOpWord, fmChannelWord } from "../ir/fm-words.js";
-import { FM_CHANNELS, CORE_OF_KIND, PSG_LANES, FM_LFO_ROUTE, TIMED_CMDS, KEYED, FM3_KEYS, LFO_TARGETS, WAVE_LFO_WORDS, HAND_PARAMS, writesVol, handWordOf, LFO_RESET_GAP, OP_MACRO_MAP, songOrEffectIr, drvBpm, PLAYHEAD_SKIP_CMDS, lcm, NO_FM, SWEEP, MACRO, SONG, FM3_TL } from "./ir-player-shared.js";
+import { FM_CHANNELS, CORE_OF_KIND, PSG_LANES, FM_LFO_ROUTE, TIMED_CMDS, KEYED, FM3_KEYS, LFO_TARGETS, LFO_WORDS, HAND_PARAMS, writesVol, handWordOf, LFO_RESET_GAP, OP_MACRO_MAP, songOrEffectIr, drvBpm, PLAYHEAD_SKIP_CMDS, lcm, NO_FM, SWEEP, MACRO, SONG, FM3_TL } from "./ir-player-shared.js";
 import { workMethods } from "./ir-player-work.js";
 import { panelMethods } from "./ir-player-panel.js";
 import { keyMethods } from "./ir-player-keys.js";
@@ -2353,10 +2353,7 @@ export class IRPlayer {
     switch (t) {
       // The song's LFO, as last written (the OPM's own words its reading).
       case "LFO_RATE": return this._lfoRate ?? 0;
-      case "LFO_FREQ": return this._opmLfo.freq ?? 0;
-      case "LFO_PMD": return this._opmLfo.pmd ?? 0;
-      case "LFO_AMD": return this._opmLfo.amd ?? 0;
-      case "LFO_WAVE": return this._opmLfo.wave ?? 0;
+      case "LFO_FREQ": case "LFO_PMD": case "LFO_AMD": case "LFO_WAVE": return this._opmLfo[LFO_WORDS[t].key] ?? 0;
       case "LFO_SYNC": return regs.lfoSync ? 1 : 0;
       case "FM_NOISE": return regs.noise ?? 0;
       default: return 0;
@@ -2425,22 +2422,12 @@ export class IRPlayer {
         break;
       }
       // The OPM's own LFO (chips/ym2151.js), kept for the panel.
-      case "LFO_FREQ":
-        this._opmLfo.freq = Math.round(value);
-        this._writes(this._fmEnc.lfoFreq?.(Math.round(value)) ?? [], when);
+      case "LFO_FREQ": case "LFO_PMD": case "LFO_AMD": case "LFO_WAVE": {
+        const { key, enc } = LFO_WORDS[target];
+        this._opmLfo[key] = Math.round(value);
+        this._writes(this._fmEnc[enc]?.(Math.round(value)) ?? [], when);
         break;
-      case "LFO_PMD":
-        this._opmLfo.pmd = Math.round(value);
-        this._writes(this._fmEnc.lfoPmd?.(Math.round(value)) ?? [], when);
-        break;
-      case "LFO_AMD":
-        this._opmLfo.amd = Math.round(value);
-        this._writes(this._fmEnc.lfoAmd?.(Math.round(value)) ?? [], when);
-        break;
-      case "LFO_WAVE":
-        this._opmLfo.wave = Math.round(value);
-        this._writes(this._fmEnc.lfoWave?.(Math.round(value)) ?? [], when);
-        break;
+      }
       // fm8's :mode on the OPM: its fourth operator the noise, or a sine.
       case "FM_NOISE":
         regs.noise = Math.round(value) >= 1 ? 1 : 0;
@@ -2631,7 +2618,7 @@ export class IRPlayer {
   // A song LFO word's route into a wave chip with an LFO of its own: the
   // encoder's word and its write, or null when the chip has neither.
   _waveLfoRoute(target) {
-    const word = WAVE_LFO_WORDS[target];
+    const word = LFO_WORDS[target]?.wave;
     if (!word) return null;
     const lane = this._toneEnc.findIndex((l) => l?.enc.lfoFreq);
     if (lane < 0 || !this._toneEnc[lane].enc[word]) return null;
