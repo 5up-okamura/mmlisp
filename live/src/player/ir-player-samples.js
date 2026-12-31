@@ -12,11 +12,12 @@ import { levelOffset, levelSteps, levelGain, VOL_UNITY } from "../ir/levels.js";
 import { KEY_ORDER_EPS_SECS } from "../ir/timing.js";
 import { sweepFrameAsWritten, pcmMsBytes, pcmBankStamp } from "../driver/mmb.js";
 import { engineImage } from "../driver/engine-images.js";
+import { pcmPointBytes } from "../driver/pcm-model.js";
 import { ROM_SOUND_SEC } from "../machine/chips/rhythm-rom.js";
 import { PCM8_RATE, PCM8_VOICES } from "../machine/chips/msm6258.js";
 import { DDA_RATE, ddaStep } from "../machine/chips/huc6280.js";
 import { dmcRate, dmcRates, dmcLevels, dmcEncode } from "../machine/chips/rp2a03.js";
-import { DDA_HOLD_SEC, DMC_LOAD_LEAD_SECS, PCM_LOOP_MAX, VOICES, PCM_SWEEP_AFTER, SWEEP, MACRO, AFTER } from "./ir-player-shared.js";
+import { DDA_HOLD_SEC, DMC_LOAD_LEAD_SECS, VOICES, PCM_SWEEP_AFTER, SWEEP, MACRO, AFTER } from "./ir-player-shared.js";
 
 // A part's words that set where its next notes play: their range and
 // loop (seconds as heard), each a value of the track's state `st`.
@@ -173,14 +174,13 @@ export const sampleMethods = {
     else this._pcmEv(t, { kind, voice, value, macro: true });
   },
 
-  // A point, from the IR's seconds to the engine's byte offset — the
-  // same multiply and clamp the MMB exporter applies (export-mmb.js
-  // targetValue), at the rate of the image the score names.
+  // A point, from the IR's seconds to the engine's byte offset
+  // (pcm-model.js pcmPointBytes), at the rate of the image the score names.
   _pcmRate() {
     return this._pcmBankRate ?? engineImage(Math.max(1, this._ir?.metadata?.pcmVoices ?? 1), this._ir?.metadata?.frameHz).rateHz;
   },
   _pcmLoopBytes(sec) {
-    return Math.max(0, Math.min(PCM_LOOP_MAX, Math.round(Number(sec ?? 0) * this._pcmRate())));
+    return pcmPointBytes(sec, this._pcmRate());
   },
   _pcmSlotSec(ms) {
     const rate = this._pcmRate();

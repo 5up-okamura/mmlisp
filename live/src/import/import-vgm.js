@@ -91,6 +91,7 @@ import { decodeAdpcmB } from "../audio/mucom-pcm.js";
 import { OPLL_ROM, OPLL_ROM_NAMES, VRC7_ROM, opllVoiceDef, opllVoiceDef2op, romVoicesAs4op } from "../machine/chips/ym2413.js";
 import { VEL_DB_PER_STEP } from "../ir/levels.js";
 import { bankedEngineImage } from "../driver/engine-banked-images.js";
+import { PCM_BANK_DATA } from "../driver/pcm-model.js";
 import { decodeDpcm, decodeAdpcmA, decodeOki, decodeK053260, decodeC140, dcBlock } from "../audio/pcm-decode.js";
 import { apuChip, fdsChip, NES_RAM } from "./nes-chips.js";
 import { snChip, opllChip, opnChip, opmChip, oplChip, ayChip, sccChip, pceChip, gbChip, rhythmChip, pcmChips, OKI6295_ROM, OPNA_RAM, ADPCMB_RAM, OWN_ROMS, SETUP_T, DUTY_ATTACK_T, FRAME, framesPerByte } from "./vgm-chips.js";
@@ -1858,7 +1859,7 @@ function dacTrack(parsed, channel, tickOf, endTick, fileName, pan = false) {
   };
 }
 
-const BLOB_MAX = 32512; // a baked blob's bytes, below a bank's silence page (pcm-multibank.md)
+const BLOB_MAX = PCM_BANK_DATA; // a baked blob's bytes: a bank's data (pcm-multibank.md)
 const PCM_SOURCES = { SegaPCM: "sega", "ADPCM-A": "pcma", "ADPCM-B": "pcmb", OKIM6258: "oki", OKIM6295: "oki", DPCM: "dpcm",
   K053260: "k053", C140: "c140" };
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;

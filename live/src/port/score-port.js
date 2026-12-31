@@ -48,6 +48,7 @@ import { shapeOf, wave32, envelopeOf, WAVETABLE_SET, fdsAsPce, pceAsFds, pceFmsO
 import { pitchToMidi } from "../ir/pitch.js";
 import { trackFlow } from "../ir/timing.js";
 import { bankedEngineImage } from "../driver/engine-banked-images.js";
+import { PCM_BANK_DATA } from "../driver/pcm-model.js";
 import { VEL_DB_PER_STEP } from "../ir/levels.js";
 import { isSongWord } from "../ir/words.js";
 import { waveformOf, carrierOctave, carrierMultiple, soundOf, FM_ROLE_SOUND, opnAs2op, ROLES, ROM_OF_WAVE, voiceTable, onOpll, romOn4op, romForRole, roleOf, opllDefAs4op, FM_ROLES_SET, OPLL_VIB_FMS, OPLL_AM_AMS, OPLL_LFO_RATE } from "./voice-port.js";
@@ -893,7 +894,7 @@ export function portScore(text, toName, { rows = {}, imports = null, header = tr
 // VGM imported onto md is (import-vgm.js). Another machine plays it whole (an
 // X68000's PCM8: Asuka 120%'s three-second phrases), so without this the
 // bank refused the score and no sample played.
-const BLOB_MAX = 32512; // below a bank's silence page (export-mmb.js packBankedSamples)
+const BLOB_MAX = PCM_BANK_DATA; // a baked blob's bytes: a bank's data
 function fitBank(out, imports) {
   if (!/\(def-pcm\b/.test(out.text)) return out;
   let ir;

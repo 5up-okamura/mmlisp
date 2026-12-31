@@ -2,6 +2,7 @@
 // multibank-run.mjs, multibank:gate and banked-sgdk-gate. The generated schedule says WHEN work happens; no Z80 output or LUT is
 // used to determine WHAT the DAC should output.
 import { pcmOp, pcmRung } from "../../live/src/driver/pcm-model.js";
+import { PCM_BANKED_LUT_PAGE } from "../../live/src/driver/pcm-layout.js";
 import { MB } from "../engine/gen-multibank.mjs";
 
 export { MultibankModel } from "../../live/src/driver/pcm-banked-model.js";
@@ -29,7 +30,7 @@ export class MultibankPairs {
     };
     const store = (key, v, value) => byte(pcmOp(key, v), value, key === "START" || key === "RETARGET");
     const word = (key, v, lo, hi) => { byte(pcmOp(key, v), lo); byte(pcmOp(key, v) + 1, hi); };
-    const level = (v) => store("LEVEL", v, 0x13 + (this.shift[v] >= 8 || this.shift[v] + this.master > 6
+    const level = (v) => store("LEVEL", v, PCM_BANKED_LUT_PAGE + (this.shift[v] >= 8 || this.shift[v] + this.master > 6
       ? 0 : 7 - this.shift[v] - this.master));
     const fence = () => { for (let i = 0; i < this.idle; i++) out.push([0, 0]); };
     const v = c[1];

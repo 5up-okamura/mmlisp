@@ -11,6 +11,7 @@
 // documents verbatim, and drv/68k/mmlispseq.c carries the same ids.
 import { FRAME_HZ_NTSC, PPQN } from "../ir/timing.js";
 import { sampleCurveUnit } from "../ir/curves.js";
+import { isPcmPoint } from "../ir/words.js";
 
 // Ticks per quarter note — the musical grid every tick count is in.
 
@@ -261,8 +262,8 @@ export const TARGET_NAME = Object.fromEntries(
 );
 
 /** The six PCM point targets: a note's range and its loop (byte offsets). */
-export const PCM_POINT_TARGET_IDS = new Set([TARGET_ID.LOOP_START, TARGET_ID.LOOP_END,
-  TARGET_ID.LOOP_LEN, TARGET_ID.RANGE_START, TARGET_ID.RANGE_END, TARGET_ID.RANGE_LEN]);
+export const PCM_POINT_TARGET_IDS = new Set(
+  Object.keys(TARGET_ID).filter(isPcmPoint).map((name) => TARGET_ID[name]));
 
 /** The value-slot targets VAL0–VAL15, by id. */
 export const VAL_TARGET_IDS = new Set(Array.from({ length: VAL_SLOTS }, (_, n) => 0x50 + n));

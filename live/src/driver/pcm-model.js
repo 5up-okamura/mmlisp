@@ -22,32 +22,18 @@
 // (`lutPage + k`, k = 0 silence .. 7 unity).
 // ---------------------------------------------------------------------------
 
-import { MultibankModel, pcmBankOp } from "./pcm-banked-model.js";
+import { MultibankModel } from "./pcm-banked-model.js";
+import { pcmOp, pcmLiveOp as live, pcmBankOp, pcmRung, PCM_OP_PORT, PCM_RUNG_PAGES } from "./pcm-layout.js";
+import { PCM_WINDOW, PCM_BANK_SIZE, PCM_BANK_DATA, PCM_SILENCE_ADDR, PCM_IMAGE_MAX, pcmBankOf, pcmWindowAddr } from "./pcm-layout.js";
+export { pcmOp, pcmRung, PCM_WINDOW, PCM_BANK_SIZE, PCM_BANK_DATA, PCM_SILENCE_ADDR, PCM_IMAGE_MAX, pcmBankOf, pcmWindowAddr };
 import { PCM_START, PCM_START_BANKED, PCM_VOL, PCM_RETARGET, PCM_MASTER } from "./slot-builder.js";
 
-export const PCM_WINDOW = 0x8000;
-/** Where a parked voice reads: the bank's top page, which the exporter keeps silent. */
-export const PCM_SILENCE_ADDR = 0xff00;
 export const PCM_BLOCK = 16;
-const PCM_RUNG_PAGES = 8;
 /** The DAC byte for silence. */
 export const PCM_SILENCE_BYTE = 0x80;
 
-// ── The state block's layout (drv/engine/config.mjs PCMN_L) ────────────────
-const PCM_OP_STRIDE = 9;
-const OP = { LEVEL: 0x01, SRC: 0x02, END: 0x04, WRAP: 0x06, START: 0x08, RETARGET: 0x09 };
-/** The pair op of a voice's field: `pcmOp("END", 1)` is voice 1's END_LO. */
-export const pcmOp = (name, v) => OP[name] + PCM_OP_STRIDE * v;
-const LIVE = { END: 0x22, WRAP: 0x24, LAST_START: 0x26, LAST_END: 0x27, PARK: 0x28,
-  START_MASK: 0x29, APPLY_MASK: 0x2a };
-const live = (name, v) => LIVE[name] + PCM_OP_STRIDE * v;
-/** Ops below this are STOREs into the state block; $20 is PORT, above is RAW. */
-const PCM_OP_PORT = 0x20;
-
 // ── The arithmetic ─────────────────────────────────────────────────────────
 const signed = (b) => ((b & 0xff) << 24) >> 24;
-/** The signed value rung page `page` makes of signed sample `s` (0 = silence, 7 = unity). */
-export const pcmRung = (s, page) => (page <= 0 ? 0 : s >> (PCM_RUNG_PAGES - 1 - page));
 /** The rung page a total attenuation shift names; past −36 dB is silence. */
 export const pcmPageOfShift = (shift) => (shift > PCM_RUNG_PAGES - 2 ? 0 : PCM_RUNG_PAGES - 1 - shift);
 const sat = (x) => (x > 127 ? 127 : x < -128 ? -128 : x);
@@ -377,19 +363,21 @@ export class PcmLiveEngine {
 // {stamp, entries[id] = {hasRange, base, len, srcFrames, rangeStart, rangeEnd,
 // loopStart, loopEnd, loopStartSet, loopEndSet}}: `base` is the blob's offset
 // in the bank, so its window address is
-// PCM_WINDOW + ((bankBase * 0x8000 + base) & 0x7fff). A loop point the def did
+// PCM_WINDOW + (base % PCM_BANK_SIZE), in bank bankBase + base / PCM_BANK_SIZE. A loop point the def did
 // not set follows the range (…Set false).
 export const SAMPLE_ENTRY_SIZE = 24;
+/** Where entry `i` is in the directory. */
+export const sampleEntryAt = (i) => 4 + i * SAMPLE_ENTRY_SIZE;
 export const SAMPLE_FLAG = { range: 1 << 0, loopStart: 1 << 1, loopEnd: 1 << 2 };
 export function parsePcmBank(bank) {
   const u16 = (o) => bank[o] | (bank[o + 1] << 8);
   const u32 = (o) => (bank[o] | (bank[o + 1] << 8) | (bank[o + 2] << 16) | (bank[o + 3] << 24)) >>> 0;
   const n = u16(0);
   const multibank = (u16(2) & 0x8000) !== 0;
-  const blobBase = multibank ? 0x8000 : 4 + n * SAMPLE_ENTRY_SIZE;
+  const blobBase = multibank ? PCM_BANK_SIZE : 4 + n * SAMPLE_ENTRY_SIZE;
   if (bank.length < 4 || n > 256 || 4 + n * SAMPLE_ENTRY_SIZE > bank.length)
     throw new RangeError("invalid PCM sample directory");
-  if (multibank && ((bank.length & 0x7fff) || bank.length > 0x400000))
+  if (multibank && ((bank.length % PCM_BANK_SIZE) || bank.length > PCM_IMAGE_MAX))
     throw new RangeError("banked PCM image must contain whole 32 KiB banks");
   const entries = [];
   for (let i = 0; i < n; i++) {
@@ -397,8 +385,8 @@ export function parsePcmBank(bank) {
     const flags = bank[e + 1];
     const base = blobBase + u32(e + 4), len = u32(e + 8);
     if (multibank && bank[e] !== i) throw new RangeError("invalid banked PCM entry id");
-    if (multibank && (!len || len > 0x7f00 || (len & 15) ||
-        (base & 0x7fff) + len > 0x7f00 || base + len > bank.length))
+    if (multibank && (!len || len > PCM_BANK_DATA || (len % PCM_BLOCK) ||
+        (base % PCM_BANK_SIZE) + len > PCM_BANK_DATA || base + len > bank.length))
       throw new RangeError("PCM blob crosses a bank or the image boundary");
     entries[bank[e]] = {
       hasRange: (flags & SAMPLE_FLAG.range) !== 0,
@@ -415,3 +403,11 @@ export function parsePcmBank(bank) {
   }
   return { stamp: u16(2) & 0x7fff, entries, multibank };
 }
+
+/**
+ * A point (:pcm-* / :loop-*) as the wire holds it: the IR's seconds as a
+ * byte offset into the playing blob — the engine plays one byte a sample, so
+ * one multiply by the image's rate — held to the bank's data.
+ */
+export const pcmPointBytes = (sec, rateHz) =>
+  Math.max(0, Math.min(PCM_BANK_DATA, Math.round(Number(sec ?? 0) * rateHz)));

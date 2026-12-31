@@ -29,7 +29,7 @@
 
 import { targetProfile } from "../machine/targets.js";
 import { ADPCM_RAM_BYTES } from "../machine/chips/adpcm-b.js";
-import { PcmLiveEngine, PCM_SILENCE_BYTE, parsePcmBank } from "../driver/pcm-model.js";
+import { PcmLiveEngine, PCM_SILENCE_BYTE, PCM_BANK_SIZE, parsePcmBank } from "../driver/pcm-model.js";
 import { PcmIrVoices } from "../driver/pcm-voices.js";
 import { engineImage } from "../driver/engine-images.js";
 import { renderPcm8, MSM6258_CLOCK } from "../machine/chips/msm6258.js";
@@ -302,8 +302,8 @@ export function renderPcmDac(capture, pcm) {
   if (!pcm?.bank?.length || !events.length) return null;
   const parsed = parsePcmBank(pcm.bank);
   const img = parsed.multibank ? bankedEngineImage(pcm.pcmVoices,pcm.frameHz ?? 60) : engineImage(pcm.pcmVoices, pcm.frameHz ?? 60);
-  const window = new Uint8Array(0x8000);
-  window.set(pcm.bank.subarray(0, 0x8000));
+  const window = new Uint8Array(PCM_BANK_SIZE);
+  window.set(pcm.bank.subarray(0, PCM_BANK_SIZE));
   const engine = new PcmLiveEngine(img, parsed.multibank ? pcm.bank : window);
   const seq = new PcmIrVoices((c) => engine.apply(c), {
     entries: parsed.entries,

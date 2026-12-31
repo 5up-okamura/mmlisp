@@ -58,19 +58,14 @@ import {
   SWEEP_SLOTS,
   TABLE_ENTRIES,
 } from "./mmb.js";
+import { PCM_BANK_SIZE, PCM_BANK_DATA, PCM_IMAGE_MAX, parsePcmBank, pcmPointBytes, sampleEntryAt } from "./pcm-model.js";
 import { pitchToMidi, timerAOf } from "../ir/pitch.js";
 import { LOOP_COUNT_MAX } from "../ir/ranges.js";
-import { clampForTarget, isSongWord, wordOf, macroArgKey, macroArgTarget } from "../ir/words.js";
+import { clampForTarget, isSongWord, isPcmPoint, wordOf, macroArgKey, macroArgTarget } from "../ir/words.js";
 import { sampleCurveUnit } from "../ir/curves.js";
 import { FRAME_HZ_NTSC, FRAME_HZ_PAL, PPQN, songTempo, tempoMap, ticksToFrames, framesToTicks, tempoSweepFrames } from "../ir/timing.js";
 import { VEL_FINE, VEL_FINE_MAX } from "../ir/levels.js";
 
-// The PCM point targets (:loop-* and :pcm-*), and the largest byte offset one
-// can name: the bank's usable window (the top page is the silence a parked
-// voice reads).
-const PCM_LOOP_TARGETS = new Set(["LOOP_START", "LOOP_END", "LOOP_LEN",
-  "RANGE_START", "RANGE_END", "RANGE_LEN"]);
-const PCM_LOOP_MAX = 0x7f00;
 import { dedupEventStream } from "./mmb-dedup.js";
 import { planVoices, VOICE_TARGETS } from "./mmb-voices.js";
 import { engineImage } from "./engine-images.js";
@@ -395,21 +390,23 @@ function scoreBank(ir, opts, frameHz, multibank = !!opts.multibank, auto = false
     // $7FFF must be zero (the bank holds signed bytes; 0 is silence) — whatever
     // rescomp happens to place after the blob in ROM is not. That is why the
     // payload may reach $7F00 only, and why the file is padded to $8000.
-    const SILENCE_PAGE = 0x7f00;
-    if (multibank) {
-      sampleBank = packBankedSamples(Uint8Array.from(bankPlan.bytes));
-    } else if (bankPlan.bytes.length > SILENCE_PAGE) {
-      if (opts.multibank !== false) return scoreBank(ir, opts, frameHz, true, true);
-      throw new RangeError(
-        `sample bank is ${bankPlan.bytes.length} bytes; exceeds the ${SILENCE_PAGE} bytes ` +
-          `below the 32KB window's silence page by ${bankPlan.bytes.length - SILENCE_PAGE}`,
-      );
-    } else {
-      sampleBank = new Uint8Array(0x8000);
-      sampleBank.set(bankPlan.bytes, 0);
-    }
+    if (multibank) sampleBank = packBankedSamples(Uint8Array.from(bankPlan.bytes));
+    else if (bankPlan.bytes.length > PCM_BANK_DATA && opts.multibank !== false)
+      return scoreBank(ir, opts, frameHz, true, true);
+    else sampleBank = singleBank(bankPlan.bytes);
   }
   return { pcmVoices, multibank, rateHz, bankPlan, sampleBank, usesPcm, diagnostics };
+}
+
+/** A single bank's file: the directory and blobs `bytes` below the silence page, padded to a whole bank. */
+export function singleBank(bytes) {
+  if (bytes.length > PCM_BANK_DATA)
+    throw new RangeError(
+      `sample bank is ${bytes.length} bytes; exceeds the ${PCM_BANK_DATA} bytes ` +
+        `below the 32KB window's silence page by ${bytes.length - PCM_BANK_DATA}`);
+  const bank = new Uint8Array(PCM_BANK_SIZE);
+  bank.set(bytes, 0);
+  return bank;
 }
 
 /**
@@ -456,12 +453,11 @@ export function encodeMmb(ir, opts = {}) {
   );
 
   // THE PCM POINTS travel as seconds in the IR and as byte offsets into
-  // the playing blob on the wire. The engine plays one byte a sample, so the
-  // conversion is one multiply by the image's rate — no per-sample knowledge,
-  // and the result is at most the usable window, so it fits i16.
+  // the playing blob on the wire (pcm-model.js pcmPointBytes): at most the
+  // bank's data, so one fits i16.
   const targetValue = (target, v) =>
-    PCM_LOOP_TARGETS.has(target)
-      ? Math.max(0, Math.min(PCM_LOOP_MAX, Math.round(Number(v ?? 0) * rateHz)))
+    isPcmPoint(target)
+      ? pcmPointBytes(v, rateHz)
       : Math.round(clampForTarget(target, Number(v ?? 0)));
 
   // A sweep's curve as the stream's byte (opcodes.md §8): a computed shape's
@@ -1310,7 +1306,7 @@ export function encodeMmb(ir, opts = {}) {
           // value where it writes it, as it does a slot-fed end's, so a sweep
           // to past the range arrives at the range's end early — not slowed
           // to reach it on its last frame.
-          const end = (v) => PCM_LOOP_TARGETS.has(a.target)
+          const end = (v) => isPcmPoint(a.target)
             ? targetValue(a.target, v)
             : Math.max(-32768, Math.min(32767, Math.round(Number(v ?? 0))));
           let from = end(a.from);
@@ -2077,10 +2073,7 @@ function buildSampleBank(ir, blobs, diag, usage = new Map(), rateHz) {
 export function bakeAuditionBank(ir, blobs, name, midi) {
   const rateHz = engineImage(scorePcmVoices(ir), ir.metadata?.frameHz).rateHz;
   const { bytes, entryIds } = buildSampleBank(ir, blobs, () => {}, new Map([[name, new Set([midi])]]), rateHz);
-  if (bytes.length > 0x7f00) throw new RangeError(`sample bank is ${bytes.length} bytes at this note; the window holds 32512`);
-  const sampleBank = new Uint8Array(0x8000);
-  sampleBank.set(bytes, 0);
-  return { sampleBank, entryIds };
+  return { sampleBank: singleBank(bytes), entryIds };
 }
 
 
@@ -2092,20 +2085,12 @@ export function bakeAuditionBank(ir, blobs, name, midi) {
  */
 export function bakeAuditionBlob(ir, blobs, name, midi) {
   const { sampleBank, entryIds } = bakeAuditionBank(ir, blobs, name, midi);
-  const v = new DataView(sampleBank.buffer);
-  const n = v.getUint16(0, true);
-  const tableEnd = 4 + n * 24;
-  const id = Object.values(entryIds)[0] ?? 0;
-  let at = 4;
-  for (let i = 0; i < n; i++) if (sampleBank[4 + i * 24] === id) at = 4 + i * 24;
-  const flags = sampleBank[at + 1];
-  const off = v.getUint32(at + 4, true), len = v.getUint32(at + 8, true);
-  const u16 = (k) => v.getUint16(at + k, true);
+  const e = parsePcmBank(sampleBank).entries[Object.values(entryIds)[0] ?? 0];
   return {
-    data: new Int8Array(sampleBank.buffer, tableEnd + off, len),
+    data: new Int8Array(sampleBank.buffer, e.base, e.len),
     rateHz: engineImage(scorePcmVoices(ir), ir.metadata?.frameHz).rateHz,
-    range: flags & 1 ? [u16(0x10), u16(0x12)] : null,
-    loop: flags & 6 ? [u16(0x14), u16(0x16)] : null,
+    range: e.hasRange ? [e.rangeStart, e.rangeEnd] : null,
+    loop: e.loopStartSet || e.loopEndSet ? [e.loopStart, e.loopEnd] : null,
   };
 }
 
@@ -2114,18 +2099,18 @@ export function bakeAuditionBlob(ir, blobs, name, midi) {
  * Every bank reserves its final 256 bytes as silence. */
 export function packBankedSamples(flat) {
   const view = new DataView(flat.buffer, flat.byteOffset, flat.byteLength);
-  const n = view.getUint16(0, true), tableEnd = 4 + n * 24;
+  const n = view.getUint16(0, true), tableEnd = sampleEntryAt(n);
   if (n > 256 || tableEnd > flat.length) throw new RangeError("invalid sample directory");
   const rows = [], shared = new Map();
   let cursor = 0;
   for (let i = 0; i < n; i++) {
-    const at = 4 + i * 24, off = view.getUint32(at + 4, true), len = view.getUint32(at + 8, true);
-    if (!len || len > 0x7f00 || len % 16 || tableEnd + off + len > flat.length)
-      throw new RangeError("each baked PCM blob must fit below a bank's silence page (32512 bytes)");
+    const at = sampleEntryAt(i), off = view.getUint32(at + 4, true), len = view.getUint32(at + 8, true);
+    if (!len || len > PCM_BANK_DATA || len % PCM_BLOCK || tableEnd + off + len > flat.length)
+      throw new RangeError(`each baked PCM blob must fit below a bank's silence page (${PCM_BANK_DATA} bytes)`);
     const key = `${off}:${len}`;
     let blob = shared.get(key);
     if (blob === undefined) {
-      if ((cursor & 0x7fff) + len > 0x7f00) cursor = (cursor + 0x7fff) & ~0x7fff;
+      if ((cursor % PCM_BANK_SIZE) + len > PCM_BANK_DATA) cursor = Math.ceil(cursor / PCM_BANK_SIZE) * PCM_BANK_SIZE;
       blob = { off, len, dst: cursor };
       cursor += len; shared.set(key, blob);
     }
@@ -2133,22 +2118,22 @@ export function packBankedSamples(flat) {
   }
   const blobs = [...shared.values()], bins = [], packed = new Map();
   for (const blob of [...blobs].sort((a,b) => b.len-a.len)) {
-    let index = bins.findIndex(used => used + blob.len <= 0x7f00);
+    let index = bins.findIndex(used => used + blob.len <= PCM_BANK_DATA);
     if (index < 0) { index = bins.length; bins.push(0); }
-    packed.set(blob, index * 0x8000 + bins[index]);
+    packed.set(blob, index * PCM_BANK_SIZE + bins[index]);
     bins[index] += blob.len;
   }
   // Keep the original offsets unless filling earlier banks saves a whole bank.
-  const originalBanks = Math.ceil(cursor / 0x8000);
+  const originalBanks = Math.ceil(cursor / PCM_BANK_SIZE);
   if (bins.length < originalBanks)
     for (const blob of blobs) blob.dst = packed.get(blob);
-  const size = 0x8000 + Math.min(originalBanks, bins.length) * 0x8000;
-  if (size > 0x400000) throw new RangeError("PCM bank image exceeds the 4 MiB cartridge aperture");
+  const size = PCM_BANK_SIZE * (1 + Math.min(originalBanks, bins.length));
+  if (size > PCM_IMAGE_MAX) throw new RangeError("PCM bank image exceeds the 4 MiB cartridge aperture");
   const bank = new Uint8Array(size), out = new DataView(bank.buffer);
   bank.set(flat.subarray(0, tableEnd));
   out.setUint16(2, view.getUint16(2, true) | 0x8000, true);
   for (const r of rows) out.setUint32(r.at + 4, r.blob.dst, true);
   for (const blob of blobs)
-    bank.set(flat.subarray(tableEnd + blob.off, tableEnd + blob.off + blob.len), 0x8000 + blob.dst);
+    bank.set(flat.subarray(tableEnd + blob.off, tableEnd + blob.off + blob.len), PCM_BANK_SIZE + blob.dst);
   return bank;
 }

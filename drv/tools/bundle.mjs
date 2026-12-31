@@ -34,12 +34,12 @@ import { bankedEngineImage } from "../../live/src/driver/engine-banked-images.js
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { compileMMLisp } from "../../live/src/lang/mmlisp2ir.js";
-import { encodeMmb, createSampleBankBuilder, packBankedSamples } from "../../live/src/driver/export-mmb.js";
+import { encodeMmb, createSampleBankBuilder, packBankedSamples, singleBank } from "../../live/src/driver/export-mmb.js";
+import { PCM_BANK_SIZE, PCM_BANK_DATA, parsePcmBank } from "../../live/src/driver/pcm-model.js";
 import { engineImage } from "../../live/src/driver/engine-images.js";
 import { loadSamplesForIr } from "./wav.mjs";
 import { readImportSources, seListOf, seHeader, withSeImport } from "./mmb-build.mjs";
 
-const SILENCE_PAGE = 0x7f00; // the bank's top page is silence (mmb.md §10)
 
 export function loadManifest(path) {
   const abs = resolve(path);
@@ -69,20 +69,12 @@ export function readTrackTable(mmb) {
   return [];
 }
 
-/** One bank entry, with its blob bytes (mmb.md §10). */
+/** One bank entry (pcm-model.js parsePcmBank), with its blob bytes. */
 function bankEntry(bank, id) {
-  const u16 = (o) => bank[o] | (bank[o + 1] << 8);
-  const u32 = (o) => (u16(o) | (u16(o + 2) << 16)) >>> 0;
-  const count = u16(0);
-  if (id >= count) return null;
-  const e = 4 + id * 24;
-  const base = (u16(2) & 0x8000) ? 0x8000 : 4 + count * 24;
-  const off = u32(e + 4), len = u32(e + 8);
-  return {
-    flags: bank[e + 1], len, srcFrames: u32(e + 12),
-    points: [u16(e + 16), u16(e + 18), u16(e + 20), u16(e + 22)],
-    blob: bank.subarray(base + off, base + off + len),
-  };
+  const e = parsePcmBank(bank).entries[id];
+  if (!e) return null;
+  const { base, ...fields } = e;
+  return { fields, blob: bank.subarray(base, base + e.len) };
 }
 
 const sameBytes = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -183,17 +175,16 @@ export function buildBundle(manifest, { baseDir = ".", frameHz, multibankAuto = 
   if (anyPcm) {
     if (multibank) bank = packBankedSamples(Uint8Array.from(bankBytes));
     else {
-    if (bankBytes.length > SILENCE_PAGE) {
+    if (bankBytes.length > PCM_BANK_DATA) {
       if (manifest.multibank === undefined)
         return buildBundle({ ...manifest, multibank: true }, { baseDir, frameHz, multibankAuto: true });
       throw new RangeError(
-        `the shared bank is ${bankBytes.length} bytes; exceeds the ${SILENCE_PAGE} bytes below the ` +
-          `32KB window's silence page by ${bankBytes.length - SILENCE_PAGE}. Fewer or shorter samples, ` +
+        `the shared bank is ${bankBytes.length} bytes; exceeds the ${PCM_BANK_DATA} bytes below the ` +
+          `32KB window's silence page by ${bankBytes.length - PCM_BANK_DATA}. Fewer or shorter samples, ` +
           `or fewer distinct notes per sample (each is a baked blob)`,
       );
     }
-    bank = new Uint8Array(0x8000);
-    bank.set(bankBytes, 0);
+    bank = singleBank(bankBytes);
     }
   }
 
@@ -209,8 +200,8 @@ export function buildBundle(manifest, { baseDir = ".", frameHz, multibankAuto = 
     for (const [key, id] of Object.entries(s.entryIds)) {
       const mine = bankEntry(bank, id);
       const theirs = bankEntry(alone.sampleBank, alone.pcmEntryIds[key]);
-      const ok = mine && theirs && mine.flags === theirs.flags && mine.len === theirs.len &&
-        mine.points.every((p, k) => p === theirs.points[k]) && sameBytes(mine.blob, theirs.blob);
+      const ok = mine && theirs && sameBytes(mine.blob, theirs.blob) &&
+        Object.keys(mine.fields).every((k) => mine.fields[k] === theirs.fields[k]);
       if (!ok) diag("error", "E_BUNDLE_ENTRY_MISMATCH", `sample entry ${key} differs from the song's own bank`, s.name);
     }
   }
@@ -222,7 +213,7 @@ export function buildBundle(manifest, { baseDir = ".", frameHz, multibankAuto = 
 
   return {
     pcmVoices, rateHz, bank, entryCount, blobBytes: builder.blobLength,
-    bankBytes: bankBytes.length, headroom: multibank ? (bank?.length ?? 0) - 0x8000 - builder.blobLength : SILENCE_PAGE - bankBytes.length,
+    bankBytes: bankBytes.length, headroom: multibank ? (bank?.length ?? 0) - PCM_BANK_SIZE - builder.blobLength : PCM_BANK_DATA - bankBytes.length,
     songs: songs.map(({ name, src, bytes, ir, tracks, entryIds, diagnostics }) =>
       ({ name, src, bytes, ir, tracks, entryIds, diagnostics })),
     se,

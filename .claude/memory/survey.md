@@ -731,12 +731,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: The slot's key is `song:LFO_*` on either path (words.js:448). The 4 cases at 2426-2450 differ only in the word name and the encoder's method name.
 - Proposal: Make the LFO words' table one (word → the state's key and the encoder's method; the FM or the wave encoder, whichever it has). `_songWord` returns it. FM_LFO_ROUTE, the LFO cases of `_applyParam` / `_readParam`, and the panel's copy go away. Should be a cleanup that does not change the output (check with the snapshot).
 
-### player 11 — PCM_LOOP_MAX is written twice [copy]
-
-- Where: player/ir-player-shared.js:14 (≡ driver/export-mmb.js:62)
-- Rule: One place per fact.
-- Exception: The 0x7f00 upper limit of a sample's loop is the exporter's and the player's, the same line twice (the player's comment names the exporter's as its source).
-- Proposal: One owner below both (ir/ or driver/mmb.js).
 ### player 12 — The gate for the panel's hands is in three places [copy]
 
 - Where: ir-player.js:2158-2159(handWordOf), 2378-2379(_applyParam); ir-player-words.js:114, 124, 166(_songWord's gated)
@@ -906,38 +900,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Exception: A loop-head VOICE_SET moves ahead of the label; a VOICE_SET for the entry the channel already holds is dropped — except on CH3's group, fm6 beside PCM, a shared channel, across any control flow, or after a macro on a voiced register.
 - Evidence: driver.md §10.2: 'the drop saves its 2 stream bytes and the 68000's walk of the entry against the shadow'. Gate voice-repeat: same registers in the same frames with each switch on and off. This is the model case the user named (language-open.md, `:voice` vector).
 - Proposal: Keep both, with their conservative conditions.
-
-### driver 17 — A PCM point's limit and conversion are in four places [copy]
-
-- Where: live/src/driver/export-mmb.js:57-62, :437-440, :1243-1245;  live/src/player/ir-player-shared.js:13-14, :81;  live/src/player/ir-player-samples.js:171-172;  live/src/driver/pcm-voices.js:240;  live/src/ir/ranges.js:74-82;  live/src/lang/compile/keywords.js:107;  live/src/driver/mmb.js:240
-- Rule: A point is seconds × the image's rate, clamped into the blob (pcm-model.js pcmNotePoints is where it finally is).
-- Exception: Before that it is clamped to 8 s (ranges.js), to 0x7F00 bytes (exporter and preview, the same line twice — the player's comment names the exporter's as its source), then to 0x8000 (pointParam). The set of six point targets is written four times.
-- Evidence: The cited lines. ranges.js says the 8 s is 'what one 32 KB bank can hold at the slowest image … rounded up' — an md figure in the table every machine's sample part reads. Whether another machine's longer sample is cut at 8 s by it was not tested.
-- Proposal: One function in driver/pcm-voices.js or pcm-model.js (below both users): seconds → wire offset with the one bound, and one exported target set. Ask the targets survey whether the 8 s cap reaches pc88 / x68k samples.
-
-### driver 18 — Bank geometry is literal, and the entry layout is parsed by hand twice more [copy]
-
-- Where: live/src/driver/export-mmb.js:1548-1558, :2050-2052, :2063-2079, :2085-2123;  live/src/driver/pcm-model.js:28-30, :316-349;  live/src/port/score-port.js:855;  live/src/import/import-vgm.js:1861
-- Rule: pcm-model.js owns the window (PCM_WINDOW, PCM_SILENCE_ADDR), the entry size and parsePcmBank.
-- Exception: 0x7F00, 0x8000 and 32512 are written about fifteen times; bakeAuditionBlob and packBankedSamples read entries at `4 + i*24` with their own offsets instead of parsePcmBank. The single-bank finish (refuse over 0x7F00, pad to 0x8000) is in encodeMmb and again in bakeAuditionBank, which has no multi-bank path — a key audition of a large sample throws where the export goes multi-bank.
-- Evidence: The cited lines. score-port.js and import-vgm.js each define BLOB_MAX = 32512 with a comment pointing at export-mmb.js.
-- Proposal: Export the bank's usable size and a blob's maximum from pcm-model.js, one `finishBank(bytes, {multibank})` used by export and audition, and parsePcmBank for every read.
-
-### driver 22 — pcm-banked-model.js re-declares pcm-model.js's arithmetic [copy]
-
-- Where: live/src/driver/pcm-banked-model.js:1-5, :54;  live/src/driver/pcm-model.js:25, :38-40, :50
-- Rule: The state block's layout and the rung arithmetic are one definition.
-- Exception: pcmOp and pcmRung are written again, the LUT page is the literal 0x13 (the images' lutPage 19), and 34 / 0x20 stand for opLimit and the PORT op.
-- Evidence: pcm-model.js imports pcm-banked-model.js, so the banked file cannot import back — the copy is how the cycle was avoided.
-- Proposal: Move the shared layout (OP, pcmOp, pcmRung, the op limit) to a small file both import, or turn the import round (the banked model imports pcm-model; PcmLiveEngine takes the model class). The 'banked converter gets no JS twin' ruling (pcm.md) is about the converter, not this model.
-
-### driver 23 — The preview's PCM class repeats drv-player's note-on sequence and the banked START [copy]
-
-- Where: live/src/driver/pcm-voices.js:262-270, :283-316;  live/src/driver/drv-player.js:2480, :2485-2508, :2997
-- Rule: pcm-voices.js is 'the note model … in one place for every JS consumer'.
-- Exception: The order restore vel → compose shift as unstarted → start, the window address `PCM_WINDOW + (base & 0x7fff)`, and the rewrite of PCM_START to PCM_START_BANKED are each written in PcmIrVoices and in drv-player.
-- Evidence: PcmIrVoices' comments point at the driver's functions by name; pcm-ab-gate holds the two command streams equal.
-- Proposal: PcmVoices takes the bank and owns `noteOn(vi, entry, loop)` and the banked START. drv-player must stay the C's twin, so confirm against mmlispseq.c pcm_note_on before moving its half.
 
 ### driver 26 — Format exceptions that stay [driver-load]
 

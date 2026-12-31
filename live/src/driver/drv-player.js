@@ -200,10 +200,9 @@ import {
   SlotBuilder,
   SLOT_SUBS,
   PCM_START,
-  PCM_START_BANKED,
   PCM_MASTER,
 } from "./slot-builder.js";
-import { PcmLiveEngine, PCM_WINDOW, PCM_SILENCE_ADDR, parsePcmBank } from "./pcm-model.js";
+import { PcmLiveEngine, PCM_SILENCE_ADDR, parsePcmBank } from "./pcm-model.js";
 import { PcmVoices } from "./pcm-voices.js";
 import { engineImage } from "./engine-images.js";
 import { opnFm } from "../machine/chips/opn-fm.js";
@@ -248,7 +247,6 @@ export class DrvPlayer {
     // gates never build it — they compare commands, not samples.
     this._pcmModel = null;
     this._slotSink = null;       // set by captureSlotLog
-    this._sampleBankBase = 0;    // ROM bank the sample blob starts at
   }
 
   // ── Container loading ────────────────────────────────────────────────────
@@ -2520,12 +2518,6 @@ export class DrvPlayer {
     return this._startAudioTime + (sampleIndex * img.periodMaster) / (img.frameHz * img.frameMaster);
   }
 
-  /** The window address a sample entry's blob sits at (the host maps the bank). */
-  _pcmSrc(s) {
-    const abs = this._sampleBankBase * 0x8000 + s.base;
-    return PCM_WINDOW + (abs & 0x7fff);
-  }
-
   // `note` names the note the bank baked into this entry; its bit 7 says the
   // NOTE loops (`:mode loop`, opcodes.md §6).
   _pcmNoteOn(channelId, sampleId, note) {
@@ -2536,12 +2528,9 @@ export class DrvPlayer {
     if (!s || s.len === 0) return;
     const v = this._pcmVoices[vi];
     // Same per-note velocity restore as the FM/PSG note-on (driver.md §7.1).
-    // The level is composed as for a voice that never started: the START
-    // below carries it, so a PCM_VOL ahead of it would be spent for nothing.
+    // The note-on composes the level and starts (pcm-voices.js noteOn).
     this._restoreLevelBase(channelId, TARGET_ID.VEL);
     this._restoreLevelBase(channelId, TARGET_ID.VOL);
-    v.started = false;
-    this._pcm.composeShift(vi, this._master);
     // A PCM note takes fm6 as the DAC: $2B on where it is off (its first note,
     // or after an fm6 note took it: _keyOn).
     if (!this._pcmDacOn) {
@@ -2551,7 +2540,7 @@ export class DrvPlayer {
     v.sampleId = sampleId;
     v.keyed = true;
     v.retrig = false;
-    this._pcm.start(vi, s, this._pcmSrc(s), (note & 0x80) !== 0);
+    this._pcm.noteOn(vi, s, (note & 0x80) !== 0, this._master);
   }
 
 
@@ -3039,11 +3028,7 @@ export class DrvPlayer {
     // A displaced part's voice is its ghost (_ghostSwap): its commands are
     // dropped, as its channel's register writes are (_ghostMuted).
     if (this._ghostCh >= 20 && bytes[0] !== PCM_MASTER && bytes[1] === this._ghostCh - 20) return;
-    if (this._song?.pcmBanked && bytes[0] === PCM_START) {
-      const v = this._pcmVoices[bytes[1]], sample = this._song.samples[v.sampleId];
-      const bank = this._sampleBankBase + Math.floor((sample?.base ?? 0) / 0x8000);
-      bytes = [PCM_START_BANKED, ...bytes.slice(1), ...u16le(bank)];
-    }
+    bytes = this._pcm.wire(bytes, this._song?.pcmBanked);
     if (this._slotSink) this._slotSink.pcm(bytes);
     if (this._pcmModel) this._pcmModel.apply(bytes);
   }

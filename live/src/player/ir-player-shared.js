@@ -9,9 +9,6 @@ export const DDA_HOLD_SEC = 30;
 // The DMC's sample is loaded this far ahead of its key-on: before the
 // frame's writes start it, after the previous hit has all but ended.
 export const DMC_LOAD_LEAD_SECS = 0.0005;
-// The largest point a PCM point target can name: the bank's usable window
-// (export-mmb.js PCM_LOOP_MAX — the same clamp the MMB exporter applies).
-export const PCM_LOOP_MAX = 0x7f00;
 // The most FM channels a target has (targets/: the OPM's eight); a
 // channel's shadow state and per-channel arrays are this long whatever the
 // chip.

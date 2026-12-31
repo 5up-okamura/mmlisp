@@ -23,7 +23,7 @@ import {
   PCM_TOTAL_MAX_SHIFT,
 } from "./mmb.js";
 import { PCM_START, PCM_START_BANKED, PCM_VOL, PCM_RETARGET, PCM_MASTER, PCM_VOICES } from "./slot-builder.js";
-import { pcmNotePoints, PCM_WINDOW, PCM_SILENCE_ADDR } from "./pcm-model.js";
+import { pcmNotePoints, pcmBankOf, pcmWindowAddr, PCM_WINDOW, PCM_BANK_SIZE, PCM_SILENCE_ADDR } from "./pcm-model.js";
 import { velFine, VEL_FINE, VEL_FINE_MAX } from "../ir/levels.js";
 
 
@@ -164,20 +164,23 @@ export class PcmVoices {
   }
 
   /**
-   * Start a note on voice `vi`. The caller has already restored the velocity
-   * and composed the level (composeShift), exactly as the sequencer does.
+   * A note on voice `vi`, once the caller has put its velocity and fader
+   * back (the sequencer's pcm_note_on): the level is composed as for a voice
+   * that never started — the START carries it, so a PCM_VOL ahead of it
+   * would be spent for nothing — and the note starts.
    * @param entry the note's bank entry (parsePcmBank): its range is the
    *              def's, or the whole sample; its loop the def's, or the range
-   * @param src   the blob's window address
    * @param loop  the NOTE loops (`:mode loop`, PCM_NOTE_ON's note bit 7); a
    *              shot plays the range once
    */
-  start(vi, entry, src, loop) {
+  noteOn(vi, entry, loop, master) {
     const v = this.voices[vi];
+    v.started = false;
+    this.composeShift(vi, master);
     v.started = true;
     v.looping = !!loop;
-    v.src = src;
-    v.bank = Math.floor(entry.base / 0x8000);
+    v.src = pcmWindowAddr(entry.base);
+    v.bank = pcmBankOf(entry.base);
     v.len = entry.len;
     // The def's points, with the track's own writes laid over them. A def's
     // bound is a length from the start it pairs with, so a track's start
@@ -193,6 +196,12 @@ export class PcmVoices {
       v.lBound = Math.max(0, entry.loopEnd - (entry.loopStartSet ? entry.loopStart : entry.rangeStart));
     } else v.lKind = null;
     this.restart(vi);
+  }
+
+  /** A command as the engine takes it: a banked image's START carries its voice's bank. */
+  wire(c, banked) {
+    return banked && c[0] === PCM_START
+      ? [PCM_START_BANKED, ...c.slice(1), ...u16le(this.voices[c[1]].bank)] : c;
   }
 
   // START the voice at the level and points it holds now — a note, and a
@@ -237,7 +246,7 @@ export class PcmVoices {
    */
   pointParam(vi, target, value) {
     const v = this.voices[vi];
-    const x = value < 0 ? 0 : value > PCM_WINDOW ? PCM_WINDOW : value;
+    const x = value < 0 ? 0 : value > PCM_BANK_SIZE ? PCM_BANK_SIZE : value;
     const kind = target.endsWith("_END") ? "END" : "LEN";
     if (target === "RANGE_START") { v.oHasRs = true; v.oRs = x; v.rs = x; }
     else if (target === "LOOP_START") { v.oHasLs = true; v.oLs = x; v.lsSet = true; v.ls = x; }
@@ -260,13 +269,7 @@ export class PcmIrVoices {
    *              exporter's `${sample}|${midi}` → entry id map
    */
   constructor(emit, bank) {
-    this.seq = new PcmVoices(c => {
-      if (bank.multibank && c[0] === PCM_START) {
-        const b = this.seq.voices[c[1]].bank;
-        c = [PCM_START_BANKED, ...c.slice(1), b & 255, b >> 8];
-      }
-      emit(c);
-    });
+    this.seq = new PcmVoices((c) => emit(this.seq.wire(c, bank.multibank)));
     this.bank = bank;
     this.master = 31;
   }
@@ -291,9 +294,7 @@ export class PcmIrVoices {
         // A note starts from its :vol macro's first sample, else the fader
         // (driver: restore_level_base).
         v.vol = ev.vol != null ? clamp(Number(ev.vol), 31) : v.volBase;
-        v.started = false; // the START carries the level (driver: pcm_note_on)
-        seq.composeShift(vi, this.master);
-        seq.start(vi, entry, PCM_WINDOW + (entry.base & 0x7fff), ev.mode === "loop");
+        seq.noteOn(vi, entry, ev.mode === "loop", this.master);
         return true;
       }
       case "off":
