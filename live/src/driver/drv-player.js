@@ -1751,6 +1751,8 @@ export class DrvPlayer {
     }
     // A macro (force) writes eighths, a host or relative write whole steps.
     if (target === TARGET_ID.VEL && !force) value *= VEL_FINE;
+    // Cents are held in 16 bits: a sum past them stops at the end, never wraps.
+    if (target === TARGET_ID.NOTE_PITCH) value = value < -32768 ? -32768 : value > 32767 ? 32767 : value;
     // A song word: a note's macro (force) moves it off the song's value,
     // which any other write sets — the later write winning (language.md §10).
     const w = this._songWordIx(target);

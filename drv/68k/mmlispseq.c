@@ -844,6 +844,8 @@ static int song_word(int target) {
 static void param_set_ex(MMLSeq *s, int ch, int target, int value, int force) {
   /* A macro (force) writes eighths, a host or relative write whole steps. */
   if (target == T_VEL && !force) value *= VEL_FINE;
+  /* Cents are held in 16 bits: a sum past them stops at the end, never wraps. */
+  if (target == T_NOTE_PITCH) value = clampi(value, -32768, 32767);
   /* A song word: a note's macro (force) moves it off the song's value, which
    * any other write sets — the later write winning (language.md §10). */
   {

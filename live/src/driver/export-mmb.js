@@ -1285,11 +1285,19 @@ export function encodeMmb(ir, opts = {}) {
             stream.u8(id);
             stream.u8(slot);
           } else if (ev.cmd === "PARAM_ADD") {
-            const delta = Math.round(Number(operand) || 0);
-            stream.u8(OPCODE.PARAM_ADD);
-            stream.u8(id);
-            if (targetWidth(id) === 2) stream.i16(delta);
-            else stream.i8(delta);
+            // A delta past the operand's width goes as several: the driver
+            // clamps each write, so their sum lands where the one add would.
+            const wide = targetWidth(id) === 2;
+            const [lo, hi] = wide ? [-0x8000, 0x7fff] : [-0x80, 0x7f];
+            let delta = Math.round(Number(operand) || 0);
+            do {
+              const part = Math.max(lo, Math.min(hi, delta));
+              stream.u8(OPCODE.PARAM_ADD);
+              stream.u8(id);
+              if (wide) stream.i16(part);
+              else stream.i8(part);
+              delta -= part;
+            } while (delta);
           } else {
             // factor → unsigned 8.8 (0x0100 = ×1.0)
             const factor = Math.max(

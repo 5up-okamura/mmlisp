@@ -1,0 +1,9 @@
+; M3 gate: a relative write whose delta is past its operand's width. PARAM_ADD
+; carries an i8 (an i16 on the wide targets, mmb.md §7.4), so the encoder writes
+; such a delta as several adds; the driver clamps each write, and the value
+; lands where the preview's one add-and-clamp does — never a wrapped delta.
+(fm1 :tempo 120 :alg 4 :fb 3 :ar1 31 :tl1 10 :ar4 31 :tl4 8 :len 8
+  c :tl1+ 300 d :tl1+ -300 e
+  :pitch -20000 f :pitch+ 40000 g :pitch+ -70000 a)
+(sqr1 :len 8 :vol 2
+  c :vol+ 200 d :vol+ -200 e)

@@ -899,14 +899,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: The MARKER comment says so itself (:1081-1089): the driver once recomposed TL on PARAM_SET VEL, 'the stream's VEL is now only stored until the next note-on (driver.md §7.1), and the exclusion stays'. driver.md §7.1 confirms PARAM_SET VEL 'stores it and writes nothing'. The comment at :826-829 ('VEL is not — it recomposes carrier TL at once') is stale.
 - Proposal: Fold VEL into silentState so one function (assertSilent) serves JUMP, LOOP_END and the break join. The register trace is unchanged, the stream loses the per-loop VEL re-assert and dedups better. opcodes.md §4.1 and the m3-loop-vel-hold gate need the same pass.
 
-### driver 6 — A relative write's operand wraps at the wire width [unbuilt]
-
-- Where: live/src/driver/export-mmb.js:1185-1199
-- Rule: A value past a word's range is clamped (language.md §5; drv-player.js:81-84 'never wrapped').
-- Exception: PARAM_ADD's delta is written `stream.i8/i16(delta)` unclamped. PARAM_MUL's factor is clamped to 0..0xFFFF (×255.99) unsaid.
-- Evidence: `:tl1+ 300` is written `62 11 2c` (+44) and `:pitch+ 40000` as `62 01 40 9c` (−25536); the IR holds 300 and 40000, which the preview adds and then clamps. The compiler gives no diagnostic.
-- Proposal: Saturate the delta to the target's width. Every i8 target's span is under 128 and the driver clamps at the write, so a saturated delta is the same result as the preview's.
-
 ### driver 8 — The two-sweeps limit is said by the compiler, on every target [history]
 
 - Where: live/src/lang/compile/layers.js:51-73 (W_SWEEP_SLOTS), called at live/src/lang/mmlisp2ir.js:779;  live/src/driver/drv-player.js:2040-2045

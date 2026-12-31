@@ -591,6 +591,22 @@
   "vgm": "9cfaca7758b1ca92",
   "mid": "8dc80b3313ccbf72"
  },
+ "drv/tests/m3-param-add-wide.mmlisp": {
+  "diagnostics": "e3b0c44298fc1c14",
+  "ir": "a81fc0cc86f633b1",
+  "regs": "313f0852a062592b",
+  "mmb": "68228c48349bbafc",
+  "vgm": "835e9fc028461b89",
+  "mid": "c233fa0f6b37e51d"
+ },
+ "drv/tests/m3-param-add-wide.mmlisp @pal": {
+  "diagnostics": "e3b0c44298fc1c14",
+  "ir": "d59dc46eac783fd4",
+  "regs": "313f0852a062592b",
+  "mmb": "16e213ae4aa6e445",
+  "vgm": "835e9fc028461b89",
+  "mid": "c233fa0f6b37e51d"
+ },
  "drv/tests/m3-pcm-baked.mmlisp": {
   "diagnostics": "ab77988e1a526bf3",
   "ir": "a06872a5e274d813",

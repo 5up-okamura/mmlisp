@@ -7,7 +7,7 @@
 import { toSlotValue, WAVE } from "../ir/ranges.js";
 import { VOL_UNITY } from "../ir/levels.js";
 import { sweepFrameAsWritten } from "../driver/mmb.js";
-import { isSongWord } from "../ir/words.js";
+import { isSongWord, clampForTarget } from "../ir/words.js";
 import { SLOT_FREEING, SWEEP, SONG } from "./ir-player-shared.js";
 
 export const wordMethods = {
@@ -318,7 +318,7 @@ export const wordMethods = {
     return {
       read: () => P.offset,
       write: (v, t) => {
-        const cents = Math.round(v);
+        const cents = clampForTarget("NOTE_PITCH", Math.round(v));
         if (!site.startsWith("strk:")) return void this._ptOffset(site, cents, t);
         P.offset = cents;
         for (const [voice, h] of this._chipPcm?.owner ?? []) if (h.ti === ev._trackIndex) this._ptOffset(`voice:${voice}`, cents, t);
