@@ -1179,10 +1179,3 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: The bytes are VGM's for those chips; the rest of the file already takes such facts from chips/.
 - Proposal: Low priority: move the two stream recipes to msm6258.js and the md DAC part as `vgm.stream`, drop the 0x81 default (a chip with `adpcm` declares vgmBlock), write `ir.metadata.frameHz` at 0x24. Byte-for-byte except the rate field on a PAL score.
 
-### outputs 30 — Stale descriptions that hide the model [history]
-
-- Where: live/src/export/export-wav.js:4-5 ('YM2612 + PSG … through the nuked cores');  live/src/export/export-vgm.js:5 ('for the Sega Mega Drive chip pair');  live/worklet.js:3, 31-34, 44-46, 478-480;  live/src/synth/scope-pitch.js:3-4 ('targets.js scopeLane');  live/src/midi/midi-plan.js:216, 476
-- Rule: A header says what the file does now (docs describe only the present).
-- Exception: Headers and comments still describe the Mega Drive-only tool, six of eight machines, a 13-lane scope, and three functions that do not exist.
-- Evidence: grep: no scopeLane, _scheduleMacroImpl or _fmLiveVolAt anywhere in live/.
-- Proposal: Rewrite with whichever of the findings above touches the file; no code.

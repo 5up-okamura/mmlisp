@@ -2,8 +2,9 @@
 // VGM export
 //
 // Turns a flat register-write log (from IRPlayer.captureRegisterLog) into a
-// VGM 1.50 byte stream for the Sega Mega Drive chip pair (YM2612 + SN76489).
-// VGM is itself a timestamped register-write log, so the mapping is direct:
+// VGM byte stream for the target's chips, each written by its own VGM
+// command (its chip's `vgm`). VGM is itself a timestamped register-write
+// log, so the mapping is direct — on the Mega Drive (YM2612 + SN76489):
 //
 //   port 0 YM2612 write  -> 0x52 aa dd
 //   port 1 YM2612 write  -> 0x53 aa dd

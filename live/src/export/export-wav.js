@@ -2,7 +2,7 @@
 // WAV export
 //
 // Renders the loaded IR to a 16-bit stereo WAV by replaying the captured
-// YM2612 + PSG register log through the nuked cores offline (no audio graph).
+// register log through the machine's synth offline (no audio graph).
 // Reuses IRPlayer.captureRegisterLog() — the same time-ordered {sec,port,addr,
 // data} log that feeds VGM export — so timing/loop detection is shared.
 //
@@ -16,10 +16,9 @@
 // and tiled with the loop like the register writes. Without a bank the PCM
 // events are skipped and counted in pcmCount.
 //
-// The actual synthesis lives in the machine's synth core — synth-md.js for
-// the Mega Drive, synth-pc88.js for the PC-8801, synth-x68k.js for the
-// X68000, synth-msx.js for the MSX — the same DSP that drives live playback,
-// so exports match what you hear by construction. A pc88
+// The actual synthesis lives in the machine's synth core (synths.js
+// synthFor: synth-<target>.js) — the same DSP that drives live playback, so
+// exports match what you hear by construction. A pc88
 // score's PCM is the chip's own: the ADPCM-B's RAM image (`pcm.adpcm`, as
 // the VGM export takes it) and the rhythm ROM the user brings (`rhythmRom`).
 // ---------------------------------------------------------------------------

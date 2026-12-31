@@ -245,7 +245,7 @@ function lineAt(pts, tick) {
 
 // ── A note's macro (ir.md §6) as [tick, value] writes ─────────────────────
 // The note sounds from `on`, keys off at `off` (Infinity: held) and gives way
-// at `limit`, the next note's on (ir-player _scheduleMacroImpl).
+// at `limit`, the next note's on (ir-player-macros.js _scheduleMacro).
 function macroWrites(spec, note, ctx) {
   if (!spec) return null;
   const out = [];
@@ -509,7 +509,7 @@ function trackEvents(events, ctx, chan, drums, notes) {
 
   // Each note's window, from its on to the next note's (before the first,
   // the track's head): CC7 the faders — or the note's vol macro, which takes
-  // the fader's place until the next note (ir-player _fmLiveVolAt) — and
+  // the fader's place until the next note (ir-player-levels.js _lvScoreVol) — and
   // CC10 the pan or the note's pan macro.
   let cc7 = null, cc10 = null, cc11 = 127, bendNow = 8192, program = null;
   // Channel 10's CC7 at the melodic channels' full level (127): the faders

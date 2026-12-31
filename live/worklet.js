@@ -1,9 +1,10 @@
 import { bankedEngineImage } from "./src/driver/engine-banked-images.js";
 /**
- * AudioWorkletProcessor for YM2612 playback.
+ * AudioWorkletProcessor for the chips' playback.
  *
  * Loaded by the browser with addModule(). Receives register-write messages
- * from the main thread and generates audio samples using the YM2612 emulator.
+ * from the main thread and generates audio samples on the playing machine's
+ * synth (src/synth/synths.js).
  *
  * Message protocol (from main thread via port.postMessage):
  *   { type: 'writes', w: Float64Array }  — timed writes in order, four numbers
@@ -28,10 +29,10 @@ import { bankedEngineImage } from "./src/driver/engine-banked-images.js";
  *   { type: 'scope-enable', on: boolean }
  *   { type: 'scope-return', ch: [ArrayBuffer, ...] }  — recycle scope buffers
  *   { type: 'flush' }  — discard all pending timed writes (used before hot-swap)
- *   { type: 'set-machine', name: 'md'|'pc88'|'x68k'|'msx'|'pce'|'fc' }  — the synth the
- *       writes play on (src/synth/synth-md.js, src/synth/synth-pc88.js, src/synth/synth-x68k.js,
- *       src/synth/synth-msx.js); a pc88's ports 0/1 are the YM2608's two address
- *       spaces, an x68k's port 0 the YM2151's one, an msx's the AY-3-8910's.
+ *   { type: 'set-machine', name }  — the target whose synth the writes play
+ *       on (src/synth/synths.js: synth-<name>.js); a port is that machine's
+ *       own (a pc88's ports 0/1 the YM2608's two address spaces, an x68k's
+ *       port 0 the YM2151's one, an msx's the AY-3-8910's).
  *       Answered with { type: 'machine', name } once that synth plays (its
  *       core may still be loading)
  *   { type: 'adpcm-ram', image: Uint8Array|null }  — the YM2608's ADPCM-B RAM
@@ -41,9 +42,10 @@ import { bankedEngineImage } from "./src/driver/engine-banked-images.js";
  *   { type: 'rhythm-rom', rom: Uint8Array|null }  — the YM2608's rhythm ROM
  *
  * Messages to the main thread include (while scope is enabled):
- *   { type: 'scope', sampleRate, time, freq: number[13], fm6IsDac: boolean,
- *     ch: [ArrayBuffer × 13] }  — SCOPE_FLUSH output-rate samples per channel
- *     (FM 1-6, PSG tone 1-3, noise, PCM voices 1-3), buffers transferred;
+ *   { type: 'scope', sampleRate, time, freq: number[], fm6IsDac: boolean,
+ *     ch: [ArrayBuffer, …] }  — SCOPE_FLUSH output-rate samples per lane of
+ *     the playing synth (its scopeLanes; the Mega Drive's 13: FM 1-6, PSG
+ *     tone 1-3, noise, PCM voices 1-3), buffers transferred;
  *     post them back via 'scope-return' to avoid reallocation. freq[c] is
  *     the pitch latched from the channel's register writes (Hz, 0 =
  *     unknown/unpitched) as of `time`, the batch's end on the AudioContext
@@ -475,9 +477,8 @@ class YM2612Processor extends AudioWorkletProcessor {
     }
   }
 
-  // Render `blockSize` output-rate PSG samples: box-filter decimate the Nuked
-  // native stream (~223.7 kHz) down to the output rate, then DC-block and scale.
-  // PSG is mono; returns a single Float32Array.
+  // A block of output: the timed writes due in it applied at their samples,
+  // the synth rendered between them.
   process(_inputs, outputs, _parameters) {
     const outL = outputs[0][0];
     const outR = outputs[0][1] ?? outputs[0][0]; // mono fallback
