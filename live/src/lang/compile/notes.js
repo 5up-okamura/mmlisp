@@ -337,6 +337,7 @@ function emitNoteForTrack(
       trackState.tick += lengthTicks;
       return;
     }
+    slurStrikes(trackState, diagnostics, trackName, "a sample");
   } else if (trackState.pendingLegato) {
     trackState.pendingLegato = false;
     const cmpPitch = noteName + trackState.defaultOct;
@@ -359,7 +360,8 @@ function emitNoteForTrack(
       trackState.lastNotePitch = cmpPitch;
       return;
     }
-    legato = true;
+    legato = !trackState.isFm3OpTrack; // an operator keys on its own: no slur there
+    if (!legato) slurStrikes(trackState, diagnostics, trackName, "an FM3 operator");
     // A slur carries the left note into this one, so the left note (the head
     // of its tied group) sounds its whole slot: a gate cut there would key it
     // off before the slur and leave the new pitch nothing to ride. A hold
@@ -457,8 +459,7 @@ function emitNoteForTrack(
     src,
   };
   // Legato slur: frequency changes, the operator is not re-keyed (§ tie/slur).
-  // FM3-op notes have their own per-operator keying, so legato is FM/PSG only.
-  if (legato && !trackState.isFm3OpTrack) noteEv.args.legato = true;
+  if (legato) noteEv.args.legato = true;
   // The voice the note plays, for a def-mod :voice (a pcm note names its sample).
   if (trackState.voiceName) noteEv._voice = trackState.voiceName;
   stampDelay(noteEv, trackState);
@@ -975,4 +976,12 @@ export function trackReach(trackState, diagnostics, trackName) {
   pushDiag(diagnostics, "warning", "W_TARGET",
     `${trackState.head} (${trackState.part.label}) reaches ${pitchName(lo)}–${pitchName(hi)}: ${[...said(f.low, "under", lo, "lowest"), ...said(f.high, "over", hi, "highest")].join(" and ")}`,
     f.src, trackName);
+}
+
+// A `~` to another pitch where the channel has no slur — a sample is struck,
+// an FM3 operator keys on its own: the note plays as a note of its own, said.
+function slurStrikes(trackState, diagnostics, trackName, what) {
+  pushDiag(diagnostics, "warning", "W_TIE_NOTHING",
+    `~ slurs to another pitch on an FM or a tone channel; on ${what} the note is struck again`,
+    trackState.pendingLegatoSrc, trackName);
 }

@@ -217,9 +217,9 @@ on the passes that loop, out of the loop on the last.
 The left note of a slur always sounds its **full slot**: its gate (`:gate`,
 `:gate-ratio`, `:gate-cut`) is ignored, so it never keys off before the connection (a
 hold, gate 0, stays a hold). The right note keeps its own gate — end a slurred
-run staccato and only the last note is cut. Slur/legato is an **FM/PSG** feature (the macro/keying
-model of channels 0–9); on other channels a different-pitch `~` is treated as a
-normal note. Encoded as `NOTE_ON_EX` bit3 (opcodes.md §5.1).
+run staccato and only the last note is cut. A slur is an FM or a tone channel's: a sample is struck, and an FM3 operator
+track keys its operator on its own, so a different-pitch `~` there plays the
+note as a note of its own, with `W_TIE_NOTHING`. Encoded as `NOTE_ON_EX` bit3 (opcodes.md §5.1).
 
 ### Tuplets — `(t …)`
 

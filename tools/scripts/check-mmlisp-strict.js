@@ -529,6 +529,11 @@ async function main() {
       expected: ["E_CURVE_FROM", "E_CURVE_FROM", "E_VAL_UNDEFINED"],
     },
     {
+      label: "a slur where the channel has none — an FM3 operator, a sample — strikes the note, and says so",
+      src: "(def-pcm k :file \"k.wav\") (fm3-1 c ~ d c ~ c) (fm1 c ~ d) (pcm1 :voice k c ~ d c ~ c)",
+      expected: ["W_TIE_NOTHING", "W_TIE_NOTHING", "W_SAMPLE_BASE_UNKNOWN"],
+    },
+    {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +
         "c (echo 2 :pan left) (delay 2 :tl1+ 3 :time 16) c)",

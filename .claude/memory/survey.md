@@ -155,15 +155,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: Option to move to the rule: let the gate apply as it is, and the composer writes the gate if they do not want the cut. The behavior changes, so it needs confirming. Already documented as the current spec.
 - Check: Confirmed: with `:gate-ratio 0.5 c ~ e f`, c has no gate and e and f are g24. language.md 217-219 states it with its reason (the agreed current spec).
 
-### lang-forms 21 — A slur silently becomes a retrigger on FM3 operator tracks and on PCM [unbuilt]
-
-- Where: live/src/lang/compile/notes.js:274-287, :418-420
-- Rule: X ~ Y does not retrigger if the pitch differs.
-- Exception: On fm3-1..4 the legato flag is not set, and on PCM it is struck as a separate note. Neither has a diagnostic.
-- Evidence: language.md 220-222 "on other channels a different-pitch ~ is treated as a normal note". PCM is the chip (a baked blob does not bend), but a sample part that has pitch (part.pitch) is treated the same. For FM3 only "own per-operator keying" is written.
-- Proposal: Checking whether the driver's NOTE_ON_EX bit3 means anything on an fm3Op note (mmlispseq.c) decides it. If it does, build it. If it does not, say so like W_TIE_NOTHING.
-- Check: Decided: note_on at mmlispseq.c:2049-2055 calls fm3_key_op(…, 1) in the fm3op branch without looking at legato. The driver has no operator slur either, and the compiler not setting the flag matches that → unbuilt in both the driver and the preview, and silent. On x68k's pcm1 too `c ~ d` retriggers (2 PCM_NOTE_ON). On pce's wave1 legato is set.
-
 ### lang-forms 22 — :gate-cut does not cut when the note is shorter than the cut [history]
 
 - Where: live/src/lang/compile/length.js:220-224
