@@ -1601,7 +1601,8 @@ commenting it out turns it off.
 - **Selecting.** `:ch` names channels (`fm1`…`pcm3`, `fm3-1`, …, as the track
   forms are headed), `:voice` the `def-fm` voices, `def-pcm` samples and `def-wave` waves the
   notes play. Each takes one name or a `[…]` list (any one of them); given
-  both, a note must match both. Neither selects every note. A voice matches
+  both, a note must match both. Neither selects every note — of the song's:
+  a sound effect's (§9.3) are not a def-mod's to change. A voice matches
   the notes played while the track has that name bound — not the voices that
   extend it. A name that is neither is `E_MOD_TARGET`.
 - **`:keyon off`** turns each selected note into a rest of its length, with

@@ -294,15 +294,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: Checking whether, in the driver, a sound effect's TEMPO_SET affects only its own clock while a SWEEP moves the song's clock (driver.md §2.5, mmlispseq.c) decides it. If so, keep it as driver load. If not, move to "the head's :tempo only".
 - Check: Decided: driver.md §2.5 (164-166, 453) and mmlispseq.c:2534 — a sound effect part's TEMPO_SET sets its own increment, and the tempo sweep is the song's one. language.md 1493-1496 writes the same reason. Keep.
 
-### lang-forms 42 — A def-se track does not go through some of the checks a song track goes through [unbuilt]
-
-- Where: live/src/lang/mmlisp2ir.js:730-771 (its pairs: :626-647, :779-780)
-- Rule: "A part is compiled like any track" (language.md 1485).
-- Exception: A sound effect's track does not go through applyMods (def-mod), checkPartNotes (the part's note rules) or warnSongWrites. It does go through expandTrackDelays and validateTrack.
-- Evidence: Code. Not applying def-mod may be intended (a sound effect is not the song's), but nowhere is there a reason for checkPartNotes being missing.
-- Proposal: Run checkPartNotes on sound effects too. Write in one sentence in language.md §9.4 that def-mod is not applied.
-- Check: Confirmed in mmlisp2ir.js: checkPartNotes and applyMods loop over trackOrder (the song's tracks) only. convertCountedJumps, W_BREAK_OUTSIDE_LOOP, validateTrack and expandTrackDelays run on sound effects too.
-
 ### lang-forms 43 — Writing a driver-machine-only thing on a VGM machine has 3 different answers [unclear]
 
 - Where: live/src/lang/mmlisp2ir.js:353-358 (:pcm-voices warns and ignores), :380-384 (def-se is an error), live/src/lang/compile/track.js:1174 ((trig) says nothing)

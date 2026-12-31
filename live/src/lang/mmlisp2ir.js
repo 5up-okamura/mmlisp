@@ -798,6 +798,11 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
       if (trackState.isCsmTrack && trackState.hasCsmOn)
         trackData.events.push({ tick: trackState.tick, cmd: "CSM_OFF", args: {}, src: se.src });
       expandTrackDelays(trackData, diagnostics);
+      // (the part's rules for its notes, as on a song's track; a def-mod is
+      // the song's and selects no effect's note)
+      const { part } = trackState;
+      if (part && !partShared.has(part)) partShared.set(part, {});
+      checkPartNotes(trackData.events, trackState, sampleDefs, diagnostics, `se:${se.name}:${head}`, partShared.get(part));
       resolveSweepHolds(trackData.events, bpmOf(trackState));
       placeSweepWaits(trackData.events, waitTicksOf(trackState), diagnostics, null);
       resolveCsmRateNow(trackData.events, trackState.fmClock, diagnostics, null);
