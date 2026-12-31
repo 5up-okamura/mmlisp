@@ -1,0 +1,9 @@
+; M4 gate: a track is one voice in the IR. Delay taps that sound in the
+; written rests, and a :prio layer's note cut by a higher layer's, are
+; written as the stream plays them: no event's slot runs over the next one's,
+; and a rest a tap starts on is not written — on the PSG its silence would
+; otherwise share the tap's frame in the preview alone.
+(fm1 :tempo 120 :len 4 :vel 12 (delay 3 :vel+ -4 :time 1/8) c _ e _ _ _)
+(sqr1 :len 4 (delay 3 :vel+ -2 :time 1/8) c _ _ _ g _)
+(fm2 :prio 1 :len 4 :vel 12 _ c _ _ _ _)
+(fm2 :prio 5 :len 2 :vel 9 e g e)

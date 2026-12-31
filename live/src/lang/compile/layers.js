@@ -478,6 +478,35 @@ export function convertCountedJumps(track) {
   }
 }
 
+// A track is one voice, and the IR is what plays: where the passes above
+// leave timed events over one another — a `(delay …)` tap in a rest or
+// longer than the gap to the next tap, a `:prio` layer's note under a higher
+// layer's — the later event sounds and the earlier one's slot ends there. A
+// length is cut at the next timed event (a gate that long is the length's),
+// and an event starting on the next one's tick is not written.
+const TIMED_CMDS = new Set(["NOTE_ON", "REST", "TIE", "PCM_NOTE_ON"]);
+export function oneVoice(track) {
+  const events = track.events ?? [];
+  const kept = [];
+  let next = Infinity;
+  for (let i = events.length - 1; i >= 0; i--) {
+    let ev = events[i];
+    if (TIMED_CMDS.has(ev.cmd)) {
+      const length = ev.args?.length ?? 0;
+      const room = next - ev.tick;
+      if (length > 0 && room >= 0 && room < length) {
+        if (room === 0) continue;
+        const { gate, ...args } = ev.args;
+        ev = { ...ev, args: { ...args, length: room, ...(gate != null && gate < room ? { gate } : {}) } };
+      }
+      next = ev.tick;
+    }
+    kept.push(ev);
+  }
+  if (kept.length !== events.length || kept.some((e, i) => e !== events[events.length - 1 - i]))
+    track.events = kept.reverse();
+}
+
 // A loop of one pass — `(x 1 …)`, `(go label 1)`, the passes a shuffled
 // loop has left over — is its body: the IR holds no loop for it. Its (break)
 // leaves on that pass, so what the body holds after it never plays: dropped,

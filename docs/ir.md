@@ -181,6 +181,12 @@ Every event is:
 | `args` | Command-specific payload. Always an object (possibly `{}`).                       |
 | `src`  | 1-based source span of the emitting token (`endColumn` is one past the end), plus `file` (the import path) when the token is in an imported file — a span in that file, not in the score. Debug/editor aid only — drop it for MMB. |
 
+A track is one voice: its timed events (`NOTE_ON`, `PCM_NOTE_ON`, `REST`,
+`TIE`) do not run over one another. Where a delay's taps or `:prio` layers
+would, the compiler ends the earlier event's `length` at the later one and
+writes no event that starts on the next one's tick; time no event covers is a
+rest.
+
 ## 5. Event catalog
 
 Every command the compiler can emit. `req` = required.

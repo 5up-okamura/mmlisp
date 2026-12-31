@@ -877,14 +877,6 @@ lang/voice-hoist.js (the compile-time voice move, ruled in driver-decisions.md) 
 
 Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 
-### driver 12 — 'A track is one voice' is applied again in the exporter [copy]
-
-- Where: live/src/driver/export-mmb.js:813-825, :882-888;  live/src/lang/compile/layers.js:122-130, :287-323
-- Rule: The compiler's layer and delay passes resolve which note has the voice; the IR is what plays.
-- Exception: The exporter clips a timed event at the next one and drops one on the same tick, a second copy of the rule for overlaps the compiler left in the IR.
-- Evidence: Over drv/tests (149 scores) the clip fires on one event: m4-delay-prio.mmlisp fm1, a delay tap against a :prio layer. git 27db8e31 (2026-09-18) added it as a fix.
-- Proposal: One owner in layers.js: resolve the tap-against-layer overlap there so the IR never overlaps. The exporter keeps W_MMB_TICK_REGRESSION as the guard. The gap-to-REST synthesis (:790-804) stays — it is the stated contract with flattenPriorityLayers (layers.js:312-315).
-
 ### driver 14 — VOICE_SET hoist and repeat elision [driver-load]
 
 - Where: live/src/driver/export-mmb.js:109-271;  docs/driver.md §10.1, §10.2

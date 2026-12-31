@@ -22,7 +22,7 @@ import { expandRoots, refuseDefCycles } from "./compile/expand.js";
 import { resolveImports, dirnamePosix, normalizePathSeparators, overlayDefs, IMPORT_DEF_KINDS, isAbsolutePath, resolveSamplePath } from "./compile/imports.js";
 import { writesVelSens, targetDiag, keywordOf } from "./compile/keywords.js";
 import { isSongWord } from "../ir/words.js";
-import { expandTrackDelays, flattenPriorityLayers, shareChannelLayers, warnSongWrites, warnSharedChannels, convertCountedJumps, inlineOnePassLoops, validateTrack, resolveTempoSteps, placeSweepWaits, resolveSweepHolds } from "./compile/layers.js";
+import { expandTrackDelays, flattenPriorityLayers, shareChannelLayers, warnSongWrites, warnSharedChannels, convertCountedJumps, inlineOnePassLoops, oneVoice, validateTrack, resolveTempoSteps, placeSweepWaits, resolveSweepHolds } from "./compile/layers.js";
 import { setCompileFrameHz, resolveLengthNode, WHOLE_TICKS, isNoteStreamToken, PPQN, framesToTicks } from "./compile/length.js";
 import { parseModDef, applyMods } from "./compile/macros.js";
 import { checkPartNotes, trackReach, resolveCsmRateNow } from "./compile/notes.js";
@@ -841,6 +841,7 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
   // object sets its windows.
   if (options.voiceHoist !== false && target.driver)
     hoistVoiceChanges(tracks, { ppqn: PPQN, fmHeads: target.headsOfKind("fm"), ...(options.voiceHoist ?? {}) });
+  for (const track of tracks) oneVoice(track);
 
   // Tempo and LFO rate are written on tracks (body `:tempo` / `:lfo-rate`
   // emit their own tick-0 events); the only derived init event is FM3 op mode.

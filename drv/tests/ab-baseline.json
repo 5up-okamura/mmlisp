@@ -407,6 +407,12 @@
     "compileErrors": 0,
     "digest": "811c9dc5"
   },
+  "m4-delay-rest.mmlisp": {
+    "ok": true,
+    "mismatches": 0,
+    "compileErrors": 0,
+    "digest": "811c9dc5"
+  },
   "m4-flow-go.mmlisp": {
     "ok": true,
     "mismatches": 0,
