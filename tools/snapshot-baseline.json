@@ -929,7 +929,7 @@
  },
  "drv/tests/m4-break-once.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
-  "ir": "9913f84c35c21868",
+  "ir": "28175317e80bcc87",
   "regs": "2b23b87e9a5159ad",
   "mmb": "d97acdb50e5ae1ee",
   "vgm": "64b425337872656d",
@@ -937,7 +937,7 @@
  },
  "drv/tests/m4-break-once.mmlisp @pal": {
   "diagnostics": "e3b0c44298fc1c14",
-  "ir": "9a2fa3f397f3bfaa",
+  "ir": "27390ec84f4f1ef5",
   "regs": "2b23b87e9a5159ad",
   "mmb": "f0d05d2a0aabe64f",
   "vgm": "64b425337872656d",
@@ -1761,7 +1761,7 @@
  },
  "drv/tests/m4-shuffle-loop.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
-  "ir": "b7b60e202e5c0354",
+  "ir": "0c902d9fcd037da1",
   "regs": "7470a0423d54f789",
   "mmb": "8f3aa6ba6b109864",
   "vgm": "6361557f0dd80809",
@@ -1769,7 +1769,7 @@
  },
  "drv/tests/m4-shuffle-loop.mmlisp @pal": {
   "diagnostics": "e3b0c44298fc1c14",
-  "ir": "451290ab33e9236a",
+  "ir": "3af78a64a5356a8f",
   "regs": "7470a0423d54f789",
   "mmb": "2c177ed532d0af62",
   "vgm": "6361557f0dd80809",

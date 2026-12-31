@@ -877,14 +877,6 @@ lang/voice-hoist.js (the compile-time voice move, ruled in driver-decisions.md) 
 
 Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 
-### driver 11 — repeat-1 loops are elided, which needs an IR rewrite in the exporter [history]
-
-- Where: live/src/driver/export-mmb.js:340-370 (dropRepeatOneBreakTails), :1002-1012, :1024, :1441-1450
-- Rule: A counted loop is LOOP_BEGIN n … LOOP_END; the driver plays n = 1 correctly (remaining 0 falls through, and a LOOP_BREAK on it exits — drv-player.js:1197-1227).
-- Exception: `(x 1 …)` and `(go label 1)` emit no loop opcodes, so their (break) had to be removed by a pre-pass that drops the dead tail and shifts every later tick. The W_MMB_BREAK_UNRESOLVED path at :1441 is now unreachable.
-- Evidence: git 6e0aa2ac (2026-09-26) added the pre-pass to fix a bug the elision caused. `(x 1 c d) e` is written with no loop bytes. The saving is 3 bytes and one stack entry per one-pass loop.
-- Proposal: Emit a one-pass loop as any other and delete dropRepeatOneBreakTails, the `repeat >= 2` branches and the dead diagnostic. Or have the compiler not emit a one-pass loop (track.js:972) so no reader sees one. Either changes stream bytes, not the trace.
-
 ### driver 12 — 'A track is one voice' is applied again in the exporter [copy]
 
 - Where: live/src/driver/export-mmb.js:813-825, :882-888;  live/src/lang/compile/layers.js:122-130, :287-323

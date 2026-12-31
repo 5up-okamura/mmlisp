@@ -253,12 +253,13 @@ Notes:
 ### 5.4 LOOP_BEGIN / LOOP_END / LOOP_BREAK
 
 Counted loop `(x N …)`, and `(go label N)` after `convertCountedJumps`
-rewrites the backward `MARKER`+`JUMP{repeat}` pair into the same shape.
+rewrites the backward `MARKER`+`JUMP{repeat}` pair into the same shape. A
+loop of one pass is not written: the IR holds its body, up to its `(break)`.
 
 | Cmd          | Args                       | Semantics                                                    |
 | ------------ | -------------------------- | ------------------------------------------------------------- |
 | `LOOP_BEGIN` | `{ id }`                   | `id`: compiler-generated `"(x N)"` (no `#name` can spell it) or the user label.            |
-| `LOOP_END`   | `{ id, repeat }`           | `repeat`: int ≥ 1 iteration count.                             |
+| `LOOP_END`   | `{ id, repeat }`           | `repeat`: int ≥ 2 iteration count.                             |
 | `LOOP_BREAK` | `{ id }` (`id` may be null)| Final-pass exit point inside the loop body. `null` only if authored outside any counted loop (then inert). |
 
 ```json

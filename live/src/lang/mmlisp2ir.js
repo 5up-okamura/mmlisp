@@ -22,7 +22,7 @@ import { expandRoots, refuseDefCycles } from "./compile/expand.js";
 import { resolveImports, dirnamePosix, normalizePathSeparators, overlayDefs, IMPORT_DEF_KINDS, isAbsolutePath, resolveSamplePath } from "./compile/imports.js";
 import { writesVelSens, targetDiag, keywordOf } from "./compile/keywords.js";
 import { isSongWord } from "../ir/words.js";
-import { expandTrackDelays, flattenPriorityLayers, shareChannelLayers, warnSongWrites, warnSharedChannels, convertCountedJumps, validateTrack, resolveTempoSteps, placeSweepWaits, resolveSweepHolds } from "./compile/layers.js";
+import { expandTrackDelays, flattenPriorityLayers, shareChannelLayers, warnSongWrites, warnSharedChannels, convertCountedJumps, inlineOnePassLoops, validateTrack, resolveTempoSteps, placeSweepWaits, resolveSweepHolds } from "./compile/layers.js";
 import { setCompileFrameHz, resolveLengthNode, WHOLE_TICKS, isNoteStreamToken, PPQN, framesToTicks } from "./compile/length.js";
 import { parseModDef, applyMods } from "./compile/macros.js";
 import { checkPartNotes, trackReach, resolveCsmRateNow } from "./compile/notes.js";
@@ -832,6 +832,7 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
         ev.src ?? { line: 1, column: 1 }, track.scoreChannel ?? track.channel ?? null);
     if (stray.length) track.events = track.events.filter((ev) => !stray.includes(ev));
   }
+  for (const track of tracks) inlineOnePassLoops(track);
   for (const track of tracks) validateTrack(track, diagnostics);
   // On the driver's machine, voice changes move into the silence before
   // their note (voice-hoist.js), so a voice's ~36 writes do not share the

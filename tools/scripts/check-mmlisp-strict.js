@@ -1555,6 +1555,20 @@ async function main() {
       src: "(def-score :target pce)\n(noise :mode white1 :len 8 c)",
       expected: ["E_TARGET"],
     },
+    // A loop of one pass is its body: no loop in the IR, and what follows
+    // its (break) is not written (survey driver 11).
+    {
+      label: "(x 1 …) is its body, cut at its (break)",
+      src: "(fm1 :len 4 (x 2 (x 1 f) g) (x 1 c (break) d) e)",
+      expected: [],
+      sameAs: "(fm1 :len 4 (x 2 f g) c e)",
+    },
+    {
+      label: "(go label 1) is its body, cut at its (break)",
+      src: "(fm1 :len 4 #a c (break) d (go a 1) e)",
+      expected: [],
+      sameAs: "(fm1 :len 4 c e)",
+    },
   ];
 
   for (const testCase of cases) {

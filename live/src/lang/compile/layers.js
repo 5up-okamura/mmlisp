@@ -478,6 +478,32 @@ export function convertCountedJumps(track) {
   }
 }
 
+// A loop of one pass — `(x 1 …)`, `(go label 1)`, the passes a shuffled
+// loop has left over — is its body: the IR holds no loop for it. Its (break)
+// leaves on that pass, so what the body holds after it never plays: dropped,
+// and what follows the loop moved up by its length (IR ticks are a first
+// pass's, as the player's expansion counts them).
+export function inlineOnePassLoops(track) {
+  const events = track.events ?? [];
+  const once = new Set(
+    events.filter((e) => e.cmd === "LOOP_END" && (e.args?.repeat ?? 1) < 2).map((e) => e.args?.id));
+  if (!once.size) return;
+  const kept = [];
+  let dead = null; // the break whose tail is being dropped: { id, tick }
+  let shift = 0;
+  for (const e of events) {
+    const mine = LOOP_CMDS.has(e.cmd) && once.has(e.args?.id);
+    if (dead !== null) {
+      if (!mine || e.cmd !== "LOOP_END" || e.args.id !== dead.id) continue;
+      shift += e.tick - dead.tick;
+      dead = null;
+    } else if (mine && e.cmd === "LOOP_BREAK") dead = { id: e.args.id, tick: e.tick };
+    if (!mine) kept.push(shift ? { ...e, tick: e.tick - shift } : e);
+  }
+  track.events = kept;
+}
+const LOOP_CMDS = new Set(["LOOP_BEGIN", "LOOP_END", "LOOP_BREAK"]);
+
 export function validateTrack(track, diagnostics) {
   const markers = new Map();
   const markerAt = new Map(); // id -> its MARKER event
