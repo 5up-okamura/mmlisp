@@ -3385,7 +3385,7 @@ it does a voice:
 ```
 
 `:wave` is 32 values, each −128..127 (signed 8-bit, the chip's), or a wave
-expression: a curve, read over one cycle whatever its `:len` (§11), another
+expression: a curve, read over one cycle whatever its `:len` (§11; its `:from` written, `E_CURVE_FROM`), another
 def-wave's name, and `+ - * /` over them and numbers, taken step by step
 (`(+ (* saw 0.6) (* soft 0.4))`); a number is a wave of that one step. It may be 64 values too, for `fc`'s FDS,
 whose memory is 64 steps: an expression over a 64-step wave is 64 steps,

@@ -4,7 +4,7 @@
 import { sampleCurveUnit } from "../../ir/curves.js";
 import { VEL_K_AUTO } from "../../ir/levels.js";
 import { WAVE, waveSteps, waveCombine, waveData } from "../../ir/ranges.js";
-import { makeEvalCtx, exprHasValRef, CURVE_NAMES, parseCurveSpec } from "./curves.js";
+import { makeEvalCtx, exprHasValRef, CURVE_NAMES, parseCurveSpec, requireCurveFrom, slotRef } from "./curves.js";
 import { pushDiag, nodeSrc, atomValue, parseNumberLike } from "./diag.js";
 import { expandNode } from "./expand.js";
 import { canonicalTarget, VEL_SENS_TARGETS, targetLacks, keywordOf } from "./keywords.js";
@@ -164,8 +164,7 @@ export function waveExpr(node, { waveOf, vals = null, runtime = false, diagnosti
     if (n !== null) return { n };
     if (typeof v === "string" && v.startsWith("$")) {
       if (!runtime) return err(`a def-wave is fixed data: ${v} goes in a track's :wave`);
-      if (!vals?.has(v.slice(1))) return err(`${v} is not a def-val`);
-      return { tree: { val: v.slice(1) } };
+      return { tree: { val: slotRef(v, diagnostics, trackName, nodeSrc(node)) } };
     }
     const data = waveOf(v, node);
     return data ? { data } : null;
@@ -173,6 +172,7 @@ export function waveExpr(node, { waveOf, vals = null, runtime = false, diagnosti
   const head = node?.kind === "list" && node.bracket === "()" ? atomValue(node.items[0]) : null;
   if (CURVE_NAMES.has(head)) {
     const spec = parseCurveSpec(node, diagnostics, nodeSrc(node), trackName);
+    requireCurveFrom(spec, diagnostics, trackName, "a wave", nodeSrc(node));
     return spec ? { data: waveCycle(spec) } : null;
   }
   if (WAVE_OPS.has(head)) {

@@ -523,6 +523,12 @@ async function main() {
       expected: [],
     },
     {
+      label: "a wave's curve writes its :from, and a $name there is a def-val's or $time",
+      src: "(def-score :target pce) (def-wave w :wave (sin 0..15)) (def-wave x :wave (sin :to 15)) (def-val d 3 0..9) " +
+        "(wave1 :voice w :wave (+ w (saw :to 3)) c :wave (* w $nope) c :wave (* w $d) c :wave (* w $time) c)",
+      expected: ["E_CURVE_FROM", "E_CURVE_FROM", "E_VAL_UNDEFINED"],
+    },
+    {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +
         "c (echo 2 :pan left) (delay 2 :tl1+ 3 :time 16) c)",

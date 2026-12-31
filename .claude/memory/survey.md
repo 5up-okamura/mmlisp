@@ -528,8 +528,7 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Rule: A curve that is not an inline sweep writes its :from.
 - Exception: The stage right after (wait key-off) / #rel may omit it (starts where the level is) — and must then be the whole release.
 - Evidence: macros.js:427 'the driver's share steps … (mmb.md §15), which the preview follows'.
-- Proposal: Keep. A curve in a def-wave is a third case: `(def-wave w :wave (sin :to 15))` compiles clean with :from 0 (voices.js:171-173, waveCycle default) — fold that one into requireCurveFrom.
-- Check: Probes match, including `(def-wave w :wave (sin :to 15))` compiling clean.
+- Proposal: Keep.
 
 ### lang-values 27 — Macro `+` / `*`: only :vel, :pitch, :semi [driver-load]
 
