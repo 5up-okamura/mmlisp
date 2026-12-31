@@ -120,6 +120,13 @@
 // ---------------------------------------------------------------------------
 
 /** A `has(word)` test over IR targets: names and/or RegExps. */
+// A `sample` part's `:mode`: how a note's sample plays, chosen when the score
+// compiles (the compiler's state, not a write) — its symbols, each one's
+// number its index — and what a track is told for any other.
+export const SAMPLE_MODES = ["shot", "loop", "gate"];
+export const SAMPLE_MODE_ERROR = { code: "E_PCM_MODE_INVALID",
+  message: "a sample track's :mode is chosen when the score compiles: shot, loop or gate (0, 1 or 2)" };
+
 export function words(...patterns) {
   return (word) =>
     patterns.some((p) => (typeof p === "string" ? p === word : p.test(word)));

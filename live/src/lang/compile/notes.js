@@ -214,12 +214,6 @@ export function emitCsmRateNoteHz(
   events[events.length - 1].args.length = lengthTicks;
 }
 
-// A sample track's :mode, by its symbol or its number (0, 1, 2).
-export const PCM_MODES = ["shot", "loop", "gate"];
-export function isPcmModeSymbol(value) {
-  return PCM_MODES.includes(value);
-}
-
 // Optional source-edit analysis stays outside the public IR. Capture notation
 // before :key and shuffle; the compiler still resolves snippets and state.
 export function editableContext(state, length, note = null) {

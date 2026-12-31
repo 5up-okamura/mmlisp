@@ -5,6 +5,7 @@
 
 // After '(' — the def heads, the forms, the compile-time eval heads (§7), the
 // curves (§11) and the def-pcm :fx effects (§16).
+import { SAMPLE_MODES } from "../machine/chips/parts.js";
 import { ALL_CHANNEL_NAMES, partsWithWord } from "../machine/targets.js";
 import { FM_CHANNEL_WORDS, opWords } from "../ir/fm-words.js";
 import { WORDS } from "../ir/words.js";
@@ -54,4 +55,4 @@ export const AC_PARAMS = [
   ':beta', ':octaves', ':lacunarity', ':persistence', ':leak',
 ];
 
-export const AC_MODE_VALUES = ['shot', 'loop', 'gate'];
+export const AC_MODE_VALUES = SAMPLE_MODES;

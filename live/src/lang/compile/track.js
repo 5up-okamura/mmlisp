@@ -10,7 +10,8 @@ import { pitchToMidi, isPitchName } from "../../ir/pitch.js";
 import { opSuffix, targetDiag, canonicalTarget, isPitchWord, pcmRejectsPitch, wordLacks, takesInline, takesMacro, isListWord, isPartList, modesOf, modeWordOf, readMode, symbolsOf, macroKeyword, isBodyWord } from "./keywords.js";
 import { isPerNoteLengthAtom, isRestAtom, isNoteAtom, resolveLengthNode, gateInvalid, framesToTicks, isOctShiftAtom, isVelShiftAtom, parseRestLength, parsePerNoteLength, parseLengthToken } from "./length.js";
 import { extractMacroStep, macroTargetGroup, clearMacroTarget, parseMacroSpec, macroOpOk, applyMacroEntryToState } from "./macros.js";
-import { makeShuffle, emitCsmRateEvent, isPcmModeSymbol, PCM_MODES, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote, csmPitchToHz } from "./notes.js";
+import { SAMPLE_MODES, SAMPLE_MODE_ERROR } from "../../machine/chips/parts.js";
+import { makeShuffle, emitCsmRateEvent, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote, csmPitchToHz } from "./notes.js";
 import { readTapArgs, resolveTaps, tapWordOf } from "./taps.js";
 import { warnEnvLevel, readValue, valueCtx, writeSnap, writeLfoTable, writePcmPoint, writeParam, semiAsPitch } from "./params.js";
 import { emitWave, waveExpr, waveLeaf, warnWaveLen, waveIndexOf, emitVoice } from "./voices.js";
@@ -633,11 +634,9 @@ export function compileChannelBody(
               const src = nodeSrc(node);
               if (part.kind === "sample") {
                 const n = headOp ? null : readConstNumber(items[i], evalEnv, diagnostics, trackName, src, typedDefs);
-                const mode = isPcmModeSymbol(rawVal) ? rawVal : PCM_MODES[n] ?? null;
+                const mode = SAMPLE_MODES.includes(rawVal) ? rawVal : SAMPLE_MODES[n] ?? null;
                 if (mode) { if (!trackState.checking) trackState.pcmMode = mode; }
-                else
-                  pushDiag(diagnostics, "error", "E_PCM_MODE_INVALID",
-                    "a sample track's :mode is chosen when the score compiles: shot, loop or gate (0, 1 or 2)", src, trackName);
+                else pushDiag(diagnostics, "error", SAMPLE_MODE_ERROR.code, SAMPLE_MODE_ERROR.message, src, trackName);
                 break;
               }
               const word = modeWordOf(trackState);
@@ -1426,8 +1425,8 @@ export function compileChannelBody(
                 // A sample track's is its notes' shot / loop / gate, chosen
                 // when the score compiles: no macro steps it.
                 if (target === "NOISE_MODE" && trackState.part?.kind === "sample") {
-                  pushDiag(diagnostics, "error", "E_PCM_MODE_INVALID",
-                    `a sample track's :mode is chosen when the score compiles: write :mode shot, loop or gate at the note`, nodeSrc(rest[j]), trackName);
+                  pushDiag(diagnostics, "error", SAMPLE_MODE_ERROR.code,
+                    `a sample track's :mode is chosen when the score compiles: write :mode ${SAMPLE_MODES.slice(0, -1).join(", ")} or ${SAMPLE_MODES.at(-1)} at the note`, nodeSrc(rest[j]), trackName);
                   continue;
                 }
                 // A keyword that names no target is a typo, as it is inline

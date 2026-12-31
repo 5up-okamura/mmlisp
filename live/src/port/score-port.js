@@ -35,7 +35,7 @@ import { TARGETS, DEFAULT_TARGET, MELODIC_KINDS, partsWithWord, configuredTarget
 import { RHYTHM_KIT } from "../machine/chips/rhythm-rom.js";
 import { noteRangeOf } from "../machine/note-ranges.js";
 import { isList, lineStarts, nodeSpan, pruneUnnamedDefs } from "../lang/score-text.js";
-import { PCM_MODES } from "../lang/compile/notes.js";
+import { SAMPLE_MODES } from "../machine/chips/parts.js";
 import { canonicalTarget, isPitchWord } from "../lang/compile/keywords.js";
 import { compileMMLisp } from "../lang/mmlisp2ir.js";
 import { loudDefs } from "../import/import-song.js";
@@ -438,7 +438,7 @@ function modesNamed(text, from) {
   const symbolOf = (head) => {
     const part = from.channels?.[head] && from.partOf(head);
     if (!part) return null;
-    if (part.kind === "sample") return (n) => PCM_MODES[n];
+    if (part.kind === "sample") return (n) => SAMPLE_MODES[n];
     const by = new Map(Object.entries(from.channels[head].modes ?? part.modes ?? {}).map(([k, [, v]]) => [v, k]));
     return (n) => by.get(n);
   };
@@ -2543,7 +2543,7 @@ class Porter {
     // noise part of the machine has (the SSG's mixer on the Mega Drive) goes.
     if (!ctx.head) {
       const syms = val.kind === "atom" ? [val.value] : val.kind === "list" && val.bracket === "[]" ? stepSymbols(val) : null;
-      if (!syms || syms.some((m) => /^(shot|loop|gate)$/.test(m))) return KEEP; // a sample's
+      if (!syms || syms.some((m) => SAMPLE_MODES.includes(m))) return KEEP; // a sample's
       const parts = [...this.toParts].filter((p) => ["tone", "noise"].includes(p.kind));
       const own = [...parts.flatMap((p) => Object.keys(p.modes ?? {})), ...Object.values(this.to.channels).flatMap((c) => Object.keys(c.modes ?? {}))];
       if (syms.every((m) => own.includes(m))) return KEEP;

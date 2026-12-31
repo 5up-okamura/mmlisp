@@ -171,15 +171,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Exception: An inline curve's :from / :to on a point are tokens only: no (ticks …), expression or let name. A def-pcm :fx's times (`(fade :len 8)`, defs.js resolveSampleEffects) likewise.
 - Proposal: Read them through resolveLengthNode's seconds mode.
 
-### lang-forms 25 — A sample's :mode symbols are hard-coded in the code [copy]
-
-- Where: live/src/lang/compile/track.js:567-571, live/src/lang/compile/notes.js:172-174
-- Rule: The :mode symbols are the part's table (part.modes, parts.js) and modeError.
-- Exception: Only the sample part has shot / loop / gate hard-coded in isPcmModeSymbol, and its message is fixed too (E_PCM_MODE_INVALID).
-- Evidence: Code (the next branch of the same switch looks up part.modes).
-- Proposal: Put the sample part's modes in parts.js (have the table carry the kind: the value is the compile state pcmMode, not a PARAM_SET).
-- Check: Confirmed at track.js:567-571, notes.js:172-174.
-
 ### lang-forms 26 — There is a second list, outside parts, of the words and macros a PCM track takes [copy]
 
 - Where: live/src/lang/compile/keywords.js:107-131 (PCM_MACRO_TARGETS, PCM_MACRO_ARG_KEYS, pcmRejectsPitch → E_PCM_NO_PITCH), live/src/lang/compile/macros.js:20-40 (E_PCM_MACRO_TARGET), track.js:1293-1304
