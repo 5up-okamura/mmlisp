@@ -151,20 +151,20 @@ export function parseSampleDef(bodyItems, base, diagnostics, src) {
           `def-pcm ${key} takes a whole number, not ${rawVal ?? "a list"}; the default is kept`,
           nodeSrc(bodyItems[ki + 1]) ?? src, null);
     } else if (key === ":pcm-start") {
-      sample.startTok = rawVal;
+      sample.startTok = bodyItems[ki + 1];
     } else if (key === ":pcm-end") {
-      sample.endTok = rawVal;
+      sample.endTok = bodyItems[ki + 1];
       sample.lenTok = null; // the two spell one bound; the last one wins
     } else if (key === ":pcm-len") {
-      sample.lenTok = rawVal;
+      sample.lenTok = bodyItems[ki + 1];
       sample.endTok = null;
     } else if (key === ":loop-start") {
-      sample.loopStartTok = rawVal;
+      sample.loopStartTok = bodyItems[ki + 1];
     } else if (key === ":loop-end") {
-      sample.loopEndTok = rawVal;
+      sample.loopEndTok = bodyItems[ki + 1];
       sample.loopLenTok = null;
     } else if (key === ":loop-len") {
-      sample.loopLenTok = rawVal;
+      sample.loopLenTok = bodyItems[ki + 1];
       sample.loopEndTok = null;
     } else {
       // A key the def does not have would otherwise drop out silently.

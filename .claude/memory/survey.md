@@ -164,13 +164,12 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: If kept, rewrite the reason from mucom to a rule of our own (for example the same "at least 1 tick" as :gate-ratio). Which one needs confirming.
 - Check: Confirmed: `:len 16 :gate-cut 8 c` is full length. language.md 353 writes it as a rule, but the only reason is the code's "as mucom's q".
 
-### lang-forms 24 — A def-pcm's points have a length reader of their own [copy]
+### lang-forms 24 — An inline curve's ends on a point are tokens [copy]
 
-- Where: live/src/lang/mmlisp2ir.js (E_SAMPLE_RANGE), live/src/lang/compile/defs.js:67, live/src/lang/compile/length.js lengthTokenSeconds
-- Rule: A length is the same everywhere (§7.4, resolveLengthNode — a track's point reads there since 2026-12-10, in its seconds mode).
-- Exception: A def-pcm's :pcm-start … :loop-len, and an inline curve's :from / :to on a point, are tokens only (lengthTokenSeconds): no (ticks …), expression or let name. A musical length inside a def is made seconds at the song's opening tempo (120 if none) and does not follow later tempos.
-- Evidence: A def is read before the tracks, so it has no track tempo; not taking an expression is the unbuilt half.
-- Proposal: Read a def's points through resolveLengthNode's seconds mode with the opening tempo. Keep the def's fixed tempo.
+- Where: live/src/lang/compile/params.js (`secOf`: lengthTokenSeconds on a point curve's :from / :to)
+- Rule: A length is the same everywhere (§7.4, resolveLengthNode — a track's point and a def-pcm's point read there, in its seconds mode).
+- Exception: An inline curve's :from / :to on a point are tokens only: no (ticks …), expression or let name. A def-pcm :fx's times (`(fade :len 8)`, defs.js resolveSampleEffects) likewise.
+- Proposal: Read them through resolveLengthNode's seconds mode.
 
 ### lang-forms 25 — A sample's :mode symbols are hard-coded in the code [copy]
 
@@ -494,12 +493,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: Keep if driver-shaped, and state the one rule ('a macro adds where the driver sums it: the note's vel at compile, the pitch offset each frame) — the column is the table's `macroOps`.
 - Check: Settled by language.md:786-802: vel has a compile-time base and is baked per note-on; `:pitch+` / `:semi+` are summed by the driver each frame with the live offset; no other word has either.
 
-### lang-values 28 — A macro value's symbols: three lookups, one of them a chip by name [copy]
-
-- Where: live/src/lang/compile/macros.js (tokenValue; imports machine/chips/sn76489.js NOISE_MODE_MAP)
-- Rule: A word's symbols come from its entry (ir/words.js) and the track's part (parts.js :mode symbols).
-- Exception: Besides the entry's symbols, WAVE (def-wave names), the part's modes and NOISE_MODE (the SN76489's map, imported into lang/) are tested one by one.
-- Proposal: One owner: `symbolsOf(part, target)`; NOISE_MODE moves under the part like the other :mode symbols.
 ### lang-values 29 — A value mapper and a curve-to-steps sampler, each written more than once [copy]
 
 - Where: live/src/lang/compile/curves.js:648-665 (foldCurveValues) vs macros.js:75-97 (mapMacroValues);  mmlisp-eval.js:154-167 vs curves.js:845-852 (macroCurveSteps) vs driver/export-mmb.js:509,656
@@ -526,12 +519,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: voices.js:68-69 comment 'A written step out of range is an error; what an expression computes is rounded and kept in range'.
 - Proposal: One rule for all three (clamp, or say) — the owner picks which; today a composer cannot guess which def complains.
 - Check: Documented at language.md:3190-3193. There is a fourth behaviour in the same def: `(def-fm v :vel1 2)` is E_VOICE_VALUE. For `:tl1 300` and `:alg 9` I confirmed only that the compile is clean, not where they are clamped.
-
-### lang-values 32 — def-pcm's points are raw tokens [unbuilt]
-
-- Where: live/src/lang/compile/defs.js (parseSampleDef: :pcm-start … :loop-len kept as tokens)
-- Rule: Every number that resolves at compile time takes an expression, a let/def constant (§7.1).
-- Exception: A def-pcm's numbers and its :fx's take one (2026-12-31); its points do not — the same finding as lang-forms 24, done there.
 
 ### lang-values 33 — Def names: duplicates silent [copy ✗]
 

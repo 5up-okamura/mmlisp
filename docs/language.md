@@ -2753,8 +2753,9 @@ Limits worth knowing:
 - A point takes no `(macro …)` (`E_MACRO_TARGET`): a note starts before its
   macro's first step. A vector gives each note its own point (`:pcm-start
   [0ms 80ms]`, §5.4), and a curve moves one in time.
-- A point written on a track that is not a length is `E_LENGTH_INVALID`;
-  one on a channel other than `pcm1`–`pcm3` is `E_UNSUPPORTED_TARGET`.
+- A point that is not a length is `E_LENGTH_INVALID`, on a def as on a
+  track — it takes what a length takes (§7.4): a token, `(ticks …)` /
+  `(frames …)`, an expression. One on a channel other than `pcm1`–`pcm3` is `E_UNSUPPORTED_TARGET`.
 
 ### Effects
 
@@ -2952,8 +2953,8 @@ looping curve (`sin`, `triangle`, `square`, `saw`, `ramp`, `noise`, `pink`,
   names no def is `E_UNKNOWN_ATOM`. `:mode shot`/`loop`/`gate` and
   the range keys on any other channel (fm6 included — it is FM only) are
   `E_UNSUPPORTED_TARGET`. A def-pcm key it does not have is
-  `E_UNKNOWN_KEYWORD`; a range that is not a length, or ends at or before it
-  starts, is `E_SAMPLE_RANGE`.
+  `E_UNKNOWN_KEYWORD`; a range that ends at or before it starts is
+  `E_SAMPLE_RANGE`.
 
 ---
 

@@ -15,7 +15,7 @@ import { opllRomVoices } from "../machine/chips/ym2413.js";
 import { parse } from "./mmlisp-parser.js";
 import { WAVE } from "../ir/ranges.js";
 import { expandLoops, songTempo, FRAME_HZ_NTSC, FRAME_HZ_PAL } from "../ir/timing.js";
-import { resetDrawStreams, enterScoreVals, enterScoreSeeds, buildTempoSweep, parseCurveSpec, readConstNumber } from "./compile/curves.js";
+import { resetDrawStreams, enterScoreVals, enterScoreSeeds, buildTempoSweep, parseCurveSpec, readConstNumber, makeEvalCtx } from "./compile/curves.js";
 import { collectDefs, resolveSampleExtends, parseSampleDef, resolveSampleEffects, seParts } from "./compile/defs.js";
 import { nodeSrc, atomValue, parseNumberLike, pushDiag } from "./compile/diag.js";
 import { expandRoots, refuseDefCycles } from "./compile/expand.js";
@@ -23,7 +23,7 @@ import { resolveImports, dirnamePosix, normalizePathSeparators, overlayDefs, IMP
 import { writesVelSens, targetDiag, keywordOf } from "./compile/keywords.js";
 import { isSongWord } from "../ir/words.js";
 import { expandTrackDelays, flattenPriorityLayers, shareChannelLayers, warnSongWrites, warnSharedChannels, convertCountedJumps, validateTrack, resolveTempoSteps, placeSweepWaits, resolveSweepHolds } from "./compile/layers.js";
-import { setCompileFrameHz, lengthTokenSeconds, WHOLE_TICKS, isNoteStreamToken, PPQN, framesToTicks } from "./compile/length.js";
+import { setCompileFrameHz, resolveLengthNode, WHOLE_TICKS, isNoteStreamToken, PPQN, framesToTicks } from "./compile/length.js";
 import { parseModDef, applyMods } from "./compile/macros.js";
 import { checkPartNotes, trackReach, resolveCsmRateNow } from "./compile/notes.js";
 import { resolvePcmPointNow } from "./compile/params.js";
@@ -246,18 +246,15 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
       ...(sample.importFx ?? []).flatMap(fx),
       ...(sample.fxNode ? fx(sample.fxNode) : []),
     ];
-    const sec = (tok, key) => {
-      if (tok == null) return null;
-      const v = lengthTokenSeconds(tok, bpm);
-      if (v === null || !(v >= 0)) {
-        pushDiag(
-          diagnostics,
-          "error",
-          "E_SAMPLE_RANGE",
-          `def-pcm ${key} is not a length: ${tok}`,
-          sample.src ?? fileSrc,
-          "global",
-        );
+    // A point is a length (§7.4) as a time, read as a track's point is
+    // (resolveLengthNode), at the score's opening tempo.
+    const sec = (node, key) => {
+      if (node == null) return null;
+      const v = resolveLengthNode(node, { currentTempo: bpm }, makeEvalCtx(diagnostics, "global", nodeSrc(node) ?? sample.src ?? fileSrc),
+        null, `def-pcm ${key}`, false, true);
+      if (v !== null && !(v >= 0)) {
+        pushDiag(diagnostics, "error", "E_SAMPLE_RANGE", `def-pcm ${key} is a length from the start, not one below 0`,
+          nodeSrc(node) ?? sample.src ?? fileSrc, "global");
         return null;
       }
       return v;

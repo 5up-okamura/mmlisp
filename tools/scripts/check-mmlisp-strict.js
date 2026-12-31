@@ -544,6 +544,12 @@ async function main() {
       expected: ["E_PARAM_VALUE", "W_SAMPLE_BASE_UNKNOWN", "W_SAMPLE_BASE_UNKNOWN"],
     },
     {
+      label: "a def-pcm's points take what a length takes; one that is not a length is said as a track's is",
+      src: "(def-pcm k :file \"k.wav\" :pcm-start 10ms :pcm-len (ticks 24) :loop-start (frames 1) :loop-len (* 8 8)) " +
+        "(def-pcm j :file \"j.wav\" :pcm-start zz) (pcm1 :voice k c)",
+      expected: ["E_LENGTH_INVALID", "W_SAMPLE_BASE_UNKNOWN", "W_SAMPLE_BASE_UNKNOWN"],
+    },
+    {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +
         "c (echo 2 :pan left) (delay 2 :tl1+ 3 :time 16) c)",
