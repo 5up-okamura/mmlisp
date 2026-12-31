@@ -43,6 +43,7 @@
  */
 
 import { noteName, octOf, hzToMidi } from "../ir/pitch.js";
+import { faderOfDb } from "../ir/levels.js";
 
 const FPS = 60;
 export const ANALYSIS_RATE = 8000; // formants live below 4 kHz; the analysis runs here
@@ -322,7 +323,7 @@ export function resynthToMmlisp(a, opts, fileName = "sound.wav") {
   const idx = (i) => f0 + i; // a frame index of the range → the analysis's
   const FLOOR_DB = -24;
   const loud = (i) => o.comp * (a.rmsDb[idx(i)] - a.peakRms);
-  const toVol = (d) => Math.max(0, Math.min(31, Math.round(31 + d / 2)));
+  const toVol = (d) => Math.max(0, Math.min(31, Math.round(faderOfDb(d))));
   // The OPM's noise follows its operator's attenuation linearly: a level d
   // dB down is the TL that leaves 10^(d/20) of it, and :vol moves the TL
   // 2 / 0.75 a step (chips/ym2151.js).

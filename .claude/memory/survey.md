@@ -805,21 +805,12 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: Comments state the convention as the mechanism: import-song.js:616-619 ('by its name… by its target… any other name — the voice or the sample'), 1341 ('A def names its target by its prefix'). A def an importer names outside the five prefixes (tracker's `ins-`, `pitch-`, `wave-`; MGS's `mgs-v`, `wmac-e`) falls to kind 'name' and is treated as the voice.
 - Proposal: Fold into a rule: a state item is {kind, text} (kind given by whoever builds it); switchKind, DEF_TARGET, NONE_MACRO, isGlide and the CURVE regex become field reads, and def names stop carrying meaning. No output change; check-snapshot does not cover imports, so hold it with tools/scripts/import-snapshot.mjs before/after.
 
-### import 9 — dB → :vel is written inline in every importer [copy]
+### import 9 — dB → :vel rounds two ways across the importers [copy]
 
-- Where: owner-shaped: vgm-chips.js:532 (velOfDb), 813 (dbOf). Inline copies: vgm-chips.js:171, 292, 492;  nes-chips.js:62, 311, 448, 500 (three local `velOf` of the same shape as vgm-chips' 632);  import-vgm.js:1286, 1561, 1696, 1982, 2002;  import-mdx.js:431, 761;  import-mgs.js:454;  import-mucom.js:1460, 2109, 2464-2465;  import-tracker.js:243 (linDb), 802, 1371-1374, 1604-1605
-- Rule: A level in dB below full is :vel 15 + dB / VEL_DB_PER_STEP (and :vol VOL_UNITY + dB / VOL_STEP_DB), rounded to the eighths :vel holds — ir/levels.js has the constants and the forward direction (velSteps, faderSteps) but no inverse.
-- Exception: About 25 sites compute it by hand, with three roundings (whole, eighths, quarters), literal `/ 2` instead of the constant in a third of them, and clamps that differ (0..15, 1/8..15, none).
-- Evidence: ir/levels.js:15, 64-79 exports VEL_DB_PER_STEP, VOL_STEP_DB, VOL_UNITY, velSteps, faderSteps only. Whether the differing roundings are meant (a chip finer than :vel's steps written in eighths: import-tracker.js:1357-1358) or drift is not said at most sites.
-- Proposal: One owner at ir/levels.js: velOfDb(db, {grain}) and volOfDb(db) as the inverses of velSteps / faderSteps; the importers pass dB. Rounding differences surface as an explicit argument, to be confirmed one by one (these are ear-matched: commit after the user checks).
-
-### import 10 — Each chip's dB-per-step repeated as literals; machine/ already has it on the part [copy]
-
-- Where: import-tracker.js:104-107 (LOG_COLUMN: pce 1.5, ssg 3, sn76489 2, opna-rhythm 0.75, opll 3), 1373;  import-mdx.js:68-69 (TL_DB 0.75, VEL_DB 2);  import-mucom.js:91 (RHYTHM_DB_PER_STEP), 2082-2090 (the SN's measured levels, used for an SSG part), 2098;  vgm-chips.js:292 (3), 492 (1.5), 554 (1.5), 796, 990 (0.75);  import-vgm.js:1286, 1561 (0.75 / 2);  import-resynth.js:329, 430;  import-fm-voices.js:665
-- Rule: A part's level ladder is its `level: { stepDb, steps }` (machine/chips/parts.js:17; opn-fm.js:14, huc6280.js:36, ssg.js:12, sn76489.js:19, ym2413.js:196-197, rhythm-rom.js:15, ym2151.js:29).
-- Exception: The importers name the chip and write its step again; import-mdx.js even redefines :vel's 2 dB as its own VEL_DB.
-- Evidence: The values match the parts' one for one. One mismatch worth a look: vgm-chips.js:492 reads the OPLL's 4-bit volume at 1.5 dB a step where ym2413.js:196 says 3 — a different register scale or a slip; unclear from the code.
-- Proposal: One owner at the part: importers read chip part `.level.stepDb` (the source chip's part, wherever the channel lands) and ir/levels.js's constants; LOG_COLUMN keeps only `oldScaling`. Settle vgm-chips.js:492 against a YM2413 VGM's register log.
+- Where: `15 − round(dB / 2)`: vgm-chips.js (the OPLL's volume), import-vgm.js (a voice's TL under its base, the sample hits' velOf / volOf), import-mdx.js (velOf, the PDX gain), import-mucom.js (the rhythm hits, a PCM `v`, the ADPCM fader). `round(15 − dB / 2)`: every other site (through ir/levels.js velOfDb / faderOfDb / velFineOfDb).
+- Rule: A level in dB below full is the velocity velOfDb gives, rounded once.
+- Exception: The two forms differ by one :vel step at an exact half step (an odd dB: the OPLL's 3 dB steps, MXDRV's v table at TL +4, +12 …), and the grain differs by design (whole steps, eighths, quarters).
+- Measured (batch 8): ir/levels.js now has gainDb, velOfDb, faderOfDb and velFineOfDb, the parts' `level.stepDb` replace the literal steps, and one ssgLevelVol serves mucom and MGS — 211 files import byte-identical. The OPLL's `× 1.5` is its 3 dB step over :vel's 2, not a mismatch with ym2413.js. Left: making the first group round like the second moves those values by a step at half steps — ear-matched levels, the user's call.
 
 ### import 11 — Seven def-fm writers [copy]
 

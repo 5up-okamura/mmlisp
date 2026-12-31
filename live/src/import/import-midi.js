@@ -42,6 +42,7 @@ import { PPQN, RATE, barEnds, emitSong, emitStructured, withPre, dropIdleNones, 
   assignBends, PITCH_NONE, destsFor, onBoard } from "./import-song.js";
 import { DEFAULT_TARGET, targetProfile } from "../machine/targets.js";
 import { assignEnvelopes } from "./import-shapes.js";
+import { velOfDb } from "../ir/levels.js";
 import { RHYTHM_KIT } from "../machine/chips/rhythm-rom.js";
 import { GM_PROGRAMS, GM_KIT_ROLES, GM_DRUM_CHANNEL as DRUM_CH } from "../machine/chips/gm-names.js";
 
@@ -575,7 +576,7 @@ export function midiToMmlisp(parsed, options, analysis = analyzeMidi(parsed)) {
   // Levels: the loudest note kept lands on :vel 15, 2 dB a step.
   const kept = analysis.notes.filter((n) => laneDest.has(`${n.ch}:${n.lane}`));
   const top = Math.max(-96, ...kept.map((n) => n.level));
-  const velOf = (n) => Math.max(0, Math.min(15, Math.round(15 + (n.level - top) / 2)));
+  const velOf = (n) => Math.max(0, Math.min(15, Math.round(velOfDb(n.level - top))));
 
   // The song: its end on a bar, the loop — the file's, or with none marked
   // the whole song.

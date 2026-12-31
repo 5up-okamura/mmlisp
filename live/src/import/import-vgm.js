@@ -90,7 +90,8 @@ import { fmVoiceDef, nearestRomVoice } from "./import-fm-voices.js";
 import { encodeWav } from "../audio/wav-encode.js";
 import { decodeAdpcmB } from "../audio/mucom-pcm.js";
 import { OPLL_ROM, OPLL_ROM_NAMES, VRC7_ROM, opllVoiceDef, opllVoiceDef2op, romVoicesAs4op } from "../machine/chips/ym2413.js";
-import { VEL_DB_PER_STEP } from "../ir/levels.js";
+import { VEL_DB_PER_STEP, VOL_STEP_DB, VOL_UNITY } from "../ir/levels.js";
+import { opnFm } from "../machine/chips/opn-fm.js";
 import { blobFitFrames } from "../driver/pcm-model.js";
 import { decodeDpcm, decodeAdpcmA, decodeOki, decodeK053260, decodeC140, dcBlock } from "../audio/pcm-decode.js";
 import { apuChip, fdsChip, NES_RAM } from "./nes-chips.js";
@@ -1282,7 +1283,7 @@ export function vgmToMmlisp(parsed, options, a = analyzeVgm(parsed)) {
         // after as a `:vel+` envelope (0.75 dB a TL step, 2 dB a :vel step).
         const tls = levelFrames(n, n.lv0 ?? vk.minTl, endT);
         const peak = Math.min(...tls);
-        note.env = tls.map((tl) => -Math.round(((tl - peak) * 0.75) / 2));
+        note.env = tls.map((tl) => -Math.round(((tl - peak) * opnFm.level.stepDb) / VEL_DB_PER_STEP));
         // (A chip of ROM voices takes the nearest: nearestRomVoice says why.)
         if (!voices.has(vk.key)) {
           const part = target.partOf(d);
@@ -1557,7 +1558,7 @@ export function vgmToMmlisp(parsed, options, a = analyzeVgm(parsed)) {
     for (const n of tr.notes) {
       // (A def holds its voice's level against the others', in its carriers'
       // TL; a ROM voice has no def, so its notes hold it.)
-      if (n.voiceRec) n.vel = Math.max(0, Math.min(15, Math.round(15 - ((n.minTl - (n.voiceRec.rom ? romBase : n.voiceRec.base)) * 0.75) / 2)));
+      if (n.voiceRec) n.vel = Math.max(0, Math.min(15, Math.round(15 - ((n.minTl - (n.voiceRec.rom ? romBase : n.voiceRec.base)) * opnFm.level.stepDb) / VEL_DB_PER_STEP)));
       const lfoSt = {
         lfoWave: n.lfo?.table ? `:lfo-wave ${lfoName(n.lfo.table)}` : cur.lfoWave,
         lfoFreq: n.lfo ? `:lfo-freq ${n.lfo.freq}` : cur.lfoFreq,
@@ -1998,7 +1999,7 @@ function chipPcmTracks(parsed, keys, voices, tickOf, endTick, fileName, { bankFi
   // read against the loudest hit as on every other part.)
   if (!hits.every((h) => h.src === "ADPCM-B")) absolute = false;
   const velOf = (h) => (absolute ? 15 : Math.max(0, Math.min(15, 15 + Math.round((h.db - top) / VEL_DB_PER_STEP))));
-  const volOf = (h) => (h.db <= -60 ? 0 : Math.max(1, Math.min(31, 31 + Math.round(h.db / 2))));
+  const volOf = (h) => (h.db <= -60 ? 0 : Math.max(1, Math.min(VOL_UNITY, VOL_UNITY + Math.round(h.db / VOL_STEP_DB))));
 
   // Voices.
   const fixed = keys.length <= voices ? new Map(keys.map((k, i) => [k, i])) : null;

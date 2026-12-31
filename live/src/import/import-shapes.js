@@ -3,6 +3,15 @@
 // and the small notations every importer writes the same way.
 
 import { gcd } from "./import-song.js";
+import { VOL_STEP_DB, VOL_UNITY } from "../ir/levels.js";
+import { ssgTone } from "../machine/chips/ssg.js";
+
+/**
+ * An SSG level register (0-15) as the :vol that plays it at :vel 15: the
+ * fader's 2 dB steps hold every one of the SSG's 3 dB ones, where :vel's
+ * ladder ends 30 dB down at register 5; 0 is the fader's mute.
+ */
+export const ssgLevelVol = (r) => (r <= 0 ? 0 : VOL_UNITY - Math.round((ssgTone.level.stepDb / VOL_STEP_DB) * (15 - Math.min(15, r))));
 
 /**
  * A score's defs, in the order they are first named. `of(key, make)` gives

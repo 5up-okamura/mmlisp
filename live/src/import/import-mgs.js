@@ -72,7 +72,8 @@
 
 import { NOTE_NAMES, hzToMidi } from "../ir/pitch.js";
 import { emitSong, emitStructured, barEnds, qstr, PPQN, lenToken, withPre, dropIdleNones, noteName, octOf, GLIDE_NONE } from "./import-song.js";
-import { defTable, sjis, frameVector, levelMacro, hoistMacros } from "./import-shapes.js";
+import { defTable, sjis, frameVector, levelMacro, hoistMacros, ssgLevelVol } from "./import-shapes.js";
+import { gainDb, velFineOfDb } from "../ir/levels.js";
 import { ym2413, OPLL_ROM_NAMES } from "../machine/chips/ym2413.js";
 import { envCycle } from "../machine/chips/ssg.js";
 
@@ -445,13 +446,10 @@ export function analyzeMgs(mgs) {
 
 // ── Writing ───────────────────────────────────────────────────────────────
 
-// A register level as :vol — the SSG's 3 dB steps, the SCC's linear 4 bits —
-// on the fader's 2 dB ones; 0 is the fader's mute.
-const ssgVol = (r) => (r <= 0 ? 0 : 31 - Math.round(1.5 * (15 - Math.min(15, r))));
 // The SCC's linear volume as a velocity in eighths of a step (language.md
 // §6), which the player's 16-step linear level reads back exactly — :vol's
 // 2 dB steps cannot tell its top levels apart; 0 is silent there.
-const sccVel = (r) => (r <= 0 ? 0 : Math.round((15 + (20 * Math.log10(Math.min(15, r) / 15)) / 2) * 8) / 8);
+const sccVel = (r) => (r <= 0 ? 0 : velFineOfDb(gainDb(Math.min(15, r) / 15)));
 const MODES = [null, "tone", "noise", "both"];
 
 // A note's period on the PSG's table, which the SCC plays too, and its
@@ -618,7 +616,7 @@ function rhythmTracks(tr, tick) {
     const gated = ends.some(([, g]) => g);
     const notes = hits.map((n, k) => {
       const [next, gate] = ends[k];
-      const state = [role, `:vol ${ssgVol(n.st.rvol[lv])}`];
+      const state = [role, `:vol ${ssgLevelVol(n.st.rvol[lv])}`];
       if (gated) state.push(`:mode ${gate ? "gate" : "shot"}`);
       return { tick: tick(n.step), len: Math.max(1, tick(next - n.step)), midi: rhythmNote(ch, n.st.rtune[ch]), vel: 15, state };
     });
@@ -646,7 +644,7 @@ function rhythmOfFm(ch, notes, rhythmY) {
       // A hit's note: c4 the sound's own pitch (a glide's from it too).
       notes: notes.filter((n) => n.tick >= rhythmY.step * TICKS_PER_STEP).map((n) => {
         const level = RHYTHM_INST.has(bit)
-          ? [`:vol ${ssgVol(15 - inst(n.voice))}`, "(macro :vol none)"]
+          ? [`:vol ${ssgLevelVol(15 - inst(n.voice))}`, "(macro :vol none)"]
           : n.state.filter((t) => t.startsWith(":vol") || t.startsWith("(macro :vol") || /^vol-/.test(t));
         const rest = n.state.filter((t) => t.startsWith(":gate") || t.startsWith(":pitch") || t.startsWith("(macro :pitch") || /^(vib|bend)-/.test(t) || t.startsWith("(glide"))
           .map((t) => t.replace(/^\(glide ([a-g]\+?)(-?\d+) /, (_, nm, o) => { const m = hit(NOTE_NAMES.indexOf(nm) + 12 * (Number(o) + 1)); return `(glide ${noteName(m)}${octOf(m)} `; }));
@@ -697,7 +695,7 @@ export function mgsToMmlisp(mgs, options = {}, a = analyzeMgs(mgs)) {
       if (!env) { warnings.push(`@e${num} is not in the file — its notes play without an envelope`); return null; }
       // The SCC's levels as :vel (sccVel), the others' as :vol.
       const scc = kind === "scc";
-      const mac = envelopeSpec(env, v, scc ? sccVel : ssgVol, scc ? "vel" : "vol", k, relTag != null ? off : null);
+      const mac = envelopeSpec(env, v, scc ? sccVel : ssgLevelVol, scc ? "vel" : "vol", k, relTag != null ? off : null);
       // One level held: the note's level, no macro.
       if (mac.flat != null) return { level: mac.flat };
       // vel-/vol- name the target, as the score writer reads them (import-song.js).
@@ -797,7 +795,7 @@ export function mgsToMmlisp(mgs, options = {}, a = analyzeMgs(mgs)) {
     const rhythmCh = a.rhythmY && isFm && tr.index >= 15 ? tr.index - 15 : null;
     // A level: the SCC's as :vel, the SSG's and the OPLL's (3 dB steps) as :vol.
     const isScc = tr.kind === "scc";
-    const volOf = isScc ? sccVel : ssgVol;
+    const volOf = isScc ? sccVel : ssgLevelVol;
     const notes = [];
     let prev = null;
     let head = null; // the note a tie continues: the one keyed, or slurred to
@@ -958,7 +956,7 @@ export function mgsToMmlisp(mgs, options = {}, a = analyzeMgs(mgs)) {
         const i = state.findIndex((t) => t.startsWith(":env "));
         if (i >= 0) state[i] = ":env none";
         const m = state.indexOf("(macro :vol none)");
-        if (m >= 0) state.splice(m, 0, `:vol ${ssgVol(15)}`);
+        if (m >= 0) state.splice(m, 0, `:vol ${ssgLevelVol(15)}`);
       }
       // A note keyed on into the next sounds its whole slot whatever its
       // gate: it keeps the one in force, so none is written for it.

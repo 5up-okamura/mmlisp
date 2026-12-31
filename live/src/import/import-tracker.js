@@ -59,13 +59,15 @@
 
 import { PPQN, emitSong, emitPhrased, qstr, octOf, PITCH_NONE, GLIDE_NONE, destsFor, onBoard, standInsLoud, standInOn, standInsImported, loudDefs, heldOverLoop } from "./import-song.js";
 import { TARGETS, targetProfile, PORT_TARGETS } from "../machine/targets.js";
-import { OPLL_ROM_NAMES, romVoicesAs4op } from "../machine/chips/ym2413.js";
-import { envCycle } from "../machine/chips/ssg.js";
-import { RHYTHM_KIT } from "../machine/chips/rhythm-rom.js";
-import { VEL_DB_PER_STEP, VOL_STEP_DB, VOL_UNITY } from "../ir/levels.js";
+import { opllFm, opllRhythm, OPLL_ROM_NAMES, romVoicesAs4op } from "../machine/chips/ym2413.js";
+import { envCycle, ssgTone } from "../machine/chips/ssg.js";
+import { rhythmRom, RHYTHM_KIT } from "../machine/chips/rhythm-rom.js";
+import { VEL_DB_PER_STEP, VOL_UNITY, gainDb, velOfDb, faderOfDb } from "../ir/levels.js";
+import { opnFm } from "../machine/chips/opn-fm.js";
+import { snSqr } from "../machine/chips/sn76489.js";
 import { fmVoiceDef, dtRegFromFurnace, nearestRomVoice } from "./import-fm-voices.js";
 import { rp2a03, DMC_RATES, NOISE_NOTE_BASE as FC_NOISE_BASE, DUTIES as FC_DUTIES } from "../machine/chips/rp2a03.js";
-import { NOISE_NOTE_BASE as PCE_NOISE_BASE } from "../machine/chips/huc6280.js";
+import { pceWave, NOISE_NOTE_BASE as PCE_NOISE_BASE } from "../machine/chips/huc6280.js";
 import { FM_CARRIER_SLOTS } from "../machine/chips/opn-regs.js";
 import { NOISE_NOTE_BASE as GB_NOISE_BASE, NOISE_TABLE as GB_NOISE_TABLE, WAVE_LEVELS as GB_WAVE_LEVELS } from "../machine/chips/lr35902.js";
 import { encodeWav } from "../audio/wav-encode.js";
@@ -103,8 +105,8 @@ const ownChip = (tg, chip) => OWN_CHIPS[tg]?.[chip] ?? null;
 // without newVolumeScaling, puts its volume macro with the column per
 // level (the OPLL's family). The rest are linear over their channel's top.
 const LOG_COLUMN = {
-  pce: { db: 1.5 }, ssg: { db: 3 }, sn76489: { db: 2 }, "opna-rhythm": { db: 0.75 },
-  opll: { db: 3, oldScaling: true }, vrc7: { db: 3, oldScaling: true }, "opll-rhythm": { db: 3, oldScaling: true },
+  pce: { db: pceWave.level.stepDb }, ssg: { db: ssgTone.level.stepDb }, sn76489: { db: snSqr.level.stepDb }, "opna-rhythm": { db: rhythmRom.level.stepDb },
+  opll: { db: opllFm.level.stepDb, oldScaling: true }, vrc7: { db: opllFm.level.stepDb, oldScaling: true }, "opll-rhythm": { db: opllRhythm.level.stepDb, oldScaling: true },
 };
 // A module chip's channels on its own machine: the machine's channels of the
 // chip it plays on, in its table's order, which is Furnace's.
@@ -238,7 +240,7 @@ const FC_FX = { 0x11: "DMC counter", 0x13: "sweep up", 0x14: "sweep down", 0x15:
 const FC_DMC_STEPS = [4450, 5000, 5400, 5900, 6650, 7450, 8100, 8800, 10200, 11700, 13300, 15900, 18900, 23500, 29000];
 const dmcRateOf = (hz) => { const i = FC_DMC_STEPS.findIndex((x) => hz < x); return i < 0 ? 15 : i; };
 // A 4-bit linear level as dB below full.
-const linDb = (x) => (x > 0 ? 20 * Math.log10(Math.min(15, x) / 15) : -Infinity);
+const linDb = (x) => (x > 0 ? gainDb(Math.min(15, x) / 15) : -Infinity);
 // An instrument's duty macro at a note: the PC Engine's noise switch.
 const dutyNoise = (ins) => (ins?.duty?.values.length ? ins.duty.values[0] > 0 : null);
 // The SSG's mixer (Furnace's bits: 1 tone, 2 noise, 4 the envelope) as its
@@ -798,7 +800,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
         if (col != null) {
           const line = gbEnvLevels(gbEnv, col);
           const hold = (values) => ({ values, loop: values.length - 1, frames: true }); // (baked a frame at 60 Hz)
-          parts.push(`:vel ${arr(hold(line), (x) => (x > 0 ? Math.round((15 + linDb(x) / VEL_DB_PER_STEP) * 8) / 8 : 0))}`);
+          parts.push(`:vel ${arr(hold(line), (x) => (x > 0 ? Math.round(velOfDb(linDb(x)) * 8) / 8 : 0))}`);
           if (line.includes(0)) parts.push(`:vol ${arr(hold(line), (x) => (x > 0 ? 31 : 0))}`);
         }
       }
@@ -819,10 +821,10 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
         const linear = linVm || (fc ? t.newVolumeScaling !== false : true);
         const out = (x) => (linear ? Math.floor((col * Math.min(top, x)) / top) : Math.max(0, Math.min(top, col + Math.min(top, x) - top)));
         const lv = (v) => (vm === "gbwave" ? GB_WAVE_COL[v >> 2] : v);
-        const db = (v) => (vm === "log" ? level.stepDb * (v - top) : 20 * Math.log10(lv(v) / top));
-        parts.push(`:vol ${arr(ins.vol, (x) => (lv(out(x)) <= 0 || lv(col) <= 0 ? 0 : Math.max(1, Math.round(31 + (db(out(x)) - db(col)) / 2))))}`);
+        const db = (v) => (vm === "log" ? level.stepDb * (v - top) : gainDb(lv(v) / top));
+        parts.push(`:vol ${arr(ins.vol, (x) => (lv(out(x)) <= 0 || lv(col) <= 0 ? 0 : Math.max(1, Math.round(faderOfDb(db(out(x)) - db(col))))))}`);
       } else if (ins.vol?.values.length && fc)
-        parts.push(`:vol ${arr(ins.vol, (x) => (x <= 0 ? 0 : Math.max(1, Math.round(31 + linDb(x) / 2))))}`);
+        parts.push(`:vol ${arr(ins.vol, (x) => (x <= 0 ? 0 : Math.max(1, Math.round(faderOfDb(linDb(x))))))}`);
       // A log column (the SSG's, the OPLL's, the YM2608 rhythm's, a PC Engine
       // module's on any machine): each step its chip's dB under its top.
       else if (ins.vol?.values.length && (vm === "log" || vm === "ssg" || pceSong) && level.stepDb) {
@@ -1367,10 +1369,10 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
       return fm?.ops?.length === 4 ? Math.min(...FM_CARRIER_SLOTS[fm.alg & 7].map((k) => fm.ops[k].tl ?? 0)) : 0;
     };
     const fmTlSteps = (v, tl) => (tl > 0 ? 127 - Math.floor(((127 - tl) * Math.max(0, Math.min(127, (v * 127) / volMax))) / 127) - tl : volMax - v);
-    const velRaw = (v, tl = carrierTl()) => (fcCh ? 15 + linDb(v) / VEL_DB_PER_STEP
-      : linCh ? (v > 0 ? 15 + (20 * Math.log10(Math.min(colMax, v) / colMax)) / VEL_DB_PER_STEP : -Infinity)
-      : fmVol ? 15 - (fmTlSteps(v, tl) * 0.75) / 2
-      : logStep ? 15 - (colMax - v) * logStep / VEL_DB_PER_STEP
+    const velRaw = (v, tl = carrierTl()) => (fcCh ? velOfDb(linDb(v))
+      : linCh ? (v > 0 ? velOfDb(gainDb(Math.min(colMax, v) / colMax)) : -Infinity)
+      : fmVol ? velOfDb(-(fmTlSteps(v, tl) * opnFm.level.stepDb))
+      : logStep ? velOfDb(-((colMax - v) * logStep))
       : (v * 15) / volMax);
     const velOf = (v0, tl = carrierTl()) => {
       if (v0 < 0) return 15;
@@ -1600,7 +1602,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
       // The level in the line's units, before rounding.
       // (On :vol, from the :vel the note is written at: the line reaches
       // below :vel's floor where the column does.)
-      const level = (v) => (onVel ? (fcCh && v <= 0 ? 0 : velRaw(v, n.tl)) : VOL_UNITY + ((velRaw(v, n.tl) - n.vel) * VEL_DB_PER_STEP) / VOL_STEP_DB);
+      const level = (v) => (onVel ? (fcCh && v <= 0 ? 0 : velRaw(v, n.tl)) : faderOfDb((velRaw(v, n.tl) - n.vel) * VEL_DB_PER_STEP));
       const unit = (v) => (onVel ? velOf(v, n.tl) : Math.max(0, Math.min(VOL_UNITY, Math.round(level(v)))));
       // A slide over many rows is one line: drop a point on the line
       // through its neighbors (in level: a linear column is not one in dB).

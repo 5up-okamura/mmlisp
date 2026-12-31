@@ -59,7 +59,8 @@ import { defTable, sjis, hoistMacros } from "./import-shapes.js";
 import { fmVoiceDef } from "./import-fm-voices.js";
 import { decodeOki } from "../audio/pcm-decode.js";
 import { timerBHz } from "../ir/pitch.js";
-import { ym2151 } from "../machine/chips/ym2151.js";
+import { ym2151, opmFm } from "../machine/chips/ym2151.js";
+import { VEL_DB_PER_STEP, gainDb } from "../ir/levels.js";
 import { encodeWav } from "../audio/wav-encode.js";
 
 // MXDRV's clock: 48 a quarter at Timer B's rate — the grid the file's
@@ -67,8 +68,8 @@ import { encodeWav } from "../audio/wav-encode.js";
 const CLOCKS_PER_QUARTER = 48;
 // v0-v15 as TL added to the carriers (MXDRV's table).
 const V_ATTEN = [42, 40, 37, 34, 32, 29, 26, 24, 21, 18, 16, 13, 10, 8, 5, 2];
-const TL_DB = 0.75;
-const VEL_DB = 2;
+const TL_DB = opmFm.level.stepDb;
+const VEL_DB = VEL_DB_PER_STEP;
 // An ADPCM note's level: MXDRV turns the TL offset into PCM8's volume
 // (0-15), PCM8 scales the sample by its table's n/16 — 8 the sample as it is.
 const PCM8_VOLUME = [
@@ -751,7 +752,7 @@ export function mdxToMmlisp(mdx, options = {}, a = analyzeMdx(mdx)) {
     const base = String(options.fileName || mdx.pdxName || "mdx").replace(/^.*[\\/]/, "").replace(/\.[^.]*$/, "");
     const wavFile = `${base}-pdx.wav`;
     const wavRate = list[0].rate;
-    const db = (g) => Math.round(20 * Math.log10(g) * 10) / 10;
+    const db = (g) => Math.round(gainDb(g) * 10) / 10;
     for (const sm of list) {
       const fx = sm.gain > 1 ? ` :fx [(gain ${db(sm.gain)})]` : "";
       defs.add(`(def-pcm ${sm.name} :file ${qstr(wavFile)} :rate ${sm.rate} :offset ${sm.offset} :frames ${sm.frames}${fx})`);
@@ -760,7 +761,7 @@ export function mdxToMmlisp(mdx, options = {}, a = analyzeMdx(mdx)) {
       for (const nn of t.notes) {
         if (typeof nn.midi === "object") nn.midi = 60 + Math.round(12 * Math.log2(nn.midi.rate / nn.midi.sm.rate));
         if (typeof nn.vel === "object") {
-          const under = 20 * Math.log10(nn.vel.gain / Math.max(1, nn.vel.sm.gain));
+          const under = gainDb(nn.vel.gain / Math.max(1, nn.vel.sm.gain));
           nn.vel = Math.max(0, 15 + Math.round(under / VEL_DB));
         }
       }

@@ -6,7 +6,11 @@
 import { hzToMidi } from "../ir/pitch.js";
 import { FM_CARRIER_SLOTS } from "../machine/chips/opn-regs.js";
 import { RATE } from "./import-song.js";
-import { VEL_DB_PER_STEP } from "../ir/levels.js";
+import { VEL_DB_PER_STEP, gainDb, velOfDb, velFineOfDb } from "../ir/levels.js";
+import { ssgTone } from "../machine/chips/ssg.js";
+import { pceWave } from "../machine/chips/huc6280.js";
+import { opllFm } from "../machine/chips/ym2413.js";
+import { rhythmRom } from "../machine/chips/rhythm-rom.js";
 import { noiseHz as gbNoiseHz, noiseNoteOfHz as gbNoiseNote, WAVE_LEVELS as GB_WAVE_LEVEL } from "../machine/chips/lr35902.js";
 import { DUTIES } from "../machine/chips/rp2a03.js";
 import { envCycle } from "../machine/chips/ssg.js";
@@ -169,7 +173,7 @@ export function opmChip(clock, { ev }) {
   const noiseHz = () => clock / 32 / (32 - (r[0x0f] & 31));
   const noiseVel = () => {
     const g = Math.max(1e-3, (1023 - 8 * (r[0x60 + 24 + 7] & 127)) / 1023);
-    return Math.max(0, Math.min(15, Math.round(15 + (20 * Math.log10(g)) / 2)));
+    return Math.max(0, Math.min(15, Math.round(velOfDb(gainDb(g)))));
   };
   return {
     name: "YM2151",
@@ -290,7 +294,7 @@ export function ayChip(name, clock, { ev, prefix = name }) {
   // A level as a note's :vel: the SSG's steps are 3 dB, :vel's 2 dB (in
   // eighths), so a decay keeps its depth; the quietest levels, under :vel's
   // 30 dB, sit at its floor.
-  const velAt = (c) => { const l = amp(c); return l <= 0 ? 0 : Math.max(1 / 8, Math.round((15 - ((15 - l) * 3) / VEL_DB_PER_STEP) * 8) / 8); };
+  const velAt = (c) => { const l = amp(c); return l <= 0 ? 0 : Math.max(1 / 8, Math.round(velOfDb(-(15 - l) * ssgTone.level.stepDb) * 8) / 8); };
   // A tone above hearing (a period of 0 to 5) is none: a driver sets one
   // to hear the envelope alone (Metal Gear 2's kick, a click).
   const tone = (c) => !(r[7] & (1 << c)) && hz(c) > 0 && hz(c) <= TONE_MAX_HZ;
@@ -490,7 +494,7 @@ export function opllChip(clock, { ev, vrc7 = false, hits = [] }) {
       if (c > 8) return;
       if ((a & 0xf0) === 0x20) {
         const on = !!(d & 0x10);
-        if (on && !keyed[c]) ev(key(c), { t, kind: "on", pitch: pitchOf(hz(c)), vel: Math.max(0, 15 - Math.round((r[0x30 + c] & 15) * 1.5)), kindOf: "opll", opll: voiceOf(c) });
+        if (on && !keyed[c]) ev(key(c), { t, kind: "on", pitch: pitchOf(hz(c)), vel: Math.max(0, 15 - Math.round(((r[0x30 + c] & 15) * opllFm.level.stepDb) / VEL_DB_PER_STEP)), kindOf: "opll", opll: voiceOf(c) });
         else if (!on && keyed[c]) ev(key(c), { t, kind: "off" });
         else if (on) ev(key(c), { t, kind: "pitch", pitch: pitchOf(hz(c)) });
         keyed[c] = on;
@@ -528,9 +532,6 @@ export function oplChip(name, clock, divisor, { ev }) {
 
 // ── Wavetable chips ───────────────────────────────────────────────────────
 
-// A level as :vel: a 5-bit volume at 1.5 dB a step (the HuC6280's), or a
-// 4-bit linear one (the SCC's), against 2 dB a :vel step.
-export const velOfDb = (db) => Math.max(0, Math.min(15, Math.round((15 + db / VEL_DB_PER_STEP) * 8) / 8));
 export const waveOf = (steps, top) => steps.map((v) => Math.max(-128, Math.min(127, Math.round((v * 255) / top) - 128)));
 
 // The HuC6280 (chips/huc6280.js): $00 selects a channel, whose $02/$03 is
@@ -552,7 +553,7 @@ export function pceChip(clock, { ev, skip }) {
   const sounding = new Array(N).fill(null); // the row a channel's note is on
   const key = (c) => `HuC6280 CH${c + 1}`;
   const vol = (c) => (ctrl[c] & 0x80 && !(ctrl[c] & 0x40) ? ctrl[c] & 31 : 0);
-  const vel = (c) => velOfDb(-(31 - vol(c)) * 1.5);
+  const vel = (c) => velFineOfDb(-(31 - vol(c)) * pceWave.level.stepDb);
   const hz = (c) => clock / (32 * (freq[c] || 0x1000));
   const onNoise = (c) => c >= 4 && !!(noise[c] & 0x80);
   // The levels as a place between the sides: the louder full, the other as far down.
@@ -629,7 +630,7 @@ export function gbChip(clock, { ev }) {
     const v = c === 2 ? GB_WAVE_LEVEL[(r[0x0c] >> 5) & 3] : apu.env[c].volume;
     return (v * (Math.max((r[0x14] >> 4) & 7, r[0x14] & 7) + 1)) / 8;
   };
-  const velOf = (v) => (v > 0 ? velOfDb(20 * Math.log10(v / 15)) : 0);
+  const velOf = (v) => (v > 0 ? velFineOfDb(gainDb(v / 15)) : 0);
   const hz = (c) => clock / ((c === 2 ? 64 : 32) * (2048 - apu.period(c)));
   const panOf = (c) => {
     const left = r[0x15] & (0x10 << c), right = r[0x15] & (1 << c);
@@ -719,7 +720,7 @@ export function sccChip(clock, { ev, plus = false, note = () => {} }) {
   const on = new Array(N).fill(false);
   const key = (c) => `K051649 CH${c + 1}`;
   const audible = (c) => !!((keys >> c) & 1) && volume[c] > 0 && period[c] >= 9;
-  const vel = (c) => velOfDb(volume[c] ? 20 * Math.log10(volume[c] / 15) : -96);
+  const vel = (c) => velFineOfDb(volume[c] ? gainDb(volume[c] / 15) : -96);
   const hz = (c) => clock / (16 * (period[c] + 1));
   const wave = (c) => [...ram[memory(c)]];
   // A key let go and taken again within a driver's setup burst is no new
@@ -793,7 +794,7 @@ export function rhythmChip() {
         if (!(d >> k & 1)) continue;
         const lr = r[0x18 + k] >> 6;
         if (!lr) continue;
-        hits.push({ t, k, db: 0.75 * (63 - (r[0x11] & 63) + 31 - (r[0x18 + k] & 31)), pan: ["", "right", "left", "center"][lr] });
+        hits.push({ t, k, db: rhythmRom.level.stepDb * (63 - (r[0x11] & 63) + 31 - (r[0x18 + k] & 31)), pan: ["", "right", "left", "center"][lr] });
       }
     },
   };
@@ -810,7 +811,7 @@ const C140_ROM = 0x8d, K053260_ROM = 0x8e;
 export const OWN_ROMS = new Set([OKI6295_ROM, C140_ROM, K053260_ROM]);
 export const OPNA_RAM = 0x40000; // the YM2608's ADPCM RAM, 256 KB
 
-const dbOf = (v, full) => (v > 0 ? 20 * Math.log10(v / full) : -96);
+const dbOf = (v, full) => (v > 0 ? gainDb(v / full) : -96);
 
 /**
  * SegaPCM, the YM2610's ADPCM-A / ADPCM-B, the OKIM6295, the K053260 and the C140, as far as an import needs

@@ -14,16 +14,16 @@
 import { NOTE_STEP, timerBHz } from "../ir/pitch.js";
 import { decodeMucomPcmBank } from "../audio/mucom-pcm.js";
 import { encodeWav } from "../audio/wav-encode.js";
-import { VEL_DB_PER_STEP } from "../ir/levels.js";
+import { VEL_DB_PER_STEP, VOL_STEP_DB, VOL_UNITY, gainDb, velOfDb } from "../ir/levels.js";
 import { fmCarrierOpsForAlg, FM_CARRIER_NUMS } from "../machine/chips/opn-regs.js";
 import { PPQN, qstr, noteName, gcd, lenToken, LEN_RUN } from "./import-song.js";
-import { lineItems } from "./import-shapes.js";
+import { lineItems, ssgLevelVol } from "./import-shapes.js";
 import { ym2608 } from "../machine/chips/ym2608.js";
-import { envCycle } from "../machine/chips/ssg.js";
+import { envCycle, ssgTone } from "../machine/chips/ssg.js";
 import { pruneUnnamedDefs } from "../lang/score-text.js";
 import { parseLengthToken } from "../lang/compile/length.js";
 import { PORT_TARGETS } from "../machine/targets.js";
-import { RHYTHM_SOUNDS, RHYTHM_KIT } from "../machine/chips/rhythm-rom.js";
+import { rhythmRom, RHYTHM_SOUNDS, RHYTHM_KIT } from "../machine/chips/rhythm-rom.js";
 
 const WHOLE_TICKS = PPQN * 4; // 384 MMLisp ticks per whole note
 const DEFAULT_WHOLE_CLOCKS = 128; // mucom C-resolution default (clocks/whole note)
@@ -90,7 +90,7 @@ const SSG_PRESETS = [
 // a voice of its own: a track per sound, rhythm1-rhythm6 in key-on bit order.
 const RHYTHM_PART = "G";
 const RHYTHM_KIT_RATE = 22050;
-const RHYTHM_DB_PER_STEP = 0.75; // the total level (0-63) and each sound's (0-31)
+const RHYTHM_DB_PER_STEP = rhythmRom.level.stepDb; // the total level (0-63) and each sound's (0-31)
 
 // Where mucom's native ADPCM octave lands: o1 plays the sample at its own rate,
 // and so does MMLisp's C4 (`:oct 4`) at the def's `:rate`. K octaves mirror
@@ -2073,23 +2073,18 @@ function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v | 0)); }
 // (ympsg_vol) fall 2 dB a step at the top and 7 dB at the bottom. A register
 // value plays as the :vel whose level is nearest in dB (:vel = 15 - atten).
 const PSG_LEVELS = [1.0, 0.772, 0.622, 0.485, 0.382, 0.29, 0.229, 0.174, 0.132, 0.096, 0.072, 0.051, 0.034, 0.019, 0.009];
-const PSG_LEVEL_DB = PSG_LEVELS.map((x) => 20 * Math.log10(x));
+const PSG_LEVEL_DB = PSG_LEVELS.map(gainDb);
 function ssgRegVel(r, offsetDb = 0) {
   if (r <= 0) return 0;
-  const db = -3 * (15 - Math.min(15, r)) + offsetDb;
+  const db = -ssgTone.level.stepDb * (15 - Math.min(15, r)) + offsetDb;
   let best = 0;
   for (let a = 1; a < PSG_LEVEL_DB.length; a++) if (Math.abs(PSG_LEVEL_DB[a] - db) < Math.abs(PSG_LEVEL_DB[best] - db)) best = a;
   return 15 - best;
 }
 
-// pc88: an SSG part's level is its fader. A register level 0-15 is the :vol
-// that plays it at :vel 15 — :vol's 2 dB steps quantize back onto the SSG's
-// 3 dB ones (ym2608.js), every one of them, where :vel's ladder ends 30 dB
-// down at register 5 — and 0 is the fader's mute. A level move inside a tie
-// is then a fader move (no chain), and an envelope a :vel* macro under it.
-function ssgLevelVol(r) {
-  return r <= 0 ? 0 : 31 - Math.round(1.5 * (15 - Math.min(15, r)));
-}
+// pc88: an SSG part's level is its fader (import-shapes.js ssgLevelVol). A
+// level move inside a tie is then a fader move (no chain), and an envelope a
+// :vel* macro under it.
 const ssgFader = (ctx) => ctx.isSsg;
 
 // pc88: part K's `v` sets the ADPCM-B's linear level register ($0B, 0-255),
@@ -2099,7 +2094,7 @@ const ssgFader = (ctx) => ctx.isSsg;
 const MUCOM_ADPCM_LEVEL_ADD = 4;
 function adpcmLevelVol(v) {
   const r = v + MUCOM_ADPCM_LEVEL_ADD;
-  return v <= 0 || r >= 250 ? 0 : clamp(31 + Math.round((20 * Math.log10(r / 255)) / 2), 1, 31);
+  return v <= 0 || r >= 250 ? 0 : clamp(VOL_UNITY + Math.round(gainDb(r / 255) / VOL_STEP_DB), 1, VOL_UNITY);
 }
 const adpcmFader = (ctx) => ctx.isAdpcm;
 
@@ -2203,9 +2198,9 @@ function finishChain(ctx, out) {
 // note's top.
 function ssgEnvSpec(op, wholeClocks, v) {
   const clocks = (n) => `${n}/${wholeClocks}`;
-  const faderDb = 2 * (31 - ssgLevelVol(v));
+  const faderDb = VOL_STEP_DB * (VOL_UNITY - ssgLevelVol(v));
   const vel = 15;
-  const played = (level) => Math.max(0, Math.min(15, 15 - (3 * (15 - Math.floor((level * (v + 1)) / 256)) - faderDb) / 2));
+  const played = (level) => Math.max(0, Math.min(15, velOfDb(-(ssgTone.level.stepDb * (15 - Math.floor((level * (v + 1)) / 256)) - faderDb))));
   const ratio = (x) => Math.round((100 * x) / vel) / 100;
   const seq = []; // the played :vel a clock, up to the key-off
   let end = null; // where the last stage ends: the level it holds
@@ -2445,7 +2440,7 @@ function velToken(v, ctx) {
   if (!ctx.isPcm) return clamp(v, 0, 15);
   const max = ctx.pcmVelMax || 0;
   if (v <= 0 || max <= 0) return 0;
-  const dbBelowLoudest = 20 * Math.log10(max / v);
+  const dbBelowLoudest = gainDb(max / v);
   return clamp(Math.round(15 - dbBelowLoudest / VEL_DB_PER_STEP), 0, 15);
 }
 

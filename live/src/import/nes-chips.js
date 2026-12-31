@@ -3,7 +3,8 @@
 // wires the ones a song uses to one clock.
 
 import { RATE } from "./import-song.js";
-import { velOfDb, SETUP_T, pitchOf, FRAME, waveOf, TONE_MAX_HZ, pcmChips, opllChip, ayChip } from "./vgm-chips.js";
+import { gainDb, velFineOfDb as velOfDb } from "../ir/levels.js";
+import { SETUP_T, pitchOf, FRAME, waveOf, TONE_MAX_HZ, pcmChips, opllChip, ayChip } from "./vgm-chips.js";
 import { rp2a03, NOISE_NOTE_BASE, NOISE_PERIODS, DUTIES, DMC_RATES, DMC_PERIODS } from "../machine/chips/rp2a03.js";
 
 // The 2A03's APU (chips/rp2a03.js), VGM 0xB4: $00-$03 / $04-$07 the pulses
@@ -59,7 +60,7 @@ export function apuChip(clock, { ev, skip, pcm, ram, mmc5 = false }) {
     return ctl & 0x20 ? 15 - (steps % 16) : Math.max(0, 15 - steps);
   };
   // The 4-bit volume is linear: its :vel on the 2 dB ladder.
-  const velOf = (v) => (v > 0 ? velOfDb(20 * Math.log10(v / 15)) : 0);
+  const velOf = (v) => (v > 0 ? velOfDb(gainDb(v / 15)) : 0);
   const endAt = (c) => Math.min(ch[c].lenEnd, c === 2 ? ch[c].linEnd : Infinity);
   // A looping envelope passes 0 for a step and starts over: it stays on.
   const loopEnv = (c) => c !== 2 && !!ch[c].env && (ctlOf(c) & 0x30) === 0x20;
@@ -297,7 +298,7 @@ export function apuChip(clock, { ev, skip, pcm, ram, mmc5 = false }) {
 // starts the counter over (chips/fds.js); another value is not the
 // language's (skipped).
 const FDS_MOD_OF = [0, 1, 2, 4, "reset", -4, -2, -1]; // $28's codes as :lfo-wave's steps
-const FDS_MASTER_DB = [1, 2 / 3, 2 / 4, 2 / 5].map((v) => 20 * Math.log10(v));
+const FDS_MASTER_DB = [1, 2 / 3, 2 / 4, 2 / 5].map(gainDb);
 export function fdsChip(clock, { ev, skip }) {
   const KEY = "FDS";
   const wave = new Uint8Array(64), table = new Array(32).fill(0);
@@ -308,7 +309,7 @@ export function fdsChip(clock, { ev, skip }) {
   const env = [0, 1].map(() => ({ gain: 0, speed: 0, up: false, off: true, at: 0 }));
   let on = false, gainNow = 0, pitchNow = null, velAt = -Infinity, pitchAt = -Infinity, modAt = -Infinity, burstFrom = null, waveNow = null;
   const level = () => (io && !waveHalt && pitch > 0 ? Math.min(32, env[0].gain) : 0);
-  const vel = (g) => velOfDb(20 * Math.log10(g / 32) + FDS_MASTER_DB[master]);
+  const vel = (g) => velOfDb(gainDb(g / 32) + FDS_MASTER_DB[master]);
   const pitchOfNow = () => pitchOf((clock * pitch) / 2 ** 22);
   const steps = () => waveOf([...wave], 63);
   const lfo = (t) => (!modHalt && modFreq && env[1].gain
@@ -445,7 +446,7 @@ function levelKeyed(ev, key, kindOf, jumpUp) {
 function vrc6Chip(clock, { ev }) {
   const r = new Uint8Array(12); // (high nibble − 9) × 4 + the low two bits
   const keyed = [0, 1, 2].map((c) => levelKeyed(ev, c < 2 ? `VRC6 SQ${c + 1}` : "VRC6 saw", "psg", c < 2 ? 4 : 16));
-  const velOf = (v, full) => (v > 0 ? velOfDb(20 * Math.log10(v / full)) : 0);
+  const velOf = (v, full) => (v > 0 ? velOfDb(gainDb(v / full)) : 0);
   const stateOf = (c) => {
     const ctl = r[4 * c], hi = r[4 * c + 2];
     const period = ((hi & 15) << 8) | r[4 * c + 1];
@@ -497,7 +498,7 @@ function n163Chip(clock, { ev, skip }) {
     const level = ram[b + 7] & 15;
     const hz = (clock * f) / (15 * 65536 * len * count());
     if (!level || !f || hz > TONE_MAX_HZ) return null;
-    return { level, vel: velOfDb(20 * Math.log10(level / 15)), pitch: pitchOf(hz), wave: waveOfCh(b) };
+    return { level, vel: velOfDb(gainDb(level / 15)), pitch: pitchOf(hz), wave: waveOfCh(b) };
   };
   const syncAll = (t) => { for (let i = 0; i < 8; i++) keyed[i].sync(t, stateOf(i)); waveDirty = false; };
   return {

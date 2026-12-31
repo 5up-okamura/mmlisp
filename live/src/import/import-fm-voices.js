@@ -5,6 +5,7 @@
 // is unit-testable from node.
 
 import { fmCarrierOpsForAlg } from "../machine/chips/opn-regs.js";
+import { opnFm } from "../machine/chips/opn-fm.js";
 
 function readDmpU8(bytes, cursor) {
   if (cursor.i >= bytes.length) throw new Error('Unexpected end of DMP data');
@@ -662,7 +663,7 @@ function voiceShape({ alg, fb, ops }) {
   const falls = main.sl > 0 && main.dr > 0;
   const mods = ops.filter((_, i) => !car.includes(i));
   // A modulator's index: its level (0.75 dB a TL step) by its multiple.
-  const index = mods.reduce((s, o) => s + 10 ** ((-o.tl * 0.75) / 20) * Math.max(0.5, o.ml), 0) + (fb / 7) * 0.5;
+  const index = mods.reduce((s, o) => s + 10 ** ((-o.tl * opnFm.level.stepDb) / 20) * Math.max(0.5, o.ml), 0) + (fb / 7) * 0.5;
   return { attack: main.ar / 31, holds: falls ? 1 - main.sl / 15 : main.sr > 8 ? 0 : 1, fall: falls ? main.dr / 31 : 0, bright: Math.min(1, index / 2) };
 }
 const wordsAsVoice = (w) => ({ alg: w.get("FM_ALG"), fb: w.get("FM_FB"), ops: [1, 2, 3, 4].map((n) => ({

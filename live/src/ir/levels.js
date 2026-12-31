@@ -92,6 +92,15 @@ export function faderSteps(v, stepDb) {
 export const velDb = (vel) => -velSteps(vel, 1);
 export const faderDb = (v) => (v <= 0 ? -Infinity : -faderSteps(v, 1));
 
+/** A gain as dB. */
+export const gainDb = (g) => 20 * Math.log10(g);
+// The inverses, unrounded and unclamped: the velocity and the fader that play
+// a level `db` (0 full, negative below) — what an import reads a chip's level
+// into; velFineOfDb the velocity as a note holds it (velFine).
+export const velOfDb = (db) => 15 + db / VEL_DB_PER_STEP;
+export const faderOfDb = (db) => VOL_UNITY + db / VOL_STEP_DB;
+export const velFineOfDb = (db) => velFine(velOfDb(db));
+
 /**
  * The one level composition (language.md §6), for a part whose `level` is a
  * dB ladder (chips/parts.js): vel scaled by `k` sixteenths, plus each fader,
