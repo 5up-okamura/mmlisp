@@ -3400,10 +3400,11 @@ def-wave's name, and `+ - * /` over them and numbers, taken step by step
 whose memory is 64 steps: an expression over a 64-step wave is 64 steps,
 a 32-step one in it each step held twice (never interpolated); played on a
 32-step chip (the SCC, the HuC6280) every other step sounds, with
-`W_TARGET`. A written value outside −128..127 or a count other than 32 or
-64 is `E_WAVE_VALUE`, as is a def-wave made of itself; what
-an expression computes is rounded and kept in range, as the chip's register
-keeps it. Another key is `E_WAVE_PARAM`. A channel plays a
+`W_TARGET`. A value outside −128..127, written or computed
+(`(* saw 3)`), is held at the range's end, as the chip's register keeps it,
+and said (`W_WAVE_VALUE`); what an expression computes is rounded. A count
+other than 32 or 64 is `E_WAVE_VALUE`, as is a def-wave made of itself.
+Another key is `E_WAVE_PARAM`. A channel plays a
 square until its track names a wave; the wave is written to the channel's
 memory where it is named, so a switch is heard from the next sample on. The
 pitch is the chip's 12-bit period (3.58 MHz / 32 / (n + 1)), and every pitch

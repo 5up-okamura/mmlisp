@@ -1426,6 +1426,13 @@ async function main() {
       src: '(def-score :target pc88)\n(pcm2 kick c)\n(rhythm1 kick c)',
       expected: ["E_TARGET"],
     },
+    // A step out of range plays held at the range's end and is said, written
+    // or computed, in a def-wave or a track's :wave; one in range says nothing.
+    {
+      label: "a wave step out of range is held and said",
+      src: '(def-score :target msx)\n(def-wave wa :wave [0 0 0 300 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0])\n(def-wave wb :wave (* (saw -128..127) 3))\n(def-wave wc :wave (saw -128..127))\n(wave1 :wave wa c :wave wb c :wave (* wc 2) c :wave (* wc 0.5) c)',
+      expected: ["W_WAVE_VALUE", "W_WAVE_VALUE", "W_WAVE_VALUE"],
+    },
     {
       label: "wave expressions: what a def-wave and a track's :wave refuse",
       src: '(def-score :target msx)\n(def-val x 0 0..1)\n(def-wave wa :wave (+ wb 1))\n(def-wave wb :wave (+ wa 1))\n(def-wave wc :wave (* (sin -1..1) $x))\n(def-wave wd :wave (saw -128..127))\n(wave1 :wave (* wd $x) c)\n(sqr1 :wave wd c)',

@@ -66,12 +66,21 @@ export function emitVoice(td, tick, events, src, trackState = null, name = null,
 
 // A def-wave's `:wave`: a vector of its steps, or a wave expression
 // (waveExpr) — a curve, another def-wave, and `+ - * /` over them and numbers.
-// A written step out of range is an error; what an expression computes is
-// rounded and kept in range, as a register write keeps it. Every wave that
+// A step out of range, written or computed, is held at the range's end and
+// said (heldWaveSteps). Every wave that
 // reads is listed, in def order, as the IR's metadata.waves; `index` maps its
 // name to its place, and a track's anonymous wave (a `:wave` expression with
 // no $slot) is added to it as the track compiles (waveIndexOf).
 const WAVE_LEN = WAVE.len;
+// A wave's steps as the chip holds them: one out of range, written or
+// computed, is held at the range's end and said once (W_WAVE_VALUE).
+export function heldWaveSteps(vals, diagnostics, src, trackName) {
+  const out = vals.map(Math.round).find((x) => x < WAVE.min || x > WAVE.max);
+  if (out !== undefined)
+    pushDiag(diagnostics, "warning", "W_WAVE_VALUE",
+      `a :wave value is ${WAVE.min}..${WAVE.max}: ${out} is held at ${out < WAVE.min ? WAVE.min : WAVE.max}`, src, trackName);
+  return waveSteps(vals);
+}
 export function resolveWaves(waveDefs, typedDefs, defs, paramDefs, diagnostics) {
   const read = new Map(); // name → steps, null when its def does not read
   const reading = new Set();
@@ -120,16 +129,14 @@ export function resolveWaves(waveDefs, typedDefs, defs, paramDefs, diagnostics) 
           return v?.kind === "scalar" ? Math.round(v.value) : 0;
         });
         if (!WAVE.lens.includes(vals.length)) { err(`:wave takes ${WAVE_LEN} values (or 64, the FDS's memory), not ${vals.length}`, nodeSrc(at)); continue; }
-        const out = vals.find((x) => x < WAVE.min || x > WAVE.max);
-        if (out !== undefined) { err(`a :wave value is ${WAVE.min}..${WAVE.max}, not ${out}`, nodeSrc(at)); continue; }
-        data = vals;
+        data = heldWaveSteps(vals, diagnostics, nodeSrc(at), null);
         continue;
       }
       const e = expanded(at);
       const r = e && waveExpr(e, { waveOf: dataOf, diagnostics, trackName: null });
       if (!r) continue;
       if (r.tree) err("a def-wave is fixed data: a $value goes in a track's :wave", nodeSrc(at));
-      else data = waveSteps(waveData(r.data ?? r.n));
+      else data = heldWaveSteps(waveData(r.data ?? r.n), diagnostics, nodeSrc(at), null);
     }
     if (!data && !td.items.some((n) => atomValue(n) === ":wave")) err("def-wave needs :wave");
     return data;

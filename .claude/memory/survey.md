@@ -469,15 +469,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: Fold the compile-time half into evalNode: a def-wave name is a bound vector, a curve in a wave position is its one cycle; keep only the `$` tree (the IR player's run-time form) as waveExpr's.
 - Check: The def has both readers at once: a `[…]` element goes through evalValue (voices.js:117 — `[… (round 2.4)]` compiles), while the expression form refuses `(round 2.4)` and a `[…]` operand (probes).
 
-### lang-values 31 — A written :wave step out of range is an error; a computed one is clamped; an FM value is clamped unsaid [convenience]
-
-- Where: live/src/lang/compile/voices.js:122-123 (E_WAVE_VALUE) vs :130 (waveSteps rounds and clamps) vs :330 (def-fm: Math.round, no check)
-- Rule: A value past a word's range is kept in range (as a register write keeps it).
-- Exception: `[… 300 …]` in a def-wave errors; `(+ (sin -128..127) 100)` clamps silently; `(def-fm v :alg 9 :tl1 300)` and inline `:alg 9` are clean (probes); only `:key` outside 0..127 is E_VOICE_VALUE.
-- Evidence: voices.js:68-69 comment 'A written step out of range is an error; what an expression computes is rounded and kept in range'.
-- Proposal: One rule for all three (clamp, or say) — the owner picks which; today a composer cannot guess which def complains.
-- Check: Documented at language.md:3190-3193. There is a fourth behaviour in the same def: `(def-fm v :vel1 2)` is E_VOICE_VALUE. For `:tl1 300` and `:alg 9` I confirmed only that the compile is clean, not where they are clamped.
-
 ### lang-values 33 — Def names: duplicates silent [copy ✗]
 
 - Where: live/src/lang/compile/defs.js (`defName`: the one name check of def, def-fm, def-pcm, def-wave, def-se; def-val has its own, `E_DEFVAL_NAME`)

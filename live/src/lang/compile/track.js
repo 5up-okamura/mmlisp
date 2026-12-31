@@ -2,7 +2,7 @@
 // at a time, with its tuplets.
 
 import { VEL_FINE } from "../../ir/levels.js";
-import { waveSteps, waveData } from "../../ir/ranges.js";
+import { waveData } from "../../ir/ranges.js";
 import { wordOf, isPcmPoint } from "../../ir/words.js";
 import { compileTimeScalar, makeEvalCtx, readConstNumber, readCount, buildTempoSweep, wordSweep, isConstNumberNode, enterTrackSeeds, writeTrackSeed } from "./curves.js";
 import { pushDiag, nodeSrc, atomValue, parseNumberLike, describeNodeToken, pushUnknownDiag } from "./diag.js";
@@ -14,7 +14,7 @@ import { SAMPLE_MODES, SAMPLE_MODE_ERROR } from "../../machine/chips/parts.js";
 import { makeShuffle, emitCsmRateEvent, noteUserPitchWrites, resolveShuffleTicks, editableContext, emitEditableNote, emitCsmRateNoteHz, shufflePasses, shuffleLoopWarning, dropLoopBreaks, connectAcrossJump, restoreConnectionState, connectionState, emitEchoReplay, emitEvalNote, csmPitchToHz } from "./notes.js";
 import { readTapArgs, resolveTaps, tapWordOf } from "./taps.js";
 import { warnEnvLevel, readValue, valueCtx, writeSnap, writeLfoTable, writePcmPoint, writeParam, semiAsPitch } from "./params.js";
-import { emitWave, waveExpr, waveLeaf, warnWaveLen, waveIndexOf, emitVoice } from "./voices.js";
+import { emitWave, waveExpr, waveLeaf, warnWaveLen, waveIndexOf, heldWaveSteps, emitVoice } from "./voices.js";
 import { makeEnv, evalScalarValue, lookupBound, readsSlot, evalLet, evalFor, evalIf } from "../mmlisp-eval.js";
 import { movingValue, startMoving, writeNumber, setOctave, loopOverWords, keyOnElements, startWriting, addWriting, holdsVector, endWriting, isOwnWord, takeLength, gateKind, isMoving, REFUSED } from "./per-note.js";
 import { ALL_CHANNEL_NAMES } from "../../machine/targets.js";
@@ -621,7 +621,7 @@ export function compileChannelBody(
               if (steps) warnWaveLen(trackState, ":wave", steps, nodeSrc(valueNode), diagnostics, trackName);
               const args = r.tree || op
                 ? { target: "WAVE", expr: waveLeaf(r) }
-                : { target: "WAVE", value: waveIndexOf(trackState.waves, `${trackState.head}@${valueNode.line}:${valueNode.column}`, waveSteps(waveData(r.data ?? r.n))) };
+                : { target: "WAVE", value: waveIndexOf(trackState.waves, `${trackState.head}@${valueNode.line}:${valueNode.column}`, heldWaveSteps(waveData(r.data ?? r.n), diagnostics, nodeSrc(valueNode), trackName)) };
               events.push({ tick: trackState.tick, cmd: op === "+" ? "PARAM_ADD" : op === "*" ? "PARAM_MUL" : "PARAM_SET", args, src: nodeSrc(node) });
               break;
             }
