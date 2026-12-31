@@ -907,14 +907,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: driver.md §10.2: 'the drop saves its 2 stream bytes and the 68000's walk of the entry against the shadow'. Gate voice-repeat: same registers in the same frames with each switch on and off. This is the model case the user named (language-open.md, `:voice` vector).
 - Proposal: Keep both, with their conservative conditions.
 
-### driver 15 — mmb-voices.js restates the FM words table and the driver's power-on state [copy]
-
-- Where: live/src/driver/mmb-voices.js:21-34, :37-48, :51-59, :65-85;  live/src/ir/fm-words.js:27-52;  live/src/lang/voice-hoist.js:50-54
-- Rule: An FM word's field, range and init are fm-words.js's (its header says the compiler, ranges, editor and parts all read it).
-- Exception: targetToField hand-maps word to field (FM_SR→d2r, FM_KS→rs, FM_ML→mul), makeShadow hand-writes the inits (alg 7, ar 31, rr 15, mul 1), applyToShadow masks each field after clampForTarget already clamped it. VOICE_TARGETS exists twice with different members (voice-hoist.js includes FM_AMS and FM_FMS, mmb-voices.js does not).
-- Evidence: Every value matches fm-words' `field`, `init`, `min`, `max` columns. makeShadow's own comment: 'matches drv-player _makeFmChannel + _emitInitWrites'.
-- Proposal: Derive the field map, the shadow and the family lists from FM_CHANNEL_WORDS / FM_OP_WORDS. Name the two voice sets for what they are (the entry's registers; what moves with a voice) and build both from the table.
-
 ### driver 17 — A PCM point's limit and conversion are in four places [copy]
 
 - Where: live/src/driver/export-mmb.js:57-62, :437-440, :1243-1245;  live/src/player/ir-player-shared.js:13-14, :81;  live/src/player/ir-player-samples.js:171-172;  live/src/driver/pcm-voices.js:240;  live/src/ir/ranges.js:74-82;  live/src/lang/compile/keywords.js:107;  live/src/driver/mmb.js:240

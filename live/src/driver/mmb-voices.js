@@ -12,76 +12,46 @@
 // terms. The ab-compare gate (ir-player vs drv-player) is the safety net.
 // ---------------------------------------------------------------------------
 
-import { encode30, encode60, encode80 } from "../machine/chips/opn-regs.js";
+import { encode30, encode60, encode80, encodeB0 } from "../machine/chips/opn-regs.js";
+import { opnFm } from "../machine/chips/opn-fm.js";
 import { clampForTarget } from "../ir/words.js";
+import { FM_CHANNEL_WORDS, opWords } from "../ir/fm-words.js";
 
-// The mandatory targets that mark a same-tick PARAM_SET run as a full voice:
-// AR/DR/SR/RR/SL/TL/KS/ML/DT × 4 ops + ALG + FB (38). SSG/AMEN are optional
-// (they default to 0 and are folded from the shadow when absent).
-const CORE_FAMILIES = [
-  "FM_AR", "FM_DR", "FM_SR", "FM_RR", "FM_SL", "FM_TL", "FM_KS", "FM_ML", "FM_DT",
+// A voice entry's words, from the FM words' table (ir/fm-words.js): the OPN
+// part's operator words that are a register's (not the velocity sensitivity,
+// which is composed into the level) and the channel's $B0 pair. Each is
+// { word, op?, field, init }: the shadow's field and the value the driver
+// powers on with.
+const ENTRY_WORDS = [
+  ...opWords().filter((w) => opnFm.words(w.word) && !w.level),
+  ...FM_CHANNEL_WORDS.filter((w) => w.reg === "alg"),
 ];
-const CORE_TARGETS = new Set();
-for (const fam of CORE_FAMILIES) for (let op = 1; op <= 4; op++) CORE_TARGETS.add(`${fam}${op}`);
-CORE_TARGETS.add("FM_ALG");
-CORE_TARGETS.add("FM_FB");
+const ENTRY_WORD_OF = new Map(ENTRY_WORDS.map((w) => [w.word, w]));
 
-// Every op/ALG/FB target that belongs to a voice (folded into the entry and
-// dropped from the stream when a burst coalesces). SSG/AMEN included. Exported
-// because "does this event disturb the voiced register state?" is the question
-// the loop-invariant VOICE_SET hoist in export-mmb.js has to answer.
-export const VOICE_TARGETS = new Set(CORE_TARGETS);
-for (const fam of ["FM_SSG", "FM_AMEN"]) for (let op = 1; op <= 4; op++) VOICE_TARGETS.add(`${fam}${op}`);
+// Every target that belongs to a voice (folded into the entry and dropped
+// from the stream when a burst coalesces). Exported because "does this event
+// disturb the voiced register state?" is the question the loop-invariant
+// VOICE_SET hoist in export-mmb.js has to answer.
+export const VOICE_TARGETS = new Set(ENTRY_WORD_OF.keys());
 
-// target name → { op: 0..3, field } for op params; { voice: 'alg'|'fb' } otherwise.
-function targetToField(target) {
-  if (target === "FM_ALG") return { voice: "alg" };
-  if (target === "FM_FB") return { voice: "fb" };
-  const m = /^(FM_[A-Z]+)([1-4])$/.exec(target);
-  if (!m) return null;
-  const op = Number(m[2]) - 1;
-  const field = {
-    FM_TL: "tl", FM_AR: "ar", FM_DR: "dr", FM_SR: "d2r", FM_RR: "rr",
-    FM_SL: "sl", FM_KS: "rs", FM_ML: "mul", FM_DT: "dt", FM_SSG: "ssg", FM_AMEN: "amen",
-  }[m[1]];
-  return field ? { op, field } : null;
-}
+// The targets that mark a same-tick PARAM_SET run as a full voice: all of
+// them but SSG-EG and AM, which a run may leave out (folded from the shadow).
+const OPTIONAL = /^FM_(SSG|AMEN)[1-4]$/;
+const CORE_TARGETS = [...VOICE_TARGETS].filter((t) => !OPTIONAL.test(t));
 
-// Driver power-on op shadow (matches drv-player _makeFmChannel + _emitInitWrites).
+// The driver's power-on shadow: each word's init, under its field.
 function makeShadow() {
-  return {
-    alg: 7,
-    fb: 0,
-    ops: Array.from({ length: 4 }, () => ({
-      dt: 0, mul: 1, tl: 0, rs: 0, ar: 31, amen: 0, dr: 0, d2r: 0, sl: 0, rr: 15, ssg: 0,
-    })),
-  };
+  const sh = { ops: Array.from({ length: 4 }, () => ({})) };
+  for (const w of ENTRY_WORDS) (w.op ? sh.ops[w.op - 1] : sh)[w.field] = w.init;
+  return sh;
 }
 
-// Store a PARAM_SET value into the shadow. Clamp exactly as the exporter's
+// Store a PARAM_SET value into the shadow, clamped exactly as the exporter's
 // PARAM_SET path does (Math.round(clampForTarget(…))) so the entry matches the
-// bytes the burst would have written — e.g. FM_DT's range is -3..+3 (signed
-// detune), and encode30 maps it to the 3-bit sign-magnitude register field.
+// bytes the burst would have written.
 function applyToShadow(sh, target, value) {
-  const f = targetToField(target);
-  if (!f) return;
-  value = Math.round(clampForTarget(target, value));
-  if (f.voice === "alg") { sh.alg = value & 0x07; return; }
-  if (f.voice === "fb") { sh.fb = value & 0x07; return; }
-  const o = sh.ops[f.op];
-  switch (f.field) {
-    case "tl": o.tl = value < 0 ? 0 : value > 127 ? 127 : value; break;
-    case "ar": o.ar = value & 0x1f; break;
-    case "dr": o.dr = value & 0x1f; break;
-    case "d2r": o.d2r = value & 0x1f; break;
-    case "rr": o.rr = value & 0x0f; break;
-    case "sl": o.sl = value & 0x0f; break;
-    case "rs": o.rs = value & 0x03; break;
-    case "mul": o.mul = value & 0x0f; break;
-    case "dt": o.dt = value; break; // encode30 handles sign→register
-    case "ssg": o.ssg = value & 0x0f; break;
-    case "amen": o.amen = value & 0x01; break;
-  }
+  const w = ENTRY_WORD_OF.get(target);
+  (w.op ? sh.ops[w.op - 1] : sh)[w.field] = Math.round(clampForTarget(target, value));
 }
 
 // 29-byte entry in register-write order (mmb.md §11): $30/$40/$50/$60/$70/$80/$90
@@ -98,7 +68,7 @@ function entryFromShadow(sh) {
     b[20 + op] = encode80(o);
     b[24 + op] = o.ssg & 0x0f;
   }
-  b[28] = ((sh.fb & 0x07) << 3) | (sh.alg & 0x07); // $B0 (FB/ALG)
+  b[28] = encodeB0(sh); // $B0 (FB/ALG)
   return b;
 }
 
