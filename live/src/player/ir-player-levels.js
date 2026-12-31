@@ -23,7 +23,8 @@ import { KEYON, MACRO, LFO_TARGETS, LFO_WORDS, WORD_MACROS } from "./ir-player-s
 //   silence(when)       silenced (_silence: a mute, a muted track's note)
 //   fader(strip)        where a strip on it reads the score's fader (_volOf),
 //                       its own site when absent
-//   snap / setSnap(v)   its :snap mask read and kept (_snapWord)
+//   snapSite            the site whose :snap mask it snaps on, where not its
+//                       own (_snap)
 //   volFit(v)           its fader as it holds one, where not any value 0..31
 //   panUnits            its pan's steps a side, where a sweep counts them
 const step = (why) => why === "liveVel" || why === "liveVol";
@@ -37,8 +38,6 @@ export const VOICE_KINDS = {
     pitch: (p, n, at, when, { note, cents }) => p._writeFmNote(n, note, cents, when),
     pan: (p, n) => p._chRegs[n]?.pan ?? 0,
     setPan: (p, n, at, pan, when) => { p._chRegs[n].pan = pan; p._writes(p._fmEnc.pan(n, p._chRegs[n]), when); },
-    snap: (p, n) => p._chRegs[n].snap,
-    setSnap: (p, n, at, v) => { p._chRegs[n].snap = v; },
     silence: (p, n, at, when) => { if (!p._csmKeysCh3(n)) p._fmKey(n, 0, when); },
   },
   // An fm3 operator (driver.md §13.4): its own TL (the panel's hand only in
@@ -47,8 +46,7 @@ export const VOICE_KINDS = {
   fm3op: {
     level: (p, n, at, when, why) => { if (why !== "hand" || p._fm3Ops) p._writeFm3OpTl(n, when); },
     pitch: (p, n, at, when, { note, cents }) => p._writeFm3OpPitch(n, note, cents, when),
-    snap: (p) => p._chRegs[2].snap, // CH3's
-    setSnap: (p, n, at, v) => { p._chRegs[2].snap = v; },
+    snapSite: "fm:2", // its :snap mask is CH3's
     silence: (p, n, at, when) => {
       const bit = 0x10 << (n - 1);
       if (p._reg27 & 0x80) p._fm3CsmRelease(bit, when);
@@ -71,8 +69,6 @@ export const VOICE_KINDS = {
     pan: (p, n) => p._psgPan[n] ?? 0,
     setPan: (p, n, at, pan, when) => { p._psgPan[n] = pan; p._psgWrites(p._lane(n, (e, ch) => e.pan?.(ch, pan, when) ?? []), when); },
     panUnits: 15, // fifteenths of a side, as its driver steps it
-    snap: (p, n) => p._psgSnap[n],
-    setSnap: (p, n, at, v) => { p._psgSnap[n] = v; },
     silence: (p, n, at, when) => {
       p._psgKeyedUntil[n] = Math.min(p._psgKeyedUntil[n], when);
       p._psgSetAtt(n, p._psgOff(n), when);
@@ -96,8 +92,6 @@ export const VOICE_KINDS = {
   strk: {
     level: (p, n, at, when) => { for (const [voice, h] of p._chipPcm?.owner ?? []) if (h.ti === n) p._chipPcmWrite(voice, when); },
     pitch: (p, n, at, when, { cents }) => { for (const [voice, h] of p._chipPcm?.owner ?? []) if (h.ti === n) p._ptOffset(`voice:${voice}`, cents, when); },
-    snap: (p, n, at) => p._pt(`strk:${at}`).snap,
-    setSnap: (p, n, at, v) => { p._pt(`strk:${at}`).snap = v; },
     pan: (p, n) => p._trackPans?.get(n) ?? 0,
     setPan: (p, n, at, pan, when) => {
       (p._trackPans ??= new Map()).set(n, pan);
@@ -305,6 +299,7 @@ export const levelMethods = {
   //            note's onset; null where a :pitch / :snap write left the plain
   //            note + offset
   //   note     the note it is (a macro's step asks whether it still is)
+  //   snap     the site's sticky :snap mask (_snap), 0 = off
   //
   // A :pitch step sounds note + v cents, a :semi step note + v semitones,
   // each over the offset where additive (`:pitch+`, `:semi+`) and over 0
@@ -313,8 +308,14 @@ export const levelMethods = {
   // kind (_ptWrite).
   _pt(site) {
     let P = this._pitches.get(site);
-    if (!P) this._pitches.set(site, (P = { midi: 60, offset: 0, now: null, note: null }));
+    if (!P) this._pitches.set(site, (P = { midi: 60, offset: 0, now: null, note: null, snap: 0 }));
     return P;
+  },
+
+  // The pitch model that holds the :snap mask a site's notes pass through:
+  // its own, or its kind's (an fm3 operator's is CH3's).
+  _snap(site) {
+    return this._pt(VOICE_KINDS[site.slice(0, site.indexOf(":"))].snapSite ?? site);
   },
 
   // The pitch sounding: { note, cents }.

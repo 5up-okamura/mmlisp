@@ -161,7 +161,6 @@ export class IRPlayer {
     // model the worklet runs (src/driver/pcm-voices.js) — so this side only forwards
     // the score's events, in time order.
 
-    this._psgSnap = new Array(PSG_LANES).fill(0); // `:snap` mask per PSG ch
     this._levels = new Map(); // a voice's level, by its site ("fm:0", "fm3op:1", "psg:0" …): _lv
     this._pitches = new Map(); // a voice's pitch, by its site: _pt
     this._psgKeyedUntil = new Array(PSG_LANES).fill(0); // when the current note keys off
@@ -458,7 +457,6 @@ export class IRPlayer {
     this._reg27 = 0; // FM3 special / CSM mode
     this._fm3Ops = false;
     this._csmHold = false; // a rate rest stopped Timer A (driver.md §9)
-    this._psgSnap.fill(0);
     this._psgNoiseMode = 0b1_00;
     this._psgEnv.fill(-1);
     this._envShapeNow = -1;
@@ -1969,7 +1967,7 @@ export class IRPlayer {
   // `:snap` mask first; the cents ride on the snapped note (driver.md §8). An
   // FM3 operator's note snaps on CH3's mask.
   _writeFm3OpPitch(op, note, cents, when) {
-    this._writes(this._fmEnc.ch3OpPitch(op, snapNote(note, this._chRegs[2]?.snap ?? 0) + cents / 100), when);
+    this._writes(this._fmEnc.ch3OpPitch(op, snapNote(note, this._snap(`fm3op:${op}`).snap) + cents / 100), when);
   }
 
   // A channel's pitch. In CSM (driver.md §9) CH3's operators 1-3 read their
@@ -1978,7 +1976,7 @@ export class IRPlayer {
   // its own multiple, the formant the voice defines. The driver's
   // write_fm_pitch does the same.
   _writeFmNote(ch, note, cents, when) {
-    const midi = snapNote(note, this._chRegs[ch]?.snap ?? 0) + cents / 100;
+    const midi = snapNote(note, this._snap(`fm:${ch}`).snap) + cents / 100;
     if (ch === 2 && this._reg27 & 0x80) {
       for (let op = 1; op <= 4; op++) this._writes(this._fmEnc.ch3OpPitch(op, midi), when);
       return;
@@ -2979,7 +2977,7 @@ export class IRPlayer {
   // Set tone period for a PSG tone channel (ch 0-2): the note through the
   // channel's `:snap` mask, the cents on top (as _writeFmNote).
   _psgSetPitch(psgCh, note, cents, when) {
-    const midi = snapNote(note, this._psgSnap[psgCh] ?? 0) + cents / 100;
+    const midi = snapNote(note, this._snap(`psg:${psgCh}`).snap) + cents / 100;
     const hz = midiToHz(midi);
     // The period is the encoder's rule (chips/: period(hz, midi)).
     this._psgWrites(this._lane(psgCh, (e, ch) => e.tone(ch, e.period(hz, midi), when)), when);

@@ -31,7 +31,6 @@ export function buildChannelRegState(chIndex) {
     algorithm: 0,
     feedback: 0,
     pan: 0, // -1 (left) / 0 (center) / 1 (right), used for PAN macro
-    snap: 0, // `:snap` pitch-class mask (snapNote); 0 = off
     ams: 0, // LFO AM sensitivity 0-3 (0xB4 bits 5-4)
     fms: 0, // LFO FM sensitivity 0-7 (0xB4 bits 2-0)
     b4: 0xc0, // Cache of YM2612 B4 register (read-only on hardware; we cache to preserve bits)

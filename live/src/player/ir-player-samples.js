@@ -326,7 +326,7 @@ export const sampleMethods = {
   // its track's :snap mask as an FM channel's is, over its note.
   _hitCents(hit) {
     const { note, cents } = this._ptNow(this._pt(`voice:${hit.voice}`));
-    return 100 * (snapNote(note, this._pt(`strk:${hit.ti}`).snap ?? 0) - hit.midi) + cents;
+    return 100 * (snapNote(note, this._snap(`strk:${hit.ti}`).snap) - hit.midi) + cents;
   },
 
   // The ADPCM-B's Delta-N for a hit now: its note and its pitch move over

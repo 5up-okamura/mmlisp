@@ -85,13 +85,6 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 - Not checked: whether holding `:gate-ratio` at 1 harms anything (none seen); why `:seed` refuses a negative; `:shuffle` held at 99 would change the rhythm unsaid.
 - Proposal: hold `:gate-ratio` as `:vel` is, if nothing reads the error; decide `:shuffle` and `:seed` each on its reason.
 
-### lang-words M5 — A channel's :snap mask is kept in three places in the preview [copy]
-
-- Where: live/src/player/ir-player-words.js `_snapWord` — an FM channel's in `_chRegs[ch].snap`, a tone lane's in `_psgSnap[lane]`, a sample track's in its pitch model (`_pt("strk:N").snap`, added 2026-12-14 with :snap on a sample part that pitches)
-- Rule: one model for every pitched voice (ir-player-levels.js `_pt`).
-- Exception: the mask is read where each kind writes its pitch (`_writeFmNote`, the lane's, `_hitCents`), from its own store.
-- Proposal: the mask in `_pt(site)`, applied in `_ptNow` or `_ptWrite`, so each writer takes a snapped note. Not looked at: what reads `_chRegs[ch].snap` beside the note (the panel, a seek).
-
 ### lang-words M9 — :wave [a b] is refused where :voice [a b] switches waves note by note [unclear]
 
 - Where: live/src/ir/words.js (`:wave`'s `vector: false`), live/src/lang/compile/voices.js waveExpr

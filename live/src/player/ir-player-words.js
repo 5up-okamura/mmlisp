@@ -322,9 +322,9 @@ export const wordMethods = {
     if (!site) return null;
     const r = ev._route;
     return {
-      read: () => this._onVoice(site, "snap") ?? 0,
+      read: () => this._snap(site).snap,
       write: (v, t) => {
-        this._onVoice(site, "setSnap", Math.max(0, Math.min(0xfff, Math.round(Number(v) || 0))));
+        this._snap(site).snap = Math.max(0, Math.min(0xfff, Math.round(Number(v) || 0)));
         if (!(r.core === "psg" && this._isNoiseLane(r.lane))) this._ptOffset(site, null, t);
       },
     };
