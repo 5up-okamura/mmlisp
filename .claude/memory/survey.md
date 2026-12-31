@@ -843,14 +843,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: Lines 1919 and 2979 use `_handMaster() ??`, and lines 3278-3279 do not. Whether check:panel has this case was not looked at.
 - Proposal: Decide whether it is intent or an omission. To match the rule, replace with `_lvVol(L)` and `_handMaster() ?? _masterVol` (a change of behavior; confirm together with the same test on the DrvPlayer side).
 
-### player 26 — Leftovers (arguments, aliases, one-line wrappers) [history]
-
-- Where: ir-player-samples.js:448-449, 512-513, 750, 773, 780(`_chipPcmLevelAt(h, t)`, `_adpcmDeltaN(h, t)`, `_pcm8Step(h, t)`, `_hitCents(h, t)`: passed a t they do not take); ir-player.js:2116-2118(_expandLoops is a one-line wrapper), 1701(`trimmedEvents = events`), 142 and 454(`_pcmSample = [null, null, null]`: three voices written out), 153-160 and 204, 219-228(comments on state that is gone); ir-player-macros.js:32-33(a comment on a function that is gone)
-- Rule: Nothing unused is kept (CLAUDE.md "No legacy support").
-- Exception: Remnants of the shape before the restructuring.
-- Evidence: The lines above. Every one of the functions' definitions takes 1 argument.
-- Proposal: Remove them in one go as a cleanup that does not change the output.
-
 ### player 27 — An FM3 operator note at master 0: the preview keys nothing, the driver keys [unclear]
 
 - Where: live/src/player/ir-player.js (`keys = !_fmNoteSilent(ch, when)`, an operator note's too);  live/src/driver/drv-player.js (the note-on's `fm3op` branch: `_fm3KeyOp(fm3op, true)` with no test; `_keyOn` alone holds the hard mute);  drv/68k/mmlispseq.c note_on

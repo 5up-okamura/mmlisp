@@ -19,11 +19,11 @@ import { join } from "node:path";
 import { compileMMLisp } from "../../live/src/lang/mmlisp2ir.js";
 import { hoistVoiceChanges, VOICE_TARGETS } from "../../live/src/lang/voice-hoist.js";
 import { targetProfile } from "../../live/src/machine/targets.js";
-import { IRPlayer } from "../../live/src/player/ir-player.js";
+import { expandLoops } from "../../live/src/ir/timing.js";
 
 // The channels the pass moves: the driver's machine's FM ones, as the compiler hands them.
 const FM_HEADS = targetProfile("md").headsOfKind("fm");
-const expand = (events) => new IRPlayer(() => {})._expandLoops(events);
+const expand = expandLoops;
 const onsets = (events) => expand(events).filter((e) => e.cmd === "NOTE_ON" || e.cmd === "PCM_NOTE_ON")
   .map((e) => `${e.tick}:${e.args.pitch}`).join(" ");
 

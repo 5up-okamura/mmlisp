@@ -450,7 +450,7 @@ function resolveLayerNotes(layers, drop) {
 
 // Turn a counted backward jump — `(go label N)` -> JUMP { to, repeat } — plus
 // its `#label` MARKER into the same LOOP_BEGIN/LOOP_END pair that `(x N …)`
-// emits, so the loader's `_expandLoops` (nesting, count, (break)) handles both.
+// emits, so `expandLoops` (ir/timing.js: nesting, count, (break)) handles both.
 // Runs on a track's merged events, so the label and the `go` may come from
 // different `(fmN …)` forms (mucom multi-line loops). Count-less JUMPs (infinite
 // `(go label)` / `#loop`) are left untouched for the track-level loop.

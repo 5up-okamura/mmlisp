@@ -406,7 +406,7 @@ export const sampleMethods = {
   // A DDA hit: its attenuation on the part's ladder.
   _ddaWrite(h, t, force) {
     if (h.dumped || t >= h.end) return;
-    const att = levelSteps(this._routes.get(h.ti).part.level, this._ddaLevel(h, t));
+    const att = levelSteps(this._routes.get(h.ti).part.level, this._ddaLevel(h));
     if (att !== h.att || force) { h.att = att; for (const [p, a, d] of this._ddaEncoder().level(h.dda, att)) this._write(p, a, d, t); }
   },
 
@@ -468,8 +468,8 @@ export const sampleMethods = {
         // A shot ends where its range does at the pitch it keys at.
         const shotLen = ((stop - start + 1) * UNIT_FRAMES) / playHz(enc.deltaN(entry.rate * ratio));
         this._chipPcmHit("adpcm", ev, when, mode === "shot" || !mode ? when + shotLen : Infinity, { rate: entry.rate, midi }, (t, h) => {
-          h.level = adpcmLevel(this._routes.get(h.ti).part.level, this._chipPcmLevelAt(h, t));
-          h.deltaN = this._adpcmDeltaN(h, t);
+          h.level = adpcmLevel(this._routes.get(h.ti).part.level, this._chipPcmLevelAt(h));
+          h.deltaN = this._adpcmDeltaN(h);
           for (const [p, a, d] of enc.note({ start, stop }, h.deltaN, h.level, this._panOf(`strk:${ti}`), mode === "loop")) this._write(p, a, d, t);
         }, (t, h, how) => {
           // (a voice nothing holds is stopped too)
@@ -532,8 +532,8 @@ export const sampleMethods = {
         const shotEnd = when + (end - start) / perSec;
         this._chipPcmHit(key, ev, when, mode === "shot" || !mode ? shotEnd : Infinity,
           { rate: entry.rate, midi, pcm8: voice }, (t, h) => {
-            h.gain = pcm8Gain(this._chipPcmLevelAt(h, t));
-            h.step = this._pcm8Step(h, t);
+            h.gain = pcm8Gain(this._chipPcmLevelAt(h));
+            h.step = this._pcm8Step(h);
             this._pcm8Ev(t, { kind: "on", voice, sample: ev.args.sample, gain: h.gain, step: h.step,
               start, end, loopStart, loopEnd, mode: mode ?? "shot" });
           }, (t, h, { cut, shot }) => {
@@ -612,7 +612,7 @@ export const sampleMethods = {
         };
         const off = when + total / DDA_RATE;
         this._chipPcmHit(key, ev, when, off, { dda: ch, bytes, total, sent: 0 }, (t, h) => {
-          h.att = levelSteps(ev._route.part.level, this._ddaLevel(h, t));
+          h.att = levelSteps(ev._route.part.level, this._ddaLevel(h));
           write([...enc.pan(ch, this._panOf(`strk:${ti}`)), ...enc.level(ch, h.att)], t);
         }, (t, h, { shot }) => {
           if (!h || h.dumped || shot) return;
@@ -769,8 +769,8 @@ export const sampleMethods = {
   },
 
   // A DDA hit's level terms: vel + vol + master (levelSteps).
-  _ddaLevel(h, t) {
-    const lv = this._chipPcmLevelAt(h, t);
+  _ddaLevel(h) {
+    const lv = this._chipPcmLevelAt(h);
     return { vel: lv.vel, faders: [lv.vol, lv.master] };
   },
 
@@ -793,7 +793,7 @@ export const sampleMethods = {
         const midi = pitchToMidi(ev.args?.pitch ?? "c4");
         const sec = part.soundSec?.[sound] ?? ROM_SOUND_SEC[sound];
         this._chipPcmHit(sound, ev, when, when + sec, { midi, tune: !!enc.tune }, (t, h) => {
-          const lv = this._chipPcmLevelAt(h, t);
+          const lv = this._chipPcmLevelAt(h);
           h.pan = this._panOf(`strk:${ti}`); // (as it is at this key: a retrigger's after a pan macro's step)
           // A hit at :vol 0 is silence: it takes the sound from an earlier one.
           const silent = lv.vol <= 0 || lv.master <= 0;
@@ -801,7 +801,7 @@ export const sampleMethods = {
           h.dumped = silent;
           h.att = rhythmAtt(part.level, lv);
           h.il = top - Math.min(top, h.att);
-          h.tuned = midi + this._hitCents(h, t) / 100;
+          h.tuned = midi + this._hitCents(h) / 100;
           const writes = silent ? enc.dump(sound, t) : enc.hit(sound, h.il, h.pan, t, h.tuned);
           for (const [p, a, d] of writes) this._write(p, a, d, t);
         }, (t, h, { cut }) => {

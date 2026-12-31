@@ -29,8 +29,6 @@ export function macroHasRelease(spec) {
 }
 
 export const macroMethods = {
-  // A glide ended by its target's next write before it ran its length.
-  // `endTick`: the sweep's end, when the dispatch has resolved it already.
   // Resolve a NOTE_ON `step` spec ({ unit, value }) to seconds per step.
   // Absent → one frame (1/60 s), the default :step.
   _stepSecs(stepSpec) {

@@ -21,6 +21,7 @@ import { midiToHz, pitchToMidi } from "../ir/pitch.js";
 import { velK, velKRole, VEL_K_AUTO, levelSteps, levelGain, VOL_UNITY } from "../ir/levels.js";
 import { isSongWord } from "../ir/words.js";
 import { buildChannelRegState, fmCarrierOpsForAlg } from "../machine/chips/opn-regs.js";
+import { PCM_VOICES } from "../driver/slot-builder.js";
 import { KEY_OFF_LEAD_SECS, KEY_ORDER_EPS_SECS, HOLD_FRAMES, expandLoops, trackFlow, tempoMap } from "../ir/timing.js";
 import { toneLaneOf, targetProfile, notYet } from "../machine/targets.js";
 import { sweepFrameAsWritten, bpmToTickIncrement, tickIncrementToBpm } from "../driver/mmb.js";
@@ -139,7 +140,7 @@ export class IRPlayer {
     this._chRegs = Array.from({ length: FM_CHANNELS }, (_, i) => buildChannelRegState(i));
     // The sample each PCM voice last played: a PCM part's voice, as _chRegs
     // holds an FM channel's (what the live keys play on a selected part).
-    this._pcmSample = [null, null, null];
+    this._pcmSample = new Array(PCM_VOICES).fill(null);
 
     // Global YM2612 state
     this._lfoRate = 0; // 0 = off, 1-8 = rate index
@@ -153,15 +154,9 @@ export class IRPlayer {
     // the score's events, in time order.
 
     this._psgSnap = new Array(PSG_LANES).fill(0); // `:snap` mask per PSG ch
-    // A NOTE_PITCH sweep is scheduled whole at dispatch, leaving the pitch
-    // offsets above at its END value. A glide sweep is emitted just before its
-    // note's NOTE_ON (same tick), so that note must start from the sweep's
-    // FIRST value instead — else its onset write lands on the target pitch for
-    // a frame before the slide begins. Keyed "fm:ch" / "psg:ch" / "op:n".
     this._levels = new Map(); // a voice's level, by its site ("fm:0", "fm3op:1", "psg:0" …): _lv
     this._pitches = new Map(); // a voice's pitch, by its site: _pt
     this._psgKeyedUntil = new Array(PSG_LANES).fill(0); // when the current note keys off
-    // Whether each PSG ch is currently sounding a note (att under its off). A PSG channel
     // drones whenever its attenuation is non-silent, regardless of frequency, so
     // master/vol recomputes must NOT re-write a non-silent att to an idle channel
     // (that would un-silence it into a tone). Updated on every _psgSetAtt.
@@ -197,8 +192,6 @@ export class IRPlayer {
     this._ssgMixBase = new Array(PSG_LANES).fill(null);
     this._noiseRateBase = null;
 
-    // FM vol sweep state (same approach as PSG: store state, sample at NOTE_ON time)
-
     // Mute / solo state keyed by track index (a track == one sounding channel,
     // e.g. fm3-1, pcm1). Solo overrides mute: when any track is soloed, only
     // soloed tracks sound.
@@ -212,16 +205,11 @@ export class IRPlayer {
     this._slots = new Map(); // a sweep's slot (_slotKey) → its sweep (_resetRunState)
     this._panelWrite = false; // the panel's own write, which no hand stops
 
-    // Channels holding a note until triggerKeyOff() (`:len 0` or `:gate 0`):
-    // channel id → the track that keyed it.
-
     // FM3 independent-operator mode: each fm3-1..fm3-4 track keys a single
     // operator of channel 3 via the shared 0x28 key register (see
     // _fm3Edge).
     this._resetFm3();
 
-    // Per FM channel: a full-gate note has run up to the next note and left its
-    // key-off for that note's dispatch to write (driver: `pendingOff`).
     this._open = []; // per track: its open note — its gate not yet closed (_openNote)
 
     // Key-on operator mask per channel (default 0xf0 = all 4 ops on)
@@ -448,7 +436,7 @@ export class IRPlayer {
     // the score reloaded, starts from the track's own again.
     this._pcm8State = this._ddaState = this._dpcmState = null;
     this._chRegs = Array.from({ length: FM_CHANNELS }, (_, i) => buildChannelRegState(i));
-    this._pcmSample = [null, null, null];
+    this._pcmSample = new Array(PCM_VOICES).fill(null);
     this._lfoRate = 0;
     this._opmLfo = { freq: 0, pmd: 0, amd: 0, wave: 0 };
     this._masterVol = VOL_UNITY;
@@ -499,7 +487,7 @@ export class IRPlayer {
     const tr = this._tracks?.[trackIndex];
     if (tr) return tr.events;
     const evs = this._ir?.tracks?.[trackIndex]?.events;
-    return evs ? this._expandLoops(evs) : [];
+    return evs ? expandLoops(evs) : [];
   }
 
   /**
@@ -1694,14 +1682,13 @@ export class IRPlayer {
       // tick — a leading :tempo, :lfo-rate, voice or level — ran once and is
       // not replayed, as the driver resumes at the label's stream offset
       // (export-mmb MARKER). A track with no loop ends.
-      const trimmedEvents = events;
       const jumpTick = flow.loop ? flow.loop.toTick : -1;
       const loopStartTick = flow.loop ? flow.loop.fromTick : 0;
       const loopStartIndex = loopHead ? events.indexOf(loopHead) : 0;
 
       const lastTick =
-        trimmedEvents.length > 0
-          ? trimmedEvents[trimmedEvents.length - 1].tick
+        events.length > 0
+          ? events[events.length - 1].tick
           : 0;
       const loopDuration =
         jumpTick >= 0
@@ -1709,12 +1696,12 @@ export class IRPlayer {
           : Math.max(1, lastTick + 1);
 
       return {
-        events: trimmedEvents,
+        events: events,
         // Where the track's last note or rest runs out.
-        endTick: trimmedEvents.reduce((m, e) => Math.max(m, e.tick + (Number(e.args?.length) || 0)), 0),
+        endTick: events.reduce((m, e) => Math.max(m, e.tick + (Number(e.args?.length) || 0)), 0),
         // Where its tempo changes sit, for lengths spanning one (_timeAfterTicks).
-        tempoIdx: trimmedEvents.flatMap((e, i) => (e.cmd === "TEMPO_SET" && e.tick > 0 ? [i] : [])),
-        tempoCut: trimmedEvents.flatMap((e, i) =>
+        tempoIdx: events.flatMap((e, i) => (e.cmd === "TEMPO_SET" && e.tick > 0 ? [i] : [])),
+        tempoCut: events.flatMap((e, i) =>
           (e.cmd === "TEMPO_SET" || e.cmd === "TEMPO_SWEEP") && e.tick > 0 ? [i] : []),
         loopDuration,
         loopStartTick,
@@ -2103,10 +2090,6 @@ export class IRPlayer {
     }
     for (let frame = 0; frame < runFrames; frame++)
       this._fmWrites(this._fmEnc.timerA(Math.max(0, Math.min(1023, sweepFrameAsWritten(curve, ev.args?.params, taFrom, taTo, frames, false, frame)))), when + frame / 60);
-  }
-
-  _expandLoops(events) {
-    return expandLoops(events);
   }
 
   // `:target midi`'s levels as the score writes them, for the panel: a
