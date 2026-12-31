@@ -47,8 +47,7 @@ import * as pcePsg from "../machine/chips/huc6280.js";
 import { shapeOf, wave32, envelopeOf, WAVETABLE_SET, fdsAsPce, pceAsFds, pceFmsOf, fdsFreqAsPce, pceFreqAsFds, fdsCounter } from "./wave-port.js";
 import { pitchToMidi } from "../ir/pitch.js";
 import { trackFlow } from "../ir/timing.js";
-import { bankedEngineImage } from "../driver/engine-banked-images.js";
-import { PCM_BANK_DATA } from "../driver/pcm-model.js";
+import { blobFitFrames } from "../driver/pcm-model.js";
 import { velDb, faderSteps } from "../ir/levels.js";
 import { isSongWord } from "../ir/words.js";
 import { waveformOf, carrierOctave, carrierMultiple, soundOf, FM_ROLE_SOUND, opnAs2op, ROLES, ROM_OF_WAVE, voiceTable, onOpll, romOn4op, romForRole, roleOf, opllDefAs4op, FM_ROLES_SET, OPLL_VIB_FMS, OPLL_AM_AMS, OPLL_LFO_RATE } from "./voice-port.js";
@@ -899,7 +898,6 @@ export function portScore(text, toName, { rows = {}, imports = null, header = tr
 // VGM imported onto md is (import-vgm.js). Another machine plays it whole (an
 // X68000's PCM8: Asuka 120%'s three-second phrases), so without this the
 // bank refused the score and no sample played.
-const BLOB_MAX = PCM_BANK_DATA; // a baked blob's bytes: a bank's data
 function fitBank(out, imports) {
   if (!/\(def-pcm\b/.test(out.text)) return out;
   let ir;
@@ -913,9 +911,6 @@ function fitBank(out, imports) {
         lowest.set(e.args.sample, Math.min(lowest.get(e.args.sample) ?? Infinity, e.args.baseRate * (e.args.rate || 1)));
   if (!lowest.size) return out;
   const voices = Math.max(1, Math.min(3, Number(ir.metadata?.pcmVoices) || 1));
-  // A blob past one bank means a library past one bank, which the export
-  // bakes multi-bank: the banked engine's rate is the one a blob must fit at.
-  const engineHz = bankedEngineImage(voices, 60).rateHz;
   const cut = [];
   // A def of its own :rate and :frames, on one line as the imports write
   // it, with no range or loop point the shorter frames could leave behind.
@@ -923,7 +918,7 @@ function fitBank(out, imports) {
     const hz = lowest.get(name);
     const rate = Number((before + after).match(/:rate\s+([\d.]+)/)?.[1]);
     if (!hz || !rate || /:(pcm|loop)-(start|end|len)\b/.test(before + after)) return whole;
-    const most = Math.floor(((BLOB_MAX - 16) * hz) / engineHz);
+    const most = blobFitFrames(hz, voices);
     if (Number(frames) <= most) return whole;
     cut.push(name);
     return `(def-pcm ${name}${before}:frames ${most}${after}`;

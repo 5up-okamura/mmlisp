@@ -1,4 +1,3 @@
-import { bankedEngineImage } from "./engine-banked-images.js";
 // ---------------------------------------------------------------------------
 // MMB v0.5 export
 //
@@ -58,7 +57,7 @@ import {
   SWEEP_SLOTS,
   TABLE_ENTRIES,
 } from "./mmb.js";
-import { PCM_BANK_SIZE, PCM_BANK_DATA, PCM_IMAGE_MAX, parsePcmBank, pcmPointBytes, sampleEntryAt } from "./pcm-model.js";
+import { PCM_BANK_SIZE, PCM_BANK_DATA, PCM_IMAGE_MAX, parsePcmBank, pcmPointBytes, sampleEntryAt, pcmEngineImage } from "./pcm-model.js";
 import { pitchToMidi, timerAOf } from "../ir/pitch.js";
 import { targetProfile } from "../machine/targets.js";
 import { LOOP_COUNT_MAX } from "../ir/ranges.js";
@@ -319,7 +318,7 @@ function scoreBank(ir, opts, frameHz, multibank = !!opts.multibank, auto = false
   // the compiler states it, otherwise the highest pcmN channel it uses — and
   // the bank is baked at that image's rate.
   const pcmVoices = scorePcmVoices(ir);
-  const rateHz = (multibank ? bankedEngineImage(Math.max(1, pcmVoices), frameHz) : engineImage(pcmVoices, frameHz)).rateHz;
+  const rateHz = pcmEngineImage(multibank, pcmVoices, frameHz).rateHz;
   // The single-bank bake below overflowed and came back here as multi-bank:
   // say so, and at what rate — a one-voice song drops from 14.4 to 10.1 kHz.
   if (auto)

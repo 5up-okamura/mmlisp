@@ -1,4 +1,3 @@
-import { bankedEngineImage } from "./src/driver/engine-banked-images.js";
 /**
  * AudioWorkletProcessor for the chips' playback.
  *
@@ -73,9 +72,8 @@ import { SYNTHS, SCOPE_MAX, DEFAULT_TARGET } from "./src/synth/synths.js";
 // runs, the same engine model the gates grade the Z80 against, the same baked
 // bank an export ships — 8-bit, at the image's rate, with its 6 dB rungs, its
 // 16-byte loop rounding and its loop-point moves.
-import { PcmLiveEngine, parsePcmBank } from "./src/driver/pcm-model.js";
+import { PcmLiveEngine, parsePcmBank, pcmEngineImage } from "./src/driver/pcm-model.js";
 import { PcmIrVoices } from "./src/driver/pcm-voices.js";
-import { engineImage } from "./src/driver/engine-images.js";
 
 const WORKLET_BLOCK = 128; // AudioWorklet block size
 const SCOPE_FLUSH = 1024; // scope samples per batch posted to the main thread
@@ -438,7 +436,7 @@ class YM2612Processor extends AudioWorkletProcessor {
     const window = new Uint8Array(0x8000);
     window.set(bank.subarray(0, 0x8000));
     const { entries, multibank } = parsePcmBank(bank);
-    this._pcmBank = { window: multibank ? bank : window, entries, multibank, entryIds: msg.entryIds ?? {}, img: multibank ? bankedEngineImage(voices,msg.frameHz ?? 60) : engineImage(voices, msg.frameHz ?? 60),
+    this._pcmBank = { window: multibank ? bank : window, entries, multibank, entryIds: msg.entryIds ?? {}, img: pcmEngineImage(multibank, voices, msg.frameHz ?? 60),
       token: msg.token ?? null };
     this._pcmRestart();
     if (was) {

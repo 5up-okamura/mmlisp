@@ -22,11 +22,27 @@
 // (`lutPage + k`, k = 0 silence .. 7 unity).
 // ---------------------------------------------------------------------------
 
+import { engineImage } from "./engine-images.js";
+import { bankedEngineImage } from "./engine-banked-images.js";
 import { MultibankModel } from "./pcm-banked-model.js";
 import { pcmOp, pcmLiveOp as live, pcmBankOp, pcmRung, PCM_OP_PORT, PCM_RUNG_PAGES } from "./pcm-layout.js";
 import { PCM_WINDOW, PCM_BANK_SIZE, PCM_BANK_DATA, PCM_SILENCE_ADDR, PCM_IMAGE_MAX, pcmBankOf, pcmWindowAddr } from "./pcm-layout.js";
 export { pcmOp, pcmRung, PCM_WINDOW, PCM_BANK_SIZE, PCM_BANK_DATA, PCM_SILENCE_ADDR, PCM_IMAGE_MAX, pcmBankOf, pcmWindowAddr };
 import { PCM_START, PCM_START_BANKED, PCM_VOL, PCM_RETARGET, PCM_MASTER } from "./slot-builder.js";
+
+/**
+ * The engine image a bank plays on: the multi-bank engine's for a bank of
+ * several, the single-bank one's otherwise.
+ */
+export const pcmEngineImage = (multibank, voices, frameHz = 60) =>
+  (multibank ? bankedEngineImage(Math.max(1, voices), frameHz) : engineImage(voices, frameHz));
+/**
+ * The most source frames of a sample played at `hz` whose baked blob fits one
+ * bank's data, at `voices`: at the banked engine's rate — a blob past one
+ * bank means a library past one bank, which the export bakes multi-bank.
+ */
+export const blobFitFrames = (hz, voices) =>
+  Math.floor(((PCM_BANK_DATA - 16) * hz) / bankedEngineImage(voices, 60).rateHz);
 
 export const PCM_BLOCK = 16;
 /** The DAC byte for silence. */

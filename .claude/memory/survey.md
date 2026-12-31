@@ -1108,14 +1108,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Proposal: `target.writableHeads(kind, { kit })` and MELODIC_KINDS in machine/targets.js; the three call it.
 - Measured (batch 7): MELODIC_KINDS is machine/targets.js's now. The channel lists are not copies: snippet-port's `candidates` drops a head whose voice any earlier head names, score-port's `channelsOf` only one the same part names earlier. They agree on fm / tone / wave on every machine and part on noise (pc88, x68k, msx: `noise`; pce: noise5 noise6; fc: 5b-noise) and on sample (pce: pcm1-pcm6) — a snippet's noise or sample track finds no channel there where a conversion's does. Which is the rule is the user's decision; then one `target.writableHeads(kind, { kit })`.
 
-### outputs 26 — The Mega Drive's blob limit and engine-image choice are repeated [driver-load]
-
-- Where: live/src/port/score-port.js:855, 871, 879 (BLOB_MAX = 32512, bankedEngineImage(voices, 60));  live/src/import/import-vgm.js:1861, 2095;  owners live/src/driver/export-mmb.js:62 (PCM_LOOP_MAX = 0x7f00), 1548, 2050, 2094;  `parsed.multibank ? bankedEngineImage(…) : engineImage(…)` at export-vgm.js:304, 344 and worklet.js:434
-- Rule: A baked blob fits below a bank's silence page (0x7f00): the driver's limit, export-mmb.js's.
-- Exception: The number is typed as 32512 in the port and the VGM import with the same fit formula `(BLOB_MAX - 16) * hz / engineHz`; the single- or multi-bank image is chosen by the same ternary in three places.
-- Evidence: The limit itself is the driver's bank window (pcm.md, pcm-model.js:332) and stays; only its copies are in question. score-port.js:848-853 says it repeats import-vgm's cut.
-- Proposal: Keep the limit. Export it and one `fitFrames(hz, voices)` plus `engineImageFor(bank, voices, frameHz)` from driver/ (pcm-model.js or mmb.js); port/ and import/ are above driver/ and can import them.
-
 ### outputs 28 — The completion's keyword and mode lists are hand-kept [copy]
 
 - Where: live/src/editor/completion-names.js:11-24 (AC_FORMS), 35-64 (AC_PARAMS), 66 (AC_MODE_VALUES);  live/src/editor/completion-sources.js:91 (TRACK_KIND_OF_PART);  live/src/port/score-port.js:57 (DESCEND)
