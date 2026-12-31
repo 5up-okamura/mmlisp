@@ -73,7 +73,7 @@
 import { NOTE_NAMES, hzToMidi } from "../ir/pitch.js";
 import { emitSong, emitStructured, barEnds, qstr, PPQN, lenToken, withPre, dropIdleNones, noteName, octOf, GLIDE_NONE } from "./import-song.js";
 import { defTable, sjis, frameVector, levelMacro, hoistMacros } from "./import-shapes.js";
-import { OPLL_ROM_NAMES } from "../machine/chips/ym2413.js";
+import { ym2413, OPLL_ROM_NAMES } from "../machine/chips/ym2413.js";
 import { envCycle } from "../machine/chips/ssg.js";
 
 const TICKS_PER_STEP = PPQN / 48;
@@ -636,7 +636,7 @@ function rhythmTracks(tr, tick) {
 // envelope) or its instrument nibble (HH, TOM: 15 - the voice's number).
 const RHYTHM_OF_CH = [[0x10], [0x08, 0x01], [0x04, 0x02]];
 const RHYTHM_INST = new Set([0x01, 0x04]);
-const fbMidi = ([f, b]) => hzToMidi((f * 3579545) / 72 / 2 ** (19 - b));
+const fbMidi = ([f, b]) => hzToMidi((f * ym2413.clock) / ym2413.fmDiv / 2 ** (19 - b));
 function rhythmOfFm(ch, notes, rhythmY) {
   const inst = (voice) => (voice == null || voice > 14 ? 0 : voice + 1);
   const hit = (midi) => 60 + Math.round(midi - fbMidi(RHYTHM_C4[ch]));

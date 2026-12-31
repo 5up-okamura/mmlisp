@@ -861,13 +861,12 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: import-shapes.js:7-14 header for defTable; grep for `defTable(`: import-mdx.js:492, import-mgs.js:675, import-tracker.js:654.
 - Proposal: One owner at defTable (plus one `slug` beside it): VGM's five maps, assignEnvelopes / assignBends and mucom's registries become defs.of(...) calls. Names an existing score depends on do not change if each keeps its prefix.
 
-### import 15 — Machine tables restated in the importers [copy]
+### import 15 — The white-noise → noise-rate map is pc88's, applied on any target [copy]
 
-- Where: import-tracker.js:183 (PCE_NOISE_BASE 'chips/huc6280.js NOISE_NOTE_BASE'), 197 (FC_NOISE_BASE 'chips/rp2a03.js NOISE_NOTE_BASE'), 236 (FC_DUTIES 'chips/rp2a03.js DUTIES'), 206 (GB_WAVE_COL) = vgm-chips.js:617 (GB_WAVE_LEVEL, same values reordered), 135-136 (OPN F-number formula;  ir/pitch.js fnumBlockOf);  import-vgm.js:102-103 (WHITE_HZ, NOISE_RATE_OF {white0: 9, white1: 18, white2: 31}) = port/score-port.js:63 (RATE_OF_WHITE) = machine/targets/pc88.js:19 (msx.js:21 has 16 for white1);  import-mucom.js:30-34 (part letter → channel names), 56-57 (FM_FNUM, SSG_PERIOD);  import-nsf / nes-chips.js:532 (`clock = 1789773`, rp2a03.js:26 CLOCK unexported);  import-mgs.js:639 (3579545 / 72)
-- Rule: A chip's constants are its chip module's; a target's `:mode` → rate map is the target's.
-- Exception: The tracker names the owning file in a comment and copies the number while nes-chips.js and vgm-chips.js import the same constants (NOISE_NOTE_BASE, DUTIES, DMC_RATES) from rp2a03.js. import-vgm's white → noise-rate map is pc88's, applied on any target 'where a noise is a rate'.
-- Evidence: The comments cite the owner (import-tracker.js:183, 197, 236). mucom's FM_FNUM / SSG_PERIOD / PCMNMB are the driver's own tables (music.asm), a format's facts, not copies — they stay.
-- Proposal: One owner at machine/: import the three constants; GB's NR32 levels exported from lr35902.js; the white → rate map read from the target's modes table (targets/pc88.js, msx.js) by both import-vgm and score-port; export the clocks the importers restate.
+- Where: import-vgm.js:103 (NOISE_RATE_OF {white0: 9, white1: 18, white2: 31}) = port/score-port.js:65 (RATE_OF_WHITE) = machine/targets/pc88.js NOISE_MODES; machine/targets/msx.js has 8 / 16 / 31 for the AY's clock.
+- Rule: A target's `:mode` → rate map is the target's.
+- Exception: Both copies write pc88's rates on any target 'where a noise is a rate', msx included.
+- Measured (batch 8): the chip constants (the 2A03's and HuC6280's noise base, the duties, the Game Boy's NR32 levels, the 2A03 / YM2413 clocks) are read from machine/chips now. This map is left: reading it from the target moves what an msx import and conversion write (9 → 8, 18 → 16), the same question as outputs 23's nominal 125 kHz — the user's call. mucom's FM_FNUM / SSG_PERIOD / PCMNMB and the VGM header's default clocks are their formats' facts and stay.
 
 ### import 16 — Importers still convert between machines; score-port owns that [unclear]
 

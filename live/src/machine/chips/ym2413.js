@@ -720,6 +720,7 @@ export const opllSeek = { drop: (_port, addr, data) => (addr >= 0x20 && addr <= 
 export const ym2413 = {
   chip: "ym2413",
   clock: CLOCK,
+  fmDiv: 72, // clock cycles an FM sample
   parts: [opllFm, opllRhythm],
   encoder: true,
   emulator: true,

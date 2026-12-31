@@ -77,6 +77,8 @@ const DEFAULT_WAVE = squareWave(WAVE_LEN);
 
 const LEVEL = { scale: "linear", steps: 16 }; // the 4-bit volume, 15 loud .. 0 off
 const WAVE_LEVEL = { scale: "linear", steps: 256 }; // NR32's three, at the encoder
+/** NR32's codes as levels on the 4-bit scale: off, full, half, a quarter. */
+export const WAVE_LEVELS = [0, 15, 7.5, 3.75];
 // NR32's codes by the gain: the nearest in dB, the edges −3 and −9 dB.
 const waveCode = (gain) => (gain <= 0 ? 0 : gain >= 0.708 ? 1 : gain >= 0.355 ? 2 : 3);
 

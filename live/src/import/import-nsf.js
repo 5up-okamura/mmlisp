@@ -34,8 +34,9 @@
 import { Cpu6502 } from "./cpu6502.js";
 import { nesChips } from "./nes-chips.js";
 import { RATE } from "./import-song.js";
+import { rp2a03 } from "../machine/chips/rp2a03.js";
 
-const CLOCK_NTSC = 1789773, CLOCK_PAL = 1662607;
+const CLOCK_NTSC = rp2a03.clock, CLOCK_PAL = 1662607;
 export const MAX_SECONDS = 300;
 const TRAP = 0x5ff4; // the address a routine returns to (a JSR from there): no chip, no bank
 const MIN_LOOP_FRAMES = 60;

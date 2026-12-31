@@ -4,7 +4,7 @@
 
 import { RATE } from "./import-song.js";
 import { velOfDb, SETUP_T, pitchOf, FRAME, waveOf, TONE_MAX_HZ, pcmChips, opllChip, ayChip } from "./vgm-chips.js";
-import { NOISE_NOTE_BASE, NOISE_PERIODS, DUTIES, DMC_RATES, DMC_PERIODS } from "../machine/chips/rp2a03.js";
+import { rp2a03, NOISE_NOTE_BASE, NOISE_PERIODS, DUTIES, DMC_RATES, DMC_PERIODS } from "../machine/chips/rp2a03.js";
 
 // The 2A03's APU (chips/rp2a03.js), VGM 0xB4: $00-$03 / $04-$07 the pulses
 // (duty, length halt, constant volume, volume; the sweep; the period; its
@@ -529,7 +529,7 @@ function n163Chip(clock, { ev, skip }) {
  * the CPU reads back (the N163's memory; else null); `frame(t)` after each
  * play call; `finish(end, meta)` → what parseVgm returns.
  */
-export function nesChips({ exp = {}, ram, clock = 1789773 }) {
+export function nesChips({ exp = {}, ram, clock = rp2a03.clock }) {
   const events = new Map(), kinds = new Map(), chips = [], skipped = new Map();
   const ev = (k, e) => {
     if (!events.has(k)) events.set(k, []);

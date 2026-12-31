@@ -64,9 +64,10 @@ import { envCycle } from "../machine/chips/ssg.js";
 import { RHYTHM_KIT } from "../machine/chips/rhythm-rom.js";
 import { VEL_DB_PER_STEP, VOL_STEP_DB, VOL_UNITY } from "../ir/levels.js";
 import { fmVoiceDef, dtRegFromFurnace, nearestRomVoice } from "./import-fm-voices.js";
-import { DMC_RATES } from "../machine/chips/rp2a03.js";
+import { rp2a03, DMC_RATES, NOISE_NOTE_BASE as FC_NOISE_BASE, DUTIES as FC_DUTIES } from "../machine/chips/rp2a03.js";
+import { NOISE_NOTE_BASE as PCE_NOISE_BASE } from "../machine/chips/huc6280.js";
 import { FM_CARRIER_SLOTS } from "../machine/chips/opn-regs.js";
-import { NOISE_NOTE_BASE as GB_NOISE_BASE, NOISE_TABLE as GB_NOISE_TABLE } from "../machine/chips/lr35902.js";
+import { NOISE_NOTE_BASE as GB_NOISE_BASE, NOISE_TABLE as GB_NOISE_TABLE, WAVE_LEVELS as GB_WAVE_LEVELS } from "../machine/chips/lr35902.js";
 import { encodeWav } from "../audio/wav-encode.js";
 import { defTable } from "./import-shapes.js";
 import { midiToHz, NOTE_NAMES, PSG_MASTER_CLOCK, YM2612_MASTER_CLOCK } from "../ir/pitch.js";
@@ -180,7 +181,6 @@ const pceHead = (n, kind) => chipHeads("pce", "pce").find((h) => {
   return c.part.kind === kind && c.voice === n;
 }) ?? null;
 const PCE_NOISE_TABLE = [4, 13, 15, 18, 21, 23, 25, 27, 29, 31, 0, 2];
-const PCE_NOISE_BASE = 36; // chips/huc6280.js NOISE_NOTE_BASE: c2 is rate 0
 const PCE_FX = { 0x10: "wave", 0x11: "noise", 0x12: "LFO mode", 0x13: "LFO speed", 0x17: "DDA" };
 // The PC Engine's LFO (pce.cpp): 12xx its mode, $09 — wave1's :fms, channel
 // 1 swayed by channel 2 — and 13xx its speed, $08 = 255 − xx, the song's
@@ -194,7 +194,6 @@ const FC_NOISE_UP = [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4], FC_NOISE_TOP = [
 const FC_NOISE_TABLE = [6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5, 4,
   ...FC_NOISE_UP, ...FC_NOISE_UP, ...FC_NOISE_TOP, ...FC_NOISE_UP, ...FC_NOISE_TOP, ...FC_NOISE_UP, ...FC_NOISE_TOP]; // then 15
 const fcNoiseRate = (note, proper) => (proper ? 15 - (note & 15) : FC_NOISE_TABLE[Math.max(0, Math.min(252, note))] ?? 15);
-const FC_NOISE_BASE = 36; // chips/rp2a03.js NOISE_NOTE_BASE: c2 is the slowest (register 15)
 // The Game Boy as a gb score. Its noise's note for a module's (gb.cpp noiseTable,
 // held to Furnace's own VGM of its demos): note 9 is the table's first, shift 13
 // and divider 7 (below it shifts 14 and 15, no clock: its slowest); outside
@@ -203,7 +202,7 @@ const GB_NOISE_TOP = GB_NOISE_BASE + GB_NOISE_TABLE.length - 1;
 const gbNoiseMidi = (note) => (note <= 0 || note > 68 ? GB_NOISE_TOP : GB_NOISE_BASE + Math.max(0, note - 9));
 const GB_FX = { 0x13: "sweep time", 0x14: "sweep direction" };
 const GB_DEFAULT_ENV = { vol: 15, dir: 0, len: 2, soundLen: 64, soft: false, seq: [] };
-const GB_WAVE_COL = [0, 3.75, 7.5, 15]; // NR32's levels for the column's top two bits
+const GB_WAVE_COL = [...GB_WAVE_LEVELS].sort((a, b) => a - b); // NR32's levels for the column's top two bits
 // An instrument's hardware envelope from column `col` as a level a frame,
 // 0..15, baked (the language has no hardware envelope): a step every pace /
 // 64 s from each envelope command of its sequence, a length counter's 0
@@ -233,7 +232,6 @@ function gbEnvLevels(gb, col) {
 }
 // A def name's note (an env for a fixed arp at one played note).
 const FIX_NAMES = NOTE_NAMES.map((n) => n.replace("+", "s"));
-const FC_DUTIES = [2, 4, 8, 12]; // chips/rp2a03.js DUTIES: 12xx / the duty macro's 0-3
 const FC_FX = { 0x11: "DMC counter", 0x13: "sweep up", 0x14: "sweep down", 0x15: "envelope mode", 0x16: "length counter",
   0x17: "frame counter mode", 0x18: "PCM mode", 0x19: "triangle linear counter", 0x20: "DPCM frequency" };
 // Furnace's DMC rate for a sample's playback rate (nes.cpp calcDPCMRate).
@@ -1431,7 +1429,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
     // to the tone's (29xy, ex3 : alg), which sets the period from the note.
     let envShape = 0, envPeriod = 0, autoNum = 0, autoDen = 0;
     const ssgChip = ssgCh ? tp.chipOf(ch.dest) : null;
-    const ssgClock = ssgChip?.ssg?.clock ?? ssgChip?.clock ?? 1789773;
+    const ssgClock = ssgChip?.ssg?.clock ?? ssgChip?.clock ?? rp2a03.clock;
     // The YM2151's channel 8 on x68k's fm8, whose :mode noise its fourth
     // operator is (10xx, the duty macro: 0 off, else the period 33 less it).
     const opmNoiseCh = own && like === "opm" && /FM8$/.test(chn.name) && !!tp.channels?.[ch.dest]?.modes?.noise;
@@ -1892,7 +1890,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
           // (1.79 MHz × n / 2^22) times x / y.
           if (fdsCh && autoModNum > 0 && autoModDen > 0) {
             const hz = 440 * 2 ** ((row.note + C0_MIDI(chn) - 69 + detune / 100) / 12);
-            modFreq = Math.min(4095, Math.floor((Math.round((hz * 2 ** 22) / 1789773) * autoModNum) / autoModDen));
+            modFreq = Math.min(4095, Math.floor((Math.round((hz * 2 ** 22) / rp2a03.clock) * autoModNum) / autoModDen));
           }
           const st = {
             voice: waveName ? [waveName, ...voiceTokens(null, true, row.note)]

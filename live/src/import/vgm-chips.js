@@ -7,7 +7,7 @@ import { hzToMidi } from "../ir/pitch.js";
 import { FM_CARRIER_SLOTS } from "../machine/chips/opn-regs.js";
 import { RATE } from "./import-song.js";
 import { VEL_DB_PER_STEP } from "../ir/levels.js";
-import { noiseHz as gbNoiseHz, noiseNoteOfHz as gbNoiseNote } from "../machine/chips/lr35902.js";
+import { noiseHz as gbNoiseHz, noiseNoteOfHz as gbNoiseNote, WAVE_LEVELS as GB_WAVE_LEVEL } from "../machine/chips/lr35902.js";
 import { DUTIES } from "../machine/chips/rp2a03.js";
 import { envCycle } from "../machine/chips/ssg.js";
 import { VRC7_ROM, OPLL_ROM } from "../machine/chips/ym2413.js";
@@ -615,7 +615,6 @@ export function pceChip(clock, { ev, skip }) {
 // envelope, a sweep a pitch moving under the note, and zombie-mode writes are
 // level moves. A trigger is a new note, and what sounds is whatever has a DAC, a
 // level and a side. NR50 scales the level (a fade), the louder side's.
-const GB_WAVE_LEVEL = [0, 15, 7.5, 3.75]; // NR32's codes on the 4-bit scale
 export function gbChip(clock, { ev }) {
   const apu = new GbApu();
   const r = apu.r;
