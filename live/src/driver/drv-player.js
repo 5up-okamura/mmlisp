@@ -63,6 +63,8 @@ import {
   VAL_TARGET_IDS,
   resolveChannelId,
   VAL_SLOTS,
+  CONTROL_STACK,
+  MACRO_BINDS,
 } from "./mmb.js";
 import { toSlotValue, snapNote } from "../ir/ranges.js";
 import { midiToPsgPeriod, midiToFnumBlock, fnumBlockOf, psgPeriodOf } from "../ir/pitch.js";
@@ -74,11 +76,8 @@ import { scaleMacroSample } from "../ir/curves.js";
 // The channels the macro engine runs on: 0-9 and FM3's four operators
 // (mmlispseq.h MML_MACRO_CHANNELS).
 const MACRO_CHANNELS = 17;
-// Macro binds a channel holds (mmlispseq.h MML_MACRO_BINDS).
-const MACRO_BINDS = 8;
 // The song-wide targets' own sweep slots: :master, :lfo-rate, VAL0–15.
 const GLOBAL_SWEEPS = 19;
-const LOOP_STACK_DEPTH = 4; // the track's control stack (driver.md §4.3)
 
 // A register word's value into its field: clamped to the field's range, as
 // the language has it (language.md §5: "values are clamped to the register's
@@ -1210,7 +1209,7 @@ export class DrvPlayer {
         case OPCODE.LOOP_BEGIN: {
           const count = s[trk.pc + 1];
           trk.pc += 2;
-          if (trk.loops.length >= LOOP_STACK_DEPTH) {
+          if (trk.loops.length >= CONTROL_STACK) {
             this._diag("W_DRV_LOOP_DEPTH", "loop stack overflow; loop ignored");
             break;
           }
@@ -1263,7 +1262,7 @@ export class DrvPlayer {
           // pops it. driver.md §4.3 — CALL and LOOP share the 4-entry stack.
           const dest = u16(s, trk.pc + 1);
           const resumePc = trk.pc + 3;
-          if (trk.loops.length >= LOOP_STACK_DEPTH) {
+          if (trk.loops.length >= CONTROL_STACK) {
             this._diag("W_DRV_CALL_DEPTH", "control stack overflow; call ignored");
             trk.pc = resumePc;
             break;

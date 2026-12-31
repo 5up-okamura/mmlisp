@@ -435,8 +435,9 @@ An unknown opcode in a stream is still caught at play time (§13).
 
 **An export error is no file.** What the format cannot hold (a file or a
 bank past its window) and what the driver would play otherwise than written
-(a loop past its 255 passes, more tracks than it holds, a note with no baked
-sample) are refused alike: `encodeMmb` throws, with every error's message,
+(a loop past its 255 passes or its stack's 4 open loops, a ninth macro on a
+channel, more tracks than it holds, a 257th voice, macro or sample entry, a
+note with no baked sample) are refused alike: `encodeMmb` throws, with every error's message,
 and hands back no bytes — Live's export and its MMLispDRV play, the command
 line and the SGDK install write and play nothing. A warning says what was
 lowered, and the file is written.

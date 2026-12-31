@@ -65,6 +65,18 @@ export const TRACK_FLAG = {
 // one a channel — and as many effect parts again.
 export const MAX_TRACKS = 32;
 
+// A track's control stack (driver.md §4.3): the loops open at once, and the
+// CALL the encoder's dedup spends on a factored phrase (mmlispseq.h
+// MML_LOOP_DEPTH).
+export const CONTROL_STACK = 4;
+
+// The macros a channel holds bound at once, one a target (mmlispseq.h
+// MML_MACRO_BINDS).
+export const MACRO_BINDS = 8;
+
+// The entries a table indexed by one stream byte holds: voices, macros, samples.
+export const TABLE_ENTRIES = 256;
+
 // The ids a `(trig N)` has on the driver: the low six bits of a track's status
 // byte, under its firing counter (opcodes.md §0x42).
 export const TRIG_ID_MAX = 0x3f;

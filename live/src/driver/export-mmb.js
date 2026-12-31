@@ -53,6 +53,9 @@ import {
   HEADER_PCM_VOICES_SHIFT,
   HEADER_FLAG,
   VAL_SLOTS,
+  CONTROL_STACK,
+  MACRO_BINDS,
+  TABLE_ENTRIES,
 } from "./mmb.js";
 import { pitchToMidi, YM2612_MASTER_CLOCK } from "../ir/pitch.js";
 import { LOOP_COUNT_MAX } from "../ir/ranges.js";
@@ -953,7 +956,14 @@ export function encodeMmb(ir, opts = {}) {
           activeMacros.set(target, id);
         }
       }
+      // An error, so no file: the driver leaves a further target unbound.
+      if (desired.size > MACRO_BINDS && !bindsSaid) {
+        bindsSaid = true;
+        diag("error", "E_MMB_MACRO_BINDS",
+          `${desired.size} macros on one note: the driver holds ${MACRO_BINDS} a channel`, label);
+      }
     };
+    let loopDepth = 0, bindsSaid = false;
     for (let i = 0; i < events.length; i++) {
       const ev = events[i];
       let a = ev.args ?? {};
@@ -1082,6 +1092,11 @@ export function encodeMmb(ir, opts = {}) {
           // is dropped by the same rule, and a break's dead tail never got
           // here (dropRepeatOneBreakTails).
           if (repeat >= 2) {
+            // An error, so no file: the driver passes over a loop its stack
+            // has no entry for, and that loop's end then counts the one around it.
+            if (++loopDepth === CONTROL_STACK + 1)
+              diag("error", "E_MMB_LOOP_DEPTH",
+                `loops ${loopDepth} deep: the driver holds ${CONTROL_STACK} open at once`, label);
             stream.u8(OPCODE.LOOP_BEGIN);
             stream.u8(repeat);
             // Pass 2+ re-enters here with the tail's VEL: the body re-asserts
@@ -1100,7 +1115,10 @@ export function encodeMmb(ir, opts = {}) {
             // the encoder's state now records.
             assertSilent(ls.entry);
           }
-          if ((a.repeat ?? 1) >= 2) stream.u8(OPCODE.LOOP_END);
+          if ((a.repeat ?? 1) >= 2) {
+            stream.u8(OPCODE.LOOP_END);
+            loopDepth--;
+          }
           // Resolve pending (break) skips for this loop (to just past LOOP_END).
           for (const at of breakFixups.get(a.id) ?? []) {
             stream.patchU16(at, stream.length - (at + 2));
@@ -1614,6 +1632,10 @@ export function encodeMmb(ir, opts = {}) {
     );
   }
 
+  if (voices.table.length > TABLE_ENTRIES)
+    diag("error", "E_MMB_VOICE_ENTRIES", `${voices.table.length} voices; the id byte holds ${TABLE_ENTRIES}`);
+  if (macroRegistry.size > TABLE_ENTRIES)
+    diag("error", "E_MMB_MACRO_ENTRIES", `${macroRegistry.size} macros; the id byte holds ${TABLE_ENTRIES}`);
   if (voices.table.length > 0) {
     const vt = new Writer();
     vt.u16(voices.table.length);
@@ -1770,16 +1792,9 @@ function buildMacroTable(registry) {
   return [...desc.bytes, ...blob.bytes];
 }
 
-/** The PCM voice count a score plays with: stated, or its highest pcmN. */
+/** The PCM voice count a score plays with: the compiler states it on every IR. */
 export function scorePcmVoices(ir) {
-  const stated = ir.metadata?.pcmVoices;
-  if (Number.isInteger(stated) && stated >= 0 && stated <= 3) return stated;
-  let n = 0;
-  for (const t of ir.tracks ?? []) {
-    const m = /^pcm([1-3])$/.exec(t.channel ?? "");
-    if (m) n = Math.max(n, Number(m[1]));
-  }
-  return n;
+  return ir.metadata?.pcmVoices ?? 0;
 }
 
 // ── Pitch baking (driver.md §14.2) ─────────────────────────────────────────
@@ -2067,9 +2082,9 @@ export function createSampleBankBuilder(rateHz, { dedup = false } = {}) {
     /** Write the entry table and return the bank image (table + blobs). */
     finish(diag) {
       const entries = new Writer();
-      if (rows.length > 256) {
+      if (rows.length > TABLE_ENTRIES) {
         diag("error", "E_MMB_SAMPLE_ENTRIES",
-          `${rows.length} sample entries; the id byte holds 256`);
+          `${rows.length} sample entries; the id byte holds ${TABLE_ENTRIES}`);
       }
       entries.u16(rows.length);
       entries.u16(pcmBankStamp(rateHz));   // the image rate the blobs are baked for

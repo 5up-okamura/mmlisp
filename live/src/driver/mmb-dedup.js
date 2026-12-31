@@ -22,6 +22,8 @@
 // past a LOOP_END — which moves when the loop body shrinks).
 // ---------------------------------------------------------------------------
 
+import { CONTROL_STACK } from "./mmb.js";
+
 const CONTROL_CMDS = new Set([
   "LOOP_BEGIN",
   "LOOP_END",
@@ -38,8 +40,6 @@ const CONTROL_CMDS = new Set([
 // `(k-1)*B > 3k + 1`; for k=2 that means B ≥ 8.
 const MIN_RUN_BYTES = 8;
 
-// Control-stack entries per track (driver.md §4.3), shared by LOOP and CALL.
-const CONTROL_STACK = 4;
 
 function bytesEqual(a, b) {
   if (a.length !== b.length) return false;

@@ -877,7 +877,6 @@ Read in part only:
 Not read at all: docs/pcm-multibank.md, docs/ir.md, .claude/memory/targets.md, engine-banked-images.js (generated), the C sources in drv/68k and the drv/tools gates. Claims about the C rest on drv-player's comments and the docs.
 
 Not tested:
-- The 257-voice / 257-macro wrap (code reading only).
 - Whether the 8-second PCM point cap in ir/ranges.js cuts samples on other machines.
 
 Two findings (W_SWEEP_SLOTS, E_DEFVAL_COUNT) sit in lang/ and are reported here only as the place a driver limit is checked; lang/voice-hoist.js (the compile-time voice move, ruled in driver-decisions.md) was not surveyed.
@@ -899,30 +898,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Exception: GATE and macro binds are restored by snapshot; VEL is instead invalidated (velState = null) at every jump target and LOOP_BEGIN, costing a 3-byte PARAM_SET VEL at each loop body's first note (`(fm1 #a c d (go a 3) e)` gives `40 03 60 06 78 …`). The JUMP case also writes assertSilent's body out a second time inline (:1109-1132), and syncMacros (:857-878) a third.
 - Evidence: The MARKER comment says so itself (:1081-1089): the driver once recomposed TL on PARAM_SET VEL, 'the stream's VEL is now only stored until the next note-on (driver.md §7.1), and the exclusion stays'. driver.md §7.1 confirms PARAM_SET VEL 'stores it and writes nothing'. The comment at :826-829 ('VEL is not — it recomposes carrier TL at once') is stale.
 - Proposal: Fold VEL into silentState so one function (assertSilent) serves JUMP, LOOP_END and the break join. The register trace is unchanged, the stream loses the per-loop VEL re-assert and dedups better. opcodes.md §4.1 and the m3-loop-vel-hold gate need the same pass.
-
-### driver 3 — Loop nesting past the 4-entry control stack is said nowhere [unbuilt]
-
-- Where: live/src/driver/drv-player.js:79, :1200-1203 (W_DRV_LOOP_DEPTH);  live/src/driver/mmb-dedup.js:43;  no check in export-mmb.js or lang/
-- Rule: A limit of the stream or driver is said at export (the loop-count-255 ruling, language-open.md).
-- Exception: A fifth nested `(x N …)` compiles and exports with no diagnostic. The driver ignores the fifth LOOP_BEGIN, and its LOOP_END then counts down the enclosing loop's entry.
-- Evidence: Ran it: `(x 2 (x 2 (x 2 (x 2 (x 2 c d)))))` plays 64 notes as IR and 32 key-ons on DrvPlayer, with empty compile and export diagnostics. driver.md §4.3 gives the stack as 4 × {ptr, count}, shared with CALL.
-- Proposal: Keep the limit (driver RAM per track). Add the export error beside E_MMB_LOOP_COUNT, reading one constant that mmb.js exports to drv-player and mmb-dedup.
-
-### driver 4 — More than 8 macro targets on a channel: the ninth is dropped silently [unbuilt]
-
-- Where: live/src/driver/drv-player.js:76, :1496-1502 (MACRO_BINDS);  live/src/driver/export-mmb.js:857-878 (syncMacros) has no count
-- Rule: Same as above: the driver's limit is said at export.
-- Exception: The exporter emits every MACRO_SET; the driver ignores a bind past 8 with no diagnostic in either player.
-- Evidence: A 10-macro note (`:vol :pitch :semi :tl1-4 :ar1 :ar2 :pan`) compiles and exports with no diagnostics. driver.md §4.3 and §13 give 8 binds a channel; drv-player's comment cites mmlispseq.c macro_bind.
-- Proposal: Keep the limit (driver RAM). syncMacros counts the desired set and says the overflow at export; the constant goes in mmb.js.
-
-### driver 5 — voice_id and macro_id are u8, unchecked [unbuilt]
-
-- Where: live/src/driver/export-mmb.js:895-896, :906-907 (VOICE_SET), :846-847, :873-874 (MACRO_SET), :703-708 (registry), :1568-1573
-- Rule: A table index that does not fit its byte is an export error (sample entries already are: E_MMB_SAMPLE_ENTRIES at :2010).
-- Exception: A 257th distinct voice or macro wraps to id 0 with `stream.u8(id)`.
-- Evidence: Code only: no count check on voices.table or macroRegistry, where the sample table has one. Not reproduced — it needs 257 distinct macros or voices; the 32 KB cap may bind first for voices (257 × 29 B = 7.4 KB, so it does not).
-- Proposal: Same error form as E_MMB_SAMPLE_ENTRIES for both tables.
 
 ### driver 6 — A relative write's operand wraps at the wire width [unbuilt]
 
@@ -1027,14 +1002,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Exception: hzToTimerA is 'the same formula as chips/opn-fm.js timerAOf' with a different floor (52 Hz against 1). ticksToFrames is length.js's with a literal 96; mmb.js declares its own PPQN beside timing.js's. 'Frames at the average tempo' for a tempo sweep is here and in tempoMap. A slot-fed :len baked to its init is written in bakeDyn and again in the PARAM_SWEEP case, under two codes (W_MMB_DYN_BAKED, W_MMB_DYN_SWEEP_BAKED).
 - Evidence: The cited lines; the exporter's own comment names timerAOf.
 - Proposal: Import timerAOf from the md target's part, PPQN and a `ticksToFrames(ticks, bpm, frameHz)` from ir/timing.js (with a `tempoSweepFrames` both users call), and one bake of a slot-fed length with one code.
-
-### driver 21 — Driver capacities are constants in several files [copy]
-
-- Where: live/src/driver/drv-player.js:74-79;  live/src/driver/mmb-dedup.js:43;  live/src/driver/mmb.js:64;  live/src/driver/slot-builder.js:43;  live/src/driver/export-mmb.js:1714-1723
-- Rule: mmb.js is 'the single source of truth' for what writer and reader share.
-- Exception: The control stack depth (4) is in drv-player and mmb-dedup; MACRO_BINDS, GLOBAL_SWEEPS and MACRO_CHANNELS only in drv-player; PCM voices (3) in slot-builder, as `[1-3]` in a regex and as 20..22 in about twenty tests. scorePcmVoices falls back to 'highest pcmN', a copy of the compiler's pcmUsed (mmlisp2ir.js:346) — the compiler always states metadata.pcmVoices.
-- Evidence: The cited lines; mmlisp2ir.js:857 writes pcmVoices into every IR.
-- Proposal: One LIMITS block in mmb.js (tracks 32, stack 4, binds 8, sweeps 2, slots 16, PCM voices 3, macro steps 255, loop count 255) that the export checks above read. Drop scorePcmVoices' fallback. drv-player's literal channel ranges mirror the C and are left.
 
 ### driver 22 — pcm-banked-model.js re-declares pcm-model.js's arithmetic [copy]
 

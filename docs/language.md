@@ -980,7 +980,8 @@ A curve (§11) is a value too, so arithmetic composes with it:
   each raise a specific `E_EVAL_SIGNAL_*` error. Two looping curves combine
   over the least common multiple of their periods; what a macro holds is its
   format's — an MMB macro holds 255 steps, and the export says a longer one
-  (`W_MMB_MACRO_SKIPPED`). (Loop⊕one-shot — the classic `env × lfo` AM — is a
+  (`W_MMB_MACRO_SKIPPED`), as it refuses a ninth macro on one note: MMLispDRV
+  holds 8 a channel, one a word (`E_MMB_MACRO_BINDS`). (Loop⊕one-shot — the classic `env × lfo` AM — is a
   later relaxation.)
 
 ```lisp
@@ -2281,6 +2282,9 @@ the phrase.
 - A count has no limit of the language's; MMLispDRV's stream counts to 255,
   so the MMB export refuses a longer loop (`E_MMB_LOOP_COUNT`) — write it as
   two loops, or one inside another.
+- Loops nest as deep as they are written; MMLispDRV holds 4 open at once on a
+  track (a one-pass loop is not one), so the MMB export refuses a fifth
+  (`E_MMB_LOOP_DEPTH`).
 - **A count is a whole number** — a loop's passes, a tap form's taps
   (§12), an echo's `:back`: a fraction is rounded as any written value is,
   and one out of range is said (`W_COUNT`) and plays as the nearest in it.

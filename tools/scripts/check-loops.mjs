@@ -178,6 +178,23 @@ try {
   let ids = null;
   try { encodeMmb(trig.ir); } catch (e) { ids = e.diagnostics?.filter((d) => d.code === "E_MMB_TRIG_ID").map((d) => d.message.match(/\(trig (-?\d+)\)/)?.[1]); }
   if (ids?.join() !== "64,-1") throw new Error(`the export says trig ids ${ids}`);
+  // What the driver's state holds: 4 loops open at once (a one-pass loop is
+  // not one), 8 macros a channel.
+  const codes = (src) => {
+    const c = compileMMLisp(src, "loops.mmlisp", {});
+    if (c.diagnostics.length) throw new Error(`the compiler says ${c.diagnostics[0].code} of what the preview plays`);
+    try { encodeMmb(c.ir); } catch (e) { return e.diagnostics?.map((d) => d.code).join(); }
+    return "";
+  };
+  const held = [
+    ["(fm1 (x 2 (x 2 (x 2 (x 2 (x 2 c))))))", "E_MMB_LOOP_DEPTH"],
+    ["(fm1 (x 2 (x 2 (x 2 (x 2 c)))) (x 2 (x 1 (x 2 (x 2 (x 2 d))))))", ""],
+    [`(fm1 ${["vol", "pitch", "semi", "tl1", "tl2", "tl3", "tl4", "ar1", "ar2"].map((w) => `(macro :${w} [1 2])`).join(" ")} c d)`, "E_MMB_MACRO_BINDS"],
+    [`(fm1 ${["vol", "pitch", "semi", "tl1", "tl2", "tl3", "tl4", "ar1"].map((w) => `(macro :${w} [1 2])`).join(" ")} c d)`, ""],
+    [`(fm1 :len 16 ${Array.from({ length: 257 }, (_, i) => `(macro :pitch [${i} ${i + 1}]) c`).join(" ")})`, "E_MMB_MACRO_ENTRIES"],
+  ];
+  for (const [src, want] of held)
+    if (codes(src) !== want) throw new Error(`the export says "${codes(src)}", not "${want}", of ${src.slice(0, 60)}`);
 } catch (e) {
   failed++;
   console.error(`FAIL an export error is no file: ${e.message}`);
