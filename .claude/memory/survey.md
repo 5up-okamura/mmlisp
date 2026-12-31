@@ -779,14 +779,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: The code itself. It is left outside what the 2011-11 restructuring (live-app.md) moved into `_runSweep`. The tempo sweep (1778-1794) and `_tempoChangesAhead`, look-aheads of the same kind, are already ruled to stay under "Decided against", and are out of scope.
 - Proposal: Make the CSM rate a word `{read, write, sweep}`, its slot released by the next CSM_RATE (the same integer steps as _sweepUnits). Check with ab-compare whether it matches the driver's steps. A change of behavior.
 
-### player 19 — PCM's VEL word: an implementation of a word that does not appear in the IR [unclear]
-
-- Where: live/src/player/ir-player-samples.js:180-190(_pcmWord's VEL, with a sweep)
-- Rule: :vel is the note's (NOTE_ON's vel / velMacro), the same on every track.
-- Exception: Only the Mega Drive's PCM voices have PARAM_* VEL's read, write and sweep. FM and tone do not.
-- Evidence: The compiler rejects `:vel (sweep …)` and `:vel $slot` with E_VALUE_COMPILE_TIME on any of fm1 / sqr1 / pcm1 (compileMMLisp run in node). opcodes.md §3's PARAM_SET VEL is what the encoder makes from the note on the wire, not an IR event.
-- Proposal: Confirm that check-snapshot --dump's IR has not a single PARAM_* VEL. If none, propose it as a candidate for removal. If the language gets a :vel sweep, build it on every track as a SHARED word, the same as VOL.
-
 ### player 20 — Operations on every voice are hand-written loops per kind [copy]
 
 - Where: live/src/player/ir-player.js:2472-2484(_recomposeLevels), 404-422(stop), 869-890(_applyAudibility)

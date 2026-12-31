@@ -188,21 +188,9 @@ export const sampleMethods = {
   },
 
   // A PCM voice's word (the Mega Drive's; its fader is every track's,
-  // _volWord): its :vel — a sweep steps the voice's bank a frame at a time,
-  // as the driver's sweep engine does (driver.md §14), written where it
-  // moves — and its sample's points; null for the words only FM and PSG have.
+  // _volWord, and its :vel the note's): its sample's points; null for the
+  // words only FM and PSG have.
   _pcmWord(voice, target) {
-    if (target === "VEL") {
-      // Its level's (_lv): the engine's model composes it, from these.
-      const L = this._lv(`pcm:${voice}`);
-      const fit = (v) => Math.max(0, Math.min(15, Math.round(v)));
-      const read = () => L.vel;
-      const write = (v, t) => this._pcmEv(t, { kind: "vel", voice, value: (L.vel = fit(v)) });
-      return {
-        read, write,
-        sweep: (ev, when) => this._sweepWord(ev, when, read(), (v, t) => { if (L.vel !== fit(v)) write(v, t); }),
-      };
-    }
     if (isPcmPoint(target)) return {
       read: () => this._pcmPointNow?.[`${voice}:${target}`] ?? 0,
       write: (v, t) => {
