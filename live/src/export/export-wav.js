@@ -29,8 +29,6 @@ import { Pcm8Stream } from "../synth/synth-x68k.js";
 import { synthFor } from "../synth/synths.js";
 import { renderPcm8, decodePcm8 } from "../machine/chips/msm6258.js";
 import { renderPcmDac, configurePcmRate } from "./export-vgm.js";
-import { RHYTHM_BIT } from "../machine/chips/ym2608.js";
-import { ROM_SOUND_SEC } from "../machine/chips/rhythm-rom.js";
 import { encodeWav, fadeOut } from "../audio/wav-encode.js";
 import { renderSpan, LOOP_FADE_SEC } from "../ir/timing.js";
 
@@ -150,30 +148,6 @@ async function renderSamples(
   return { L, R };
 }
 
-// When a pc88 one-shot's last sounds end: an ADPCM-B shot plays its range
-// out, a rhythm hit its ROM sound — both past their key-on write. 0 when the
-// target has neither.
-function pc88TailSec(capture, target) {
-  const chip = target?.chipFor?.("rhythm") ?? target?.chipFor?.("adpcm-b");
-  if (!chip?.rhythm && !chip?.adpcm) return 0;
-  const regs = new Uint8Array(0x11); // the ADPCM-B's, as last written
-  let tail = 0;
-  for (const w of capture.writes) {
-    if (w.port === 0 && w.addr === 0x10 && !(w.data & 0x80)) {
-      for (const [sound, bit] of Object.entries(RHYTHM_BIT))
-        if (w.data & (1 << bit)) tail = Math.max(tail, w.sec + ROM_SOUND_SEC[sound]);
-    }
-    if (w.port !== 1 || w.addr > 0x10) continue;
-    regs[w.addr] = w.data;
-    if (w.addr === 0 && (w.data & 0x80) && !(w.data & 0x10)) {
-      const start = regs[2] | (regs[3] << 8), stop = regs[4] | (regs[5] << 8);
-      const rate = (((regs[9] | (regs[10] << 8)) / 65536) * chip.clock) / 144;
-      if (rate > 0) tail = Math.max(tail, w.sec + ((stop - start + 1) * 8) / rate);
-    }
-  }
-  return tail;
-}
-
 /**
  * Render the loaded IR to WAV bytes (capture -> tile/fade -> synth -> encode).
  *
@@ -242,11 +216,13 @@ export async function renderWavSamples(player, opts = {}) {
     synth.pcm8 = new Pcm8Stream(decodePcm8(s.bytes), s.startSec);
   }
   const dac = opts.pcm?.bank ? renderPcmDac(capture, opts.pcm) : null;
-  // A one-shot PCM tail can outlast the last register write.
+  // A one-shot's last sounds can outlast the last register write: the DAC's
+  // stream, and what a chip plays out past its key-on (its `soundEndSec`).
   if (dac && capture.loopStartSec == null)
     capture.endSec = Math.max(capture.endSec, dac.startSec + dac.bytes.length / dac.rateHz);
   if (capture.loopStartSec == null)
-    capture.endSec = Math.max(capture.endSec, pc88TailSec(capture, target) + 0.05);
+    capture.endSec = Math.max(capture.endSec,
+      Math.max(0, ...Object.values(target.chips).map((c) => c.soundEndSec?.(capture.writes) ?? 0)) + 0.05);
   const tl = buildTimeline(capture, sampleRate, fadeSec);
   const { L, R } = await renderSamples(
     synth,

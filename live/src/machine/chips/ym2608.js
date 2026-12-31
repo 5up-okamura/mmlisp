@@ -4,7 +4,7 @@
 // YM2608 plays them (synth-pc88.js).
 import { opnFm, opnFmEncoder } from "./opn-fm.js";
 import { ssgTone, ssgNoise, ssgEncoder } from "./ssg.js";
-import { rhythmRom } from "./rhythm-rom.js";
+import { rhythmRom, ROM_SOUND_SEC } from "./rhythm-rom.js";
 import { adpcmB } from "./adpcm-b.js";
 import { panSide } from "./opn-regs.js";
 
@@ -76,5 +76,26 @@ export const ym2608 = {
     ],
     // `:mode gate`'s end: the dump bit stops the sound.
     dump: (sound) => [[0, 0x10, 0x80 | (1 << RHYTHM_BIT[sound])]],
+  },
+  // When the last sounds of a run of writes ({ sec, port, addr, data }) end:
+  // an ADPCM-B shot plays its range out, a rhythm hit its ROM sound — both
+  // past their key-on write. 0 with neither.
+  soundEndSec(writes) {
+    const regs = new Uint8Array(0x11); // the ADPCM-B's, as last written
+    let tail = 0;
+    for (const w of writes) {
+      if (w.port === 0 && w.addr === 0x10 && !(w.data & 0x80)) {
+        for (const [sound, bit] of Object.entries(RHYTHM_BIT))
+          if (w.data & (1 << bit)) tail = Math.max(tail, w.sec + ROM_SOUND_SEC[sound]);
+      }
+      if (w.port !== 1 || w.addr > 0x10) continue;
+      regs[w.addr] = w.data;
+      if (w.addr === 0 && (w.data & 0x80) && !(w.data & 0x10)) {
+        const start = regs[2] | (regs[3] << 8), stop = regs[4] | (regs[5] << 8);
+        const rate = (((regs[9] | (regs[10] << 8)) / 65536) * CLOCK) / 144;
+        if (rate > 0) tail = Math.max(tail, w.sec + ((stop - start + 1) * 8) / rate);
+      }
+    }
+    return tail;
   },
 };

@@ -870,13 +870,12 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: Code; no doc says which note args count as the machine's own.
 - Proposal: Settle which are structure (said never) and which are a machine's own (said); then derive the set from the args trackEvents actually reads rather than a second list.
 
-### outputs 10 — pc88TailSec: the YM2608's registers read in the WAV export [chip]
+### outputs 10 — A one-shot's tail has four rules, one per output [chip]
 
-- Where: live/src/export/export-wav.js:188-207, 290-291
-- Rule: A one-shot ends when its last sound does; a chip's registers are its chip file's.
-- Exception: export-wav decodes the YM2608's rhythm key ($10) and ADPCM-B start/stop/delta-N registers by address to find the tail, named for one machine; it is one of four one-shot tail rules (MD DAC: export-vgm.js:62-65, 322-336; PCM8: export-wav.js:281; pc88: here + 0.05 s; GM: gm-render.js:22-23, 114-119), each with its own constants.
-- Evidence: The behaviour is the chip's (a shot plays its range out past the key-on write); its place is not. live-app.md's survey lists pc88TailSec as a machine named outside machine/.
-- Proposal: A chip property `soundEndSec(writes)` on ym2608.js (rhythm + adpcm-b), summed over target.chips by the capture so `endSec` already includes it for the WAV, the VGM and stems alike; export-wav names no register. The MD and PCM8 tails could report through the same hook later.
+- Where: live/src/export/export-wav.js (the DAC's stream, a chip's `soundEndSec` + 0.05 s, PCM8's span);  export-vgm.js (PCM_TAIL_SILENCE_SEC, PCM_TAIL_MAX_SEC);  render/gm-render.js (TAIL_MAX_SEC, TAIL_FLOOR)
+- Rule: A one-shot ends when its last sound does.
+- Exception: Each output finds the end its own way with its own constants. The YM2608's part (its rhythm key and ADPCM-B registers read to find the tail) is the chip's now (ym2608.js soundEndSec); the WAV export names no register.
+- Proposal: The capture sums `soundEndSec` over target.chips so `endSec` already includes it for the WAV, the VGM and stems alike; the MD and PCM8 tails report through the same hook. A VGM of a pc88 one-shot then runs to its last sound's end — its bytes change.
 
 ### outputs 11 — The sample bank's kind is switched on in every consumer [history]
 
