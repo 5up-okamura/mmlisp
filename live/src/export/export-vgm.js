@@ -32,7 +32,8 @@ import { targetProfile } from "../machine/targets.js";
 import { ADPCM_RAM_BYTES } from "../machine/chips/adpcm-b.js";
 import { PcmLiveEngine, PCM_SILENCE_BYTE, PCM_BANK_SIZE, parsePcmBank, pcmEngineImage } from "../driver/pcm-model.js";
 import { PcmIrVoices } from "../driver/pcm-voices.js";
-import { renderPcm8, MSM6258_CLOCK } from "../machine/chips/msm6258.js";
+import { renderPcm8, msm6258 } from "../machine/chips/msm6258.js";
+import { ym2612 } from "../machine/chips/ym2612.js";
 
 // VGM timing is always referenced to a fixed 44100 Hz sample clock, regardless
 // of the chip clocks below.
@@ -112,7 +113,7 @@ function encodeVgm(capture, meta = {}, dac = null, target = targetProfile(), adp
   // A chip's own sample RAM image, ahead of every command (VGM 1.51: block
   // type, then the RAM's size and where the image starts in it).
   if (adpcm?.image?.length) {
-    const block = Object.values(target.chips).find((c) => c.adpcm)?.adpcm.vgmBlock ?? 0x81;
+    const block = Object.values(target.chips).find((c) => c.adpcm)?.adpcm.vgmBlock;
     const u32le = (v) => [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >>> 24) & 0xff];
     const size = 8 + adpcm.image.length;
     data.push3(0x67, 0x66, block);
@@ -126,20 +127,21 @@ function encodeVgm(capture, meta = {}, dac = null, target = targetProfile(), adp
   // The MSM6258's stream: its block, the stream set up on the chip's data
   // register at a byte per two samples, and a start where the stream does.
   const u32le = (v) => [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >>> 24) & 0xff];
+  const okiVgm = msm6258.vgm.stream, dacVgm = ym2612.vgm.dac;
   const okiStart = (offset) => {
-    data.push3(0xb7, 0x00, 0x01); // stop: the next play starts the decoder over
-    data.push3(0xb7, 0x00, 0x02); // play
+    data.push3(okiVgm.cmd, 0x00, okiVgm.stop); // stop: the next play starts the decoder over
+    data.push3(okiVgm.cmd, 0x00, okiVgm.play);
     data.push3(0x93, 0x00, offset & 0xff);
     data.push4((offset >> 8) & 0xff, (offset >> 16) & 0xff, (offset >>> 24) & 0xff, 0x03); // to the end
     data.push4(0, 0, 0, 0);
   };
   if (oki?.bytes.length) {
-    data.push3(0x67, 0x66, 0x04);
+    data.push3(0x67, 0x66, okiVgm.block);
     data.push4(...u32le(oki.bytes.length));
     data.pushBytes(oki.bytes);
-    data.push4(0x90, 0x00, 0x17, 0x00); data.push1(0x01); // stream 0 → OKIM6258, register 1
-    data.push4(0x91, 0x00, 0x04, 0x01); data.push1(0x00); // from block type 4, a byte a step
-    data.push2(0x92, 0x00); data.push4(...u32le(Math.round(MSM6258_CLOCK / 1024))); // bytes a second
+    data.push4(0x90, 0x00, okiVgm.chip, 0x00); data.push1(okiVgm.reg); // stream 0 → the chip's data register
+    data.push4(0x91, 0x00, okiVgm.block, 0x01); data.push1(0x00); // from its block, a byte a step
+    data.push2(0x92, 0x00); data.push4(...u32le(Math.round(okiVgm.hz))); // bytes a second
     const timed = regs.map((w, i) => ({ w, s: regSample[i] }));
     timed.push({ w: { oki: 0 }, s: secToSample(oki.startSec) });
     timed.sort((a, b) => a.s - b.s);
@@ -148,15 +150,15 @@ function encodeVgm(capture, meta = {}, dac = null, target = targetProfile(), adp
   }
   if (dacLen) {
     const timed = writes.map((w, i) => ({ w, s: regSample[i] }));
-    timed.push({ w: { port: 0, addr: 0x2b, data: 0x80 }, s: secToSample(dac.startSec) });
+    timed.push({ w: dacVgm.on, s: secToSample(dac.startSec) });
     timed.sort((a, b) => a.s - b.s);
     regs = timed.map((x) => x.w);
     regSample = timed.map((x) => x.s);
-    // The data block, ahead of every command (VGM 1.50: type 0x00 = YM2612 PCM).
-    data.push3(0x67, 0x66, 0x00);
+    // The data block, ahead of every command (VGM 1.50: the YM2612's PCM).
+    data.push3(0x67, 0x66, dacVgm.block);
     data.push4(dacLen & 0xff, (dacLen >> 8) & 0xff, (dacLen >> 16) & 0xff, (dacLen >>> 24) & 0xff);
     data.pushBytes(dac.bytes);
-    data.push1(0xe0);
+    data.push1(dacVgm.seek);
     data.push4(0, 0, 0, 0); // seek the data bank to its start
   }
   const dacSample = (k) => (k < dacLen ? secToSample(dac.startSec + k / dac.rateHz) : Infinity);
@@ -210,7 +212,7 @@ function encodeVgm(capture, meta = {}, dac = null, target = targetProfile(), adp
     // where the stream stood at the loop point.
     if (dacLen) {
       const p = dacNext;
-      data.push1(0xe0);
+      data.push1(dacVgm.seek);
       data.push4(p & 0xff, (p >> 8) & 0xff, (p >> 16) & 0xff, (p >>> 24) & 0xff);
     }
     // The MSM6258's stream: the body, its decoder started over.
@@ -242,7 +244,7 @@ function encodeVgm(capture, meta = {}, dac = null, target = targetProfile(), adp
     let n = nextSample === Infinity ? 0 : Math.min(15, nextSample - curSample);
     if (loopSample != null && loopOffsetInData == null && curSample + n > loopSample)
       n = Math.max(0, loopSample - curSample);
-    data.push1(0x80 | Math.max(0, n));
+    data.push1(dacVgm.byte | Math.max(0, n));
     curSample += Math.max(0, n);
   }
 

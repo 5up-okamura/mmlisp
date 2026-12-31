@@ -36,7 +36,11 @@ export const msm6258 = {
   encoder: true,
   emulator: true, // the mix and the codec below, in JS
   // VGM 1.61: the clock, and the flags — ÷512 (2), 4-bit ADPCM, 10-bit out.
-  vgm: { version: 0x161, clock: 0x90, header: [[0x94, 1, 0x02]] },
+  // Its stream (the DAC stream control, 0x90-0x93): the data block's type,
+  // the chip's id there, the data register the bytes go to, the chip's write
+  // command (register 0: 1 stops, 2 plays), and the bytes a second.
+  vgm: { version: 0x161, clock: 0x90, header: [[0x94, 1, 0x02]],
+    stream: { block: 0x04, chip: 0x17, reg: 0x01, cmd: 0xb7, stop: 0x01, play: 0x02, hz: MSM6258_CLOCK / 1024 } },
 };
 
 // --- OKI ADPCM -------------------------------------------------------------

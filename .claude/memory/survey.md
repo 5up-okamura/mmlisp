@@ -977,11 +977,10 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: check:reference holds every offered name to a reference entry, so offering the parts' modes needs entries (and their translations) for each.
 - Proposal: AC_MODE_VALUES from the track's part at the cursor (a change of what the completion offers: the user checks it in the page); the body forms exported once from lang/score-text.js for score-port's walk.
 
-### outputs 29 — VGM stream facts for two chips are in the exporter [chip]
+### outputs 29 — The VGM header's rate is 60 whatever the score's frame rate [chip]
 
-- Where: live/src/export/export-vgm.js:116 (`?? 0x81`), 131-143 (0xB7, type 0x04, chip id 0x17, register 1), 152-161 (YM2612 `$2B`, block type 0x00, 0x8n / 0xE0), 419 (`u32(0x24, 60)`)
-- Rule: A chip's VGM commands, header fields and ports are its chip file's `vgm` (as export-vgm.js:42-54, 80-86, 424-431 read them).
-- Exception: The MSM6258's stream setup and the YM2612's DAC data-block commands are literals in encodeVgm, with a default ADPCM block type when no chip declares one; the header's rate is 60 whatever the score's frameHz.
-- Evidence: The bytes are VGM's for those chips; the rest of the file already takes such facts from chips/.
-- Proposal: Low priority: move the two stream recipes to msm6258.js and the md DAC part as `vgm.stream`, drop the 0x81 default (a chip with `adpcm` declares vgmBlock), write `ir.metadata.frameHz` at 0x24. Byte-for-byte except the rate field on a PAL score.
-
+- Where: live/src/export/export-vgm.js (`u32(0x24, 60)`)
+- Rule: A file's header says what the score is.
+- Exception: The rate field is 60 on a PAL score. The two chips' stream facts (the MSM6258's stream setup, the YM2612's DAC block and commands) are their chip files' `vgm` now, and no ADPCM block type is assumed.
+- Evidence: VGM's rate field is 50 for a PAL song.
+- Proposal: Write the score's frame rate there. The encoder does not have it: renderVgm takes a player, which holds no frameHz, and only a Mega Drive PCM score's `pcm.frameHz` reaches it — it needs a way in (the capture, or meta). Every `@pal` snapshot's VGM changes by that field.
