@@ -23,7 +23,7 @@
 import { renderModel, RATE } from "../machine/chips/fm-model.js";
 import { FM_CARRIER_OPS as CARRIERS } from "../machine/chips/opn-regs.js";
 
-import { NOTE_NAMES } from "../ir/pitch.js";
+import { noteName, octOf, hzToMidi } from "../ir/pitch.js";
 export { RATE };
 // computed on the signal decimated by 2 (≈26.6 kHz): FFT 1024, hop 512 ≈ 19 ms
 const N = 1024, HOP = 512, BANDS = 48, F_LO = 60, F_HI = 12000, SR = RATE / 2;
@@ -163,7 +163,7 @@ export function estimatePitch(x) {
   for (let T = T0 + 1; T <= T1; T++) {
     if (sc[T] < sc[T - 1] || sc[T] < sc[T + 1] || sc[T] < best * 0.9) continue;
     const d = sc[T - 1] - 2 * sc[T] + sc[T + 1], off = d < 0 ? (0.5 * (sc[T - 1] - sc[T + 1])) / d : 0;
-    const hz = RATE / (T + off), m = 69 + 12 * Math.log2(hz / 440), midi = Math.round(m);
+    const hz = RATE / (T + off), m = hzToMidi(hz), midi = Math.round(m);
     return { hz, midi, cents: Math.round((m - midi) * 100), clarity: best };
   }
   return null;
@@ -345,7 +345,7 @@ export function prepareVoiceTarget(data, sampleRate, maxSec = 0.8) {
     }
     const hz = 2 ** (c / (e || 1));
     // a noisy operator's energy centres some two octaves above its note
-    const centre = Math.max(NOTE_RANGE[0], Math.min(NOTE_RANGE[1], Math.round(69 + 12 * Math.log2(hz / 440)) - 24));
+    const centre = Math.max(NOTE_RANGE[0], Math.min(NOTE_RANGE[1], Math.round(hzToMidi(hz)) - 24));
     pitch = { midi: centre, cents: 0, hz, clarity: read?.clarity ?? 0, starts: read ? [centre, read.midi] : [centre] };
   }
   const ev = makeEvaluator(target, pitch.midi, pitch.cents);
@@ -440,8 +440,7 @@ export function patchToDef(patch, name, pitch, fileName, key = false) {
   let id = String(name).toLowerCase().replace(/\.[^.]*$/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "voice";
   // a name the score would read as a note or a length (`a`, `c4`, `8`) gets a prefix
   if (/^\d/.test(id) || /^[a-g][+-]?\d*$/.test(id) || /^[ov][+-]?\d*$/.test(id)) id = `fm-${id}`;
-  const NAMES = NOTE_NAMES;
-  const note = `${NAMES[((pitch.midi % 12) + 12) % 12]}${Math.floor(pitch.midi / 12) - 1}`;
+  const note = `${noteName(pitch.midi)}${octOf(pitch.midi)}`;
   const op = (o, k) => `  :ar${k} ${o.ar} :dr${k} ${o.dr} :sr${k} ${o.sr} :rr${k} ${o.rr ?? 7} :sl${k} ${o.sl} :tl${k} ${o.tl} :ks${k} ${o.ks} :ml${k} ${o.ml} :dt${k} 0`;
   const head = key
     ? `; ${fileName}: an FM voice estimated from the recording — no pitch, a noise; it sounds as found at ${note} (:key), so c4 plays it\n`

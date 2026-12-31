@@ -42,7 +42,7 @@
  * line up under any :len and any tempo.
  */
 
-import { NOTE_NAMES } from "../ir/pitch.js";
+import { noteName, octOf, hzToMidi } from "../ir/pitch.js";
 
 const FPS = 60;
 export const ANALYSIS_RATE = 8000; // formants live below 4 kHz; the analysis runs here
@@ -339,8 +339,7 @@ export function resynthToMmlisp(a, opts, fileName = "sound.wav") {
     return loud(i) + Math.max(FLOOR_DB, a.tracks[s][idx(i)].db - top) + (opm ? OPM_FORMANT_DB : 0);
   };
   const sounding = (i) => a.active[idx(i)] && !a.unvoiced[idx(i)];
-  const NAMES = NOTE_NAMES;
-  const midiOf = (f) => 69 + 12 * Math.log2(f / 440);
+  const midiOf = hzToMidi;
   const wrap = (arr) => {
     const out = [];
     for (let i = 0; i < arr.length; i += 24) out.push(arr.slice(i, i + 24).join(" "));
@@ -373,7 +372,7 @@ export function resynthToMmlisp(a, opts, fileName = "sound.wav") {
       const c = csm ? vowelFrame(p, q) - p : -1;
       const mark = (arr) => (c < 0 ? arr : [...arr.slice(0, c), "#sus", arr[c], ...(c + 1 < arr.length ? ["#rel", ...arr.slice(c + 1)] : [])]);
       defs.push({ k, name: `p${k + 1}-f${s + 1}`, body: `(macro :pitch [${wrap(mark(cents))}]\n    :vol [${wrap(mark(vols))}])` });
-      parts.push(`p${k + 1}-f${s + 1} :gate ${c < 0 ? q - p : c + 1}f :oct ${Math.floor(m / 12) - 1} ${NAMES[m % 12]}`);
+      parts.push(`p${k + 1}-f${s + 1} :gate ${c < 0 ? q - p : c + 1}f :oct ${octOf(m)} ${noteName(m)}`);
     });
     if (waves) return `(wave${s + 1} sine\n    ${parts.join("\n    ")})`;
     return `(fm3-${s + 1}\n    ${parts.join("\n    ")})`;
@@ -426,7 +425,7 @@ export function resynthToMmlisp(a, opts, fileName = "sound.wav") {
         tables.push(`:ml${s + 1} [${wrap(ml)}]`, `:dt2-${s + 1} [${wrap(dt2)}]`, `:tl${s + 1} [${wrap(tl)}]`);
       }
       defs.push({ k, name: `p${k + 1}-f`, body: `(macro ${tables.join("\n    ")})` });
-      parts.push(`p${k + 1}-f :gate ${q - p}f :oct ${Math.floor(m / 12) - 1} ${NAMES[m % 12]}`);
+      parts.push(`p${k + 1}-f :gate ${q - p}f :oct ${octOf(m)} ${noteName(m)}`);
     });
     return `(fm1 formant\n    ${parts.join("\n    ")})`;
   };

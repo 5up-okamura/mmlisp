@@ -3,6 +3,7 @@
 // the SN76489, the AY, the OPLL, the OPL, the PC Engine, the Game Boy, the
 // SCC, the YM2608's rhythm and the PCM chips — on the clock they share.
 
+import { hzToMidi } from "../ir/pitch.js";
 import { FM_CARRIER_SLOTS } from "../machine/chips/opn-regs.js";
 import { RATE } from "./import-song.js";
 import { VEL_DB_PER_STEP } from "../ir/levels.js";
@@ -12,7 +13,7 @@ import { envCycle } from "../machine/chips/ssg.js";
 import { VRC7_ROM, OPLL_ROM } from "../machine/chips/ym2413.js";
 import { Apu as GbApu } from "../synth/synth-gb.js";
 
-export const pitchOf = (hz) => (hz > 0 ? 69 + 12 * Math.log2(hz / 440) : null);
+export const pitchOf = (hz) => (hz > 0 ? hzToMidi(hz) : null);
 export const TONE_MAX_HZ = 20000; // a tone above it is heard as none
 // A driver's writes for one note land within this of each other (samples).
 export const SETUP_T = 0.002 * RATE;

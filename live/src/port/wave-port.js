@@ -19,7 +19,7 @@
 
 import { egStep } from "../machine/chips/fm-model.js";
 import { FM_CARRIER_OPS as CARRIERS } from "../machine/chips/opn-regs.js";
-import { midiToFnumBlock, YM2612_MASTER_CLOCK } from "../ir/pitch.js";
+import { midiToFnumBlock, hzToMidi, YM2612_MASTER_CLOCK } from "../ir/pitch.js";
 import { fds, FDS_MOD_STEPS, fdsCounter } from "../machine/chips/fds.js";
 import { huc6280 } from "../machine/chips/huc6280.js";
 import { lineItems } from "../import/import-shapes.js";
@@ -174,7 +174,7 @@ const fdsModFreqOf = (hz) => Math.max(1, Math.min(4095, Math.round((hz * 64 * 16
 /** The PC Engine LFO's sways a second: wave2's pitch over (256 − :lfo-freq). */
 export const pceLfoHz = (wave2Hz, lfoFreq) => wave2Hz / (256 - lfoFreq);
 const hzOfMidi = (m) => 440 * 2 ** ((m - 69) / 12);
-const midiOfHz = (hz) => Math.round(69 + 12 * Math.log2(hz / 440));
+const midiOfHz = (hz) => Math.round(hzToMidi(hz));
 // The PC Engine's period for a pitch (3.58 MHz / 32 / f), and its :fms's
 // sways in period steps (language.md §19 pce).
 const pcePeriod = (hz) => PCE_CLOCK / 32 / hz;

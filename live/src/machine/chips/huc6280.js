@@ -22,6 +22,7 @@
 // step, the volume's 1.5 dB, the noise's clock, the wave's centre at 16) is
 // MAME's c6280.cpp and Mednafen's pce_psg.cpp, which agree but for the
 // noise at rate 31 (Mednafen's taken: synth-pce.js).
+import { hzToMidi } from "../../ir/pitch.js";
 import { words } from "./parts.js";
 import { squareWave } from "../../ir/ranges.js";
 
@@ -222,7 +223,7 @@ function pceEncoder() {
   };
   // Channels 5 and 6 as noise: the note (the player hands its Hz) is one of
   // the 32 rates from NOISE_NOTE_BASE, its level the channel's.
-  const noiseRate = (hz) => Math.max(0, Math.min(31, Math.round(69 + 12 * Math.log2(hz / 440)) - NOISE_NOTE_BASE));
+  const noiseRate = (hz) => Math.max(0, Math.min(31, Math.round(hzToMidi(hz)) - NOISE_NOTE_BASE));
   // The level writes $07 only where the noise turns on or off: the player
   // sends a note's level and pitch macros each ahead in turn, so the rate
   // held here is the last one sent, not the one at this write's time.

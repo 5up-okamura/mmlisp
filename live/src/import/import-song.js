@@ -19,8 +19,8 @@ import { targetProfile } from "../machine/targets.js";
 import { LOOP_COUNT_MAX } from "../ir/ranges.js";
 import { PPQN } from "../ir/timing.js";
 
-import { NOTE_NAMES } from "../ir/pitch.js";
-export { PPQN };
+import { noteName, octOf } from "../ir/pitch.js";
+export { PPQN, noteName, octOf };
 // A rhythm sound's ring time (rhythm-rom.js RHYTHM_SOUNDS) as the :gate its layer's hits hold the line for.
 export const ringGate = (s, bpm) => `:gate ${Math.max(1, Math.round((s.ringMs / 1000) * ((bpm ?? 120) / 60) * PPQN))}t`;
 /** The time base estimateGrid works in: onsets in samples at this rate. */
@@ -28,9 +28,6 @@ export const RATE = 44100;
 const WHOLE = PPQN * 4;
 
 
-/** A MIDI note's octave in MMLisp terms (`:oct 4` holds MIDI 60). */
-export const octOf = (midi) => Math.floor(midi / 12) - 1;
-export const noteName = (midi) => NOTE_NAMES[((midi % 12) + 12) % 12];
 
 /** A length in ticks as written after a note: `4`, `8.`, `3/2`, or `Nt`. */
 export function lenToken(d) {

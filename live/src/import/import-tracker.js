@@ -69,7 +69,7 @@ import { FM_CARRIER_SLOTS } from "../machine/chips/opn-regs.js";
 import { NOISE_NOTE_BASE as GB_NOISE_BASE, NOISE_TABLE as GB_NOISE_TABLE } from "../machine/chips/lr35902.js";
 import { encodeWav } from "../audio/wav-encode.js";
 import { defTable } from "./import-shapes.js";
-import { midiToHz, PSG_MASTER_CLOCK, YM2612_MASTER_CLOCK } from "../ir/pitch.js";
+import { midiToHz, NOTE_NAMES, PSG_MASTER_CLOCK, YM2612_MASTER_CLOCK } from "../ir/pitch.js";
 
 // What each source channel kind is, for the defaults and the voice: an FM
 // channel whose instruments are OPN voices; OPM / OPLL / wavetable channels
@@ -232,7 +232,7 @@ function gbEnvLevels(gb, col) {
   return out.slice(0, end);
 }
 // A def name's note (an env for a fixed arp at one played note).
-const FIX_NAMES = ["c", "cs", "d", "ds", "e", "f", "fs", "g", "gs", "a", "as", "b"];
+const FIX_NAMES = NOTE_NAMES.map((n) => n.replace("+", "s"));
 const FC_DUTIES = [2, 4, 8, 12]; // chips/rp2a03.js DUTIES: 12xx / the duty macro's 0-3
 const FC_FX = { 0x11: "DMC counter", 0x13: "sweep up", 0x14: "sweep down", 0x15: "envelope mode", 0x16: "length counter",
   0x17: "frame counter mode", 0x18: "PCM mode", 0x19: "triangle linear counter", 0x20: "DPCM frequency" };

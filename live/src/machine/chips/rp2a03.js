@@ -21,7 +21,7 @@
 // writes (RAM_PORT): $00 / $01 an address's low and high byte, from $C000,
 // then each $02 a byte there, the address moving on — VGM's 0xC2 block.
 import { words } from "./parts.js";
-import { pitchToMidi } from "../../ir/pitch.js";
+import { pitchToMidi, hzToMidi } from "../../ir/pitch.js";
 
 const CLOCK = 1789773; // NTSC: the master 21.477 MHz / 12
 const PORT = 0;
@@ -344,7 +344,7 @@ function apuEncoder() {
   const pulsePeriod = (hz) => Math.max(PULSE_PERIOD_MIN, Math.min(PERIOD_MAX, Math.round(CLOCK / (16 * hz)) - 1));
   const triPeriod = (hz) => Math.max(TRI_PERIOD_MIN, Math.min(PERIOD_MAX, Math.round(CLOCK / (32 * hz)) - 1));
   // The noise note (the player hands its Hz): $400E's rate, slowest at c2.
-  const noisePeriod = (hz) => 15 - Math.max(0, Math.min(15, Math.round(69 + 12 * Math.log2(hz / 440)) - NOISE_NOTE_BASE));
+  const noisePeriod = (hz) => 15 - Math.max(0, Math.min(15, Math.round(hzToMidi(hz)) - NOISE_NOTE_BASE));
   return {
     lanes: [view(0, pulsePeriod), view(1, pulsePeriod), view(2, triPeriod), view(3, noisePeriod)],
     // NOISE_MODE: $400E's mode bit (above 1, the nearest the chip has).

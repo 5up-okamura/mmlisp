@@ -30,6 +30,7 @@
 // only a wave load does — the load stops the channel (the memory is not
 // reliably writable while it plays: Pan Docs), a click a load, so the same
 // steps are not loaded twice.
+import { hzToMidi } from "../../ir/pitch.js";
 import { words } from "./parts.js";
 import { squareWave } from "../../ir/ranges.js";
 import { panSide } from "./opn-regs.js";
@@ -275,7 +276,7 @@ function apuEncoder() {
   const pulsePeriod = (hz) => Math.max(0, Math.min(PERIOD_MAX, 2048 - Math.round(CLOCK / (32 * hz))));
   const wavePeriod = (hz) => Math.max(0, Math.min(PERIOD_MAX, 2048 - Math.round(CLOCK / (64 * hz))));
   // The noise note (the player hands its Hz): NR43's shift and divider.
-  const noisePeriod = (hz) => NOISE_TABLE[Math.max(0, Math.min(NOISE_TABLE.length - 1, Math.round(69 + 12 * Math.log2(hz / 440)) - NOISE_NOTE_BASE))];
+  const noisePeriod = (hz) => NOISE_TABLE[Math.max(0, Math.min(NOISE_TABLE.length - 1, Math.round(hzToMidi(hz)) - NOISE_NOTE_BASE))];
   const pulse = (ch) => view(ch, pulsePeriod, { duty: (_l, d, when) => take({ kind: "duty", ch, v: dutyCode(d) }, when) });
   return {
     lanes: [

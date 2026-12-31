@@ -829,14 +829,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: import-mucom.js:2346 'Ticks of a length token as lengthToken writes them'; edit-tools.js:146 'const WHOLE = 384'. mucom's dot arithmetic (floor per dot on the clock grid) is the format's and stays; the tick → token step after it is lenToken's.
 - Proposal: One owner at lang/compile/length.js (reader already there; add the writer, i.e. move lenToken down). import-song re-exports it, mucom's lengthToken ends in it, tokenTicks becomes the compiler's reader, edit-tools uses both.
 
-### import 8 — Note-name table and midi → name/octave written again beside the owner [copy]
-
-- Where: owner import-song.js:29-33 (NOTE_NAMES, octOf, noteName);  copies import-mgs.js:79 (and 713: `Math.floor(midi / 12) - 1`), import-resynth.js:340, 377, 434, voice-estimate.js:442-443;  a `cs`-spelled variant import-tracker.js:235, 870. Outside the area: port/score-port.js:78, lang/compile/length.js:344, lang/compile/notes.js:916, editor/edit-tools.js:466, editor/value-fields.js:35
-- Rule: A MIDI number's name and octave come from one function (ir/pitch.js has the inverse, pitchToMidi, and no name table).
-- Exception: Nine literal copies of ["c", "c+", …] across the toolchain, four in import/; import-mgs.js imports noteName/octOf and still keeps its own table.
-- Evidence: grep of the literal; import-mgs.js:73 imports noteName, octOf from import-song.js and line 79 redeclares NOTE_NAMES.
-- Proposal: One owner at ir/pitch.js (midiToName / octave beside pitchToMidi); every layer above imports it. Likewise hz → MIDI (`69 + 12·log2(hz/440)`): vgm-chips.js:15 pitchOf is the importers' owner, rewritten at import-resynth.js:341, voice-estimate.js:165, 347 and in port/wave-port.js:176 and three chips — the inverse of ir/pitch.js midiToHz, belongs beside it.
-
 ### import 9 — dB → :vel is written inline in every importer [copy]
 
 - Where: owner-shaped: vgm-chips.js:532 (velOfDb), 813 (dbOf). Inline copies: vgm-chips.js:171, 292, 492;  nes-chips.js:62, 311, 448, 500 (three local `velOf` of the same shape as vgm-chips' 632);  import-vgm.js:1286, 1561, 1696, 1982, 2002;  import-mdx.js:431, 761;  import-mgs.js:454;  import-mucom.js:1460, 2109, 2464-2465;  import-tracker.js:243 (linDb), 802, 1371-1374, 1604-1605

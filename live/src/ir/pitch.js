@@ -90,6 +90,12 @@ export function midiToHz(midiNote) {
   return 440 * Math.pow(2, (midiNote - 69) / 12);
 }
 
+/** The inverse: a frequency as a (fractional) MIDI note. */
+export const hzToMidi = (hz) => 69 + 12 * Math.log2(hz / 440);
+/** A MIDI note's name and its octave in MMLisp terms (`:oct 4` holds MIDI 60). */
+export const noteName = (midi) => NOTE_NAMES[((midi % 12) + 12) % 12];
+export const octOf = (midi) => Math.floor(midi / 12) - 1;
+
 /**
  * MIDI note → SN76489 tone period. The PSG divides its clock by 32 per period
  * step; 1 is the shortest period the counter holds and 1023 the longest.

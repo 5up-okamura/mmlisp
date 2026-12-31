@@ -70,7 +70,7 @@
 //   mgsToMmlisp(mgs, options, a)  → { source, warnings }
 // ---------------------------------------------------------------------------
 
-import { NOTE_NAMES } from "../ir/pitch.js";
+import { NOTE_NAMES, hzToMidi } from "../ir/pitch.js";
 import { emitSong, emitStructured, barEnds, qstr, PPQN, lenToken, withPre, dropIdleNones, noteName, octOf, GLIDE_NONE } from "./import-song.js";
 import { defTable, sjis, frameVector, levelMacro, hoistMacros } from "./import-shapes.js";
 import { OPLL_ROM_NAMES } from "../machine/chips/ym2413.js";
@@ -636,7 +636,7 @@ function rhythmTracks(tr, tick) {
 // envelope) or its instrument nibble (HH, TOM: 15 - the voice's number).
 const RHYTHM_OF_CH = [[0x10], [0x08, 0x01], [0x04, 0x02]];
 const RHYTHM_INST = new Set([0x01, 0x04]);
-const fbMidi = ([f, b]) => 69 + 12 * Math.log2((f * 3579545) / 72 / 2 ** (19 - b) / 440);
+const fbMidi = ([f, b]) => hzToMidi((f * 3579545) / 72 / 2 ** (19 - b));
 function rhythmOfFm(ch, notes, rhythmY) {
   const inst = (voice) => (voice == null || voice > 14 ? 0 : voice + 1);
   const hit = (midi) => 60 + Math.round(midi - fbMidi(RHYTHM_C4[ch]));
@@ -710,7 +710,7 @@ export function mgsToMmlisp(mgs, options = {}, a = analyzeMgs(mgs)) {
     // + up: the period less, FM's F-number more.
     const cents = x.offsets.map((o) => (o ? Math.round(offsetCents(kind, midi, kind === "fm" ? o : -o) / 5) * 5 : 0));
     if (!cents.some(Boolean)) return null;
-    const name = `bend-e${num}-${NOTE_NAMES[midi % 12].replace("+", "s")}${Math.floor(midi / 12) - 1}${kind === "psg" ? "" : `-${kind}`}`;
+    const name = `bend-e${num}-${noteName(midi).replace("+", "s")}${octOf(midi)}${kind === "psg" ? "" : `-${kind}`}`;
     return { name, text: `(def ${name} (macro :pitch+ ${frameVector(cents, x.sus)}))` };
   })?.name ?? null;
   // An @e's @n steps under an SCC note: a :wave macro of the waves, frame
