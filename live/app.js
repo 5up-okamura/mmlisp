@@ -1492,7 +1492,6 @@ import { channelForms } from './src/lang/score-text.js';
       // A file rarely marks its loop, so the box loops the whole song; a
       // score converted (`as`) loops as it did, its MIDI's marks saying so.
       fields.push({ key: 'loop', label: a.loop ? 'Loop (from the file’s loop point)' : 'Loop the whole song', type: 'checkbox', value: as ? !!a.loop : def.loop });
-      fields.push(STRUCTURE_FIELD);
       const got = await showImportDialog({
         title: as?.title ?? `Open ${fileName}`,
         okLabel: as?.okLabel ?? 'Open',
@@ -1515,7 +1514,7 @@ import { channelForms } from './src/lang/score-text.js';
         timing,
         bpm: untouched ? null : bpm,
         loop: !!got.fields.loop,
-        structure: !!got.fields.structure,
+        structure: true,
         fileName,
       }, a);
     }
@@ -1559,7 +1558,6 @@ import { channelForms } from './src/lang/score-text.js';
       fields.push(
         { key: 'bpm', label: 'Tempo (BPM)', type: 'number', value: +a.bpm.toFixed(2),
           hint: `${a.rowsPerBeat} rows a beat at ${a.framesPerRow} frames a row, ${t.hz} Hz` },
-        { key: 'phrases', label: 'One def per pattern (the tracks lay them out in order)', type: 'checkbox', value: def.phrases },
       );
       const got = await showImportDialog({
         title: `Open ${fileName}`,
@@ -1578,7 +1576,7 @@ import { channelForms } from './src/lang/score-text.js';
       const dest = {};
       for (const c of a.channels) dest[c.index] = ownRowsChosen ? got.rows[String(c.index)] ?? 'drop' : def.dest[c.index];
       const res = trackerToMmlisp(t, {
-        dest, phrases: !!got.fields.phrases,
+        dest, phrases: true,
         bpm: bpm > 0 && Math.abs(bpm - a.bpm) > 1e-6 ? bpm : null,
         target: a.target,
         fileName,
@@ -1610,7 +1608,6 @@ import { channelForms } from './src/lang/score-text.js';
           hint: `up to ${a.pcmPoly} ring at once — with fewer voices, the oldest sound is cut`,
           // (Onto another machine the conversion's rows are the default's.)
           onlyFor: (t) => t === a.target && targetProfile(t).hasPart('dac') });
-      fields.push(STRUCTURE_FIELD);
       const got = await showImportDialog({
         title: `Open ${fileName}`,
         okLabel: 'Open',
@@ -1629,7 +1626,7 @@ import { channelForms } from './src/lang/score-text.js';
         followPitch: !!got.fields.followPitch,
         loop: !!got.fields.loop,
         pcmVoices: target === a.target && got.fields.pcmVoices ? Number(got.fields.pcmVoices) : def.pcmVoices,
-        structure: !!got.fields.structure,
+        structure: true,
         fileName,
       };
       // (Read onto midi, the MIDI import estimates the beat itself: no Tap Tempo.)
@@ -1779,7 +1776,6 @@ import { channelForms } from './src/lang/score-text.js';
         { key: 'followPitch', label: 'Follow a pitch moved during a note (a jump it stays at → a slur; a vibrato or bend → :pitch)', type: 'checkbox', value: def.followPitch },
         { key: 'loop', label: a.fileLoop ? 'Loop (where the song comes round)' : 'Loop (the song stops: off)', type: 'checkbox', value: a.fileLoop },
       );
-      fields.push(STRUCTURE_FIELD);
       const chips = ['2A03', ...NSF_CHIPS.filter(([k]) => nsf.chips[k]).map(([, name]) => name)].join(' + ');
       const got = await showImportDialog({
         title: `Open ${fileName}`,
@@ -1801,7 +1797,7 @@ import { channelForms } from './src/lang/score-text.js';
         // (A song that stops does not loop: the box keeps the loop the run found.)
         loop: !!got.fields.loop && a.fileLoop,
         pcmVoices: def.pcmVoices,
-        structure: !!got.fields.structure,
+        structure: true,
         fileName,
       };
       if (toMidi) return readViaMidi(vgmToMmlisp(parsed, options, a), { fileName, tag: 'NSF', own: a.target, structure: options.structure });
@@ -1931,10 +1927,6 @@ import { channelForms } from './src/lang/score-text.js';
       }
       return sf2KitToMmlisp(sf2, kit, fileName);
     }
-
-    // MIDI and VGM: repeats folded into (x …) and phrases into defs.
-    const STRUCTURE_FIELD = { key: 'structure', label: 'Fold repeats into (x …) and phrases into defs', type: 'checkbox', value: true,
-      hint: 'off: one bar after another, as played' };
 
     // The estimated unit read as other notes; typing one keeps the unit.
     function readingsHint(g) {

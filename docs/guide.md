@@ -2189,7 +2189,6 @@ restates its voice, octave and velocity, and each track names its phrases in
 order (`(x 2 …)` for a run); a note held into the next pattern starts that
 phrase with `~` — into the loop's first pattern only when the song's end
 holds that pitch too (as `(go top)` arrives), else it is struck again there.
-Untick **One def per pattern** for one long body instead.
 
 - FM instruments become `def-fm`s; a volume or arpeggio macro becomes a
   `(macro …)` def, its loop a `#sus` and its release point a `#rel` (held
@@ -2721,8 +2720,7 @@ its own loop, `#top … (go top)`, as the drivers loop each track on its own.
   their channel's `@`), less the sounds the `y` holds keyed. The log counts
   what was left out.
 
-**A MIDI, VGM, NSF, MDX or MGS import is structured** (a MIDI, VGM or NSF import's
-dialog has **Fold repeats** to untick, for one bar after another): bars that
+**A MIDI, VGM, NSF, MDX or MGS import is structured**: bars that
 repeat back to back become `(x n …)`, a run that comes round once more cut
 short becomes `(x n A (break) B)`, and a run that comes back elsewhere
 becomes a `(def fm1-a …)` named in place. Bars match
