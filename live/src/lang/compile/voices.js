@@ -262,36 +262,43 @@ const VOICE_KEY_SET = new Set(VOICE_KEYS);
 // (emitNoteForTrack), so the IR and the driver never see it (ir/words.js).
 const VOICE_KEY = canonicalTarget(":key");
 
+// `(def-X name base …)`: every def of `defs` (name → def, `extends` its
+// base's name) resolved after its base — `merge(name, def, base)` gives the
+// def as it is with the base's keys under its own (base undefined where it
+// has none). A base that is no such def, or a def that reaches itself, is
+// `code`; that def and the ones built on it are left unresolved.
+export function resolveExtends(defs, { code, noun }, diagnostics, merge) {
+  const done = new Map(); // name → the resolved def, null where it failed
+  const resolve = (name, seen) => {
+    if (done.has(name)) return done.get(name);
+    const def = defs.get(name);
+    let base, failed = false;
+    if (def.extends) {
+      const said = !defs.has(def.extends) ? `'${def.extends}' is not a ${noun}`
+        : seen.has(def.extends) ? `${noun} '${name}' extends itself` : null;
+      if (said) pushDiag(diagnostics, "error", code, said, def.src, null);
+      else base = resolve(def.extends, new Set([...seen, name]));
+      failed = !base;
+    }
+    const out = failed ? null : merge(name, def, base);
+    done.set(name, out);
+    return out;
+  };
+  for (const name of [...defs.keys()]) resolve(name, new Set([name]));
+}
+
 // `(voice base :param value …)`: flatten each voice into one register map, the
 // base's first and the voice's own writes over it. A value is anything that
 // evaluates to a number — a literal, a snippet constant, an expression. Runs
 // once every def is known, so a base may come from an import.
 export function resolveVoices(typedDefs, defs, paramDefs, diagnostics, velSens = false, machine = null) {
-  const resolve = (name, seen) => {
-    const td = typedDefs.get(name);
-    if (td.kwMap || td.failed) return td.kwMap ?? null;
+  const voices = new Map([...typedDefs].filter(([, td]) => td.tag === "voice"));
+  resolveExtends(voices, { code: "E_VOICE_EXTENDS", noun: "voice" }, diagnostics, (name, td, baseTd) => {
+    if (td.kwMap) return td; // resolved already (a built-in, an import's)
     const err = (code, msg, src = td.src) => {
       pushDiag(diagnostics, "error", code, msg, src, null);
     };
-    let base = new Map();
-    if (td.extends) {
-      const b = typedDefs.get(td.extends);
-      if (b?.tag !== "voice") {
-        err("E_VOICE_EXTENDS", `'${td.extends}' is not a voice`);
-        td.failed = true;
-        return null;
-      }
-      if (seen.has(td.extends)) {
-        err("E_VOICE_EXTENDS", `voice '${name}' extends itself`);
-        td.failed = true;
-        return null;
-      }
-      base = resolve(td.extends, new Set([...seen, name]));
-      if (!base) {
-        td.failed = true;
-        return null;
-      }
-    }
+    const base = baseTd?.kwMap ?? new Map();
     const kwMap = new Map(base);
     const lacks = new Map(typedDefs.get(td.extends)?.lacks); // word → where it is written
     const ctx = makeEvalCtx(diagnostics, null, td.src, typedDefs);
@@ -335,9 +342,8 @@ export function resolveVoices(typedDefs, defs, paramDefs, diagnostics, velSens =
     }
     td.kwMap = kwMap;
     td.lacks = lacks;
-    return kwMap;
-  };
-  for (const [name, td] of typedDefs) if (td.tag === "voice") resolve(name, new Set());
+    return td;
+  });
   // A score that writes a sensitivity anywhere has every voice state all four,
   // the unset ones as the role's own.
   if (velSens) {

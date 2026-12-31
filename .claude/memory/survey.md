@@ -493,14 +493,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Exception: Every duplicate is silent: `(def riff c)(def riff e)` — last wins; `(def-val x 1)(def-val x 5)` — first wins (defs.js); `(def-fm vv …)` twice — clean; `(def-fm vv …)(def vv e)` — the snippet hides the voice.
 - Proposal: One duplicate rule applied in one place (triage C17).
 
-### lang-values 34 — Three named-data defs, three shapes; two 'extends' resolvers [copy]
-
-- Where: live/src/lang/compile/voices.js:271-348 (resolveVoices, E_VOICE_EXTENDS);  defs.js:646-684 (resolveSampleExtends, E_SAMPLE_EXTENDS);  voices.js:74-145 (resolveWaves: no base, an expression instead)
-- Rule: `(def-X name [base] :key value …)` — named data, a base's keys first.
-- Exception: def-fm and def-pcm each resolve a base with their own cycle check and message; def-wave takes no base (it composes by expression) and has one key; def-se takes none.
-- Evidence: defs.js:386-389 comment states the shared rule.
-- Proposal: One `resolveExtends(map, kindName, merge)`; whether def-wave gains a base is the owner's (it already has `(+ base …)`).
-
 ### lang-values 35 — A voice change resets DT2 and the vel sensitivities but no other unset word [convenience]
 
 - Where: live/src/lang/compile/voices.js:376 (`/^FM_DT2_\d$/` → 0), 350-357 (VEL_SENS_AUTO on every voice once a score writes one)

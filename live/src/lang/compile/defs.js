@@ -8,6 +8,7 @@ import { isReservedName } from "./keywords.js";
 import { lengthTokenSeconds, parseRangeToken, rejectNoteName } from "./length.js";
 import { isReservedHead } from "../mmlisp-eval.js";
 import { TARGETS } from "../../machine/targets.js";
+import { resolveExtends } from "./voices.js";
 
 // `:fx [(name …) (name …)]` → the IR's resolved chain (docs/ir.md §2.2):
 // `{type, …params}` with every param filled in, times in seconds (at the
@@ -621,24 +622,8 @@ function parseSeDef(root, diagnostics) {
 // overrides the keys it writes. Runs once imports are merged, so a base may
 // come from an imported kit.
 export function resolveSampleExtends(sampleDefs, diagnostics) {
-  const done = new Set();
-  const resolve = (name, seen) => {
-    const own = sampleDefs.get(name);
-    if (!own?.extends || done.has(name)) return own;
-    if (seen.has(name)) {
-      pushDiag(diagnostics, "error", "E_SAMPLE_EXTENDS",
-        `sample '${name}' extends itself`, own.src, null);
-      return null;
-    }
-    seen.add(name);
-    const base = sampleDefs.has(own.extends) ? resolve(own.extends, seen) : null;
-    done.add(name);
-    if (!base) {
-      if (!sampleDefs.has(own.extends))
-        pushDiag(diagnostics, "error", "E_SAMPLE_EXTENDS",
-          `'${own.extends}' is not a sample`, own.src, null);
-      return null;
-    }
+  resolveExtends(sampleDefs, { code: "E_SAMPLE_EXTENDS", noun: "sample" }, diagnostics, (name, own, base) => {
+    if (!base) return own;
     const child = { ...base, src: own.src, extends: null };
     for (const k of ["rate", "offset", "frames", "startTok", "loopStartTok", "fxNode"])
       if (own[k] !== null) child[k] = own[k];
@@ -656,6 +641,5 @@ export function resolveSampleExtends(sampleDefs, diagnostics) {
     }
     sampleDefs.set(name, child);
     return child;
-  };
-  for (const name of [...sampleDefs.keys()]) resolve(name, new Set());
+  });
 }
