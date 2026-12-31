@@ -339,16 +339,8 @@ export function resolveLengthNode(node, trackState, ctx, env, what, signed = fal
   return null;
 }
 
-// Positional curve-range sugar: `A..B` → { from: A, to: B }. Endpoints
-// are signed decimals; `40..0` is a valid descending range. Returns null for
-// anything that is not exactly a range token.
-const RANGE_RE = /^(-?\d+(?:\.\d+)?)\.\.(-?\d+(?:\.\d+)?)$/;
-export function parseRangeToken(value) {
-  if (typeof value !== "string") return null;
-  const m = RANGE_RE.exec(value);
-  if (!m) return null;
-  return { from: Number(m[1]), to: Number(m[2]) };
-}
+// The range token `A..B` is the evaluator's (a `for` reads it there too).
+export { parseRangeToken } from "../mmlisp-eval.js";
 
 // Inverse of pitchToMidi for `(note <midi>)` (§7.3): MIDI → { note name, octave }
 // with sharps spelled `+`, matching the literal note grammar. C4 = 60.

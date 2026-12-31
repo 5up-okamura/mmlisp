@@ -602,11 +602,20 @@ export function evalLet(node, env, ctx) {
 // a number: a `$` reads at run time and a curve is not a count, so both are
 // E_EVAL_TYPE. More than FOR_MAX passes is E_FOR_COUNT.
 const FOR_MAX = 4096;
-const INT_RANGE_RE = /^(-?\d+)\.\.(-?\d+)$/;
+// The range token `A..B`, two signed decimals written out (§7.1; `40..0`
+// descends): a curve's ends, a def-val's travel, a `for`'s whole numbers —
+// { from, to }, or null for anything that is not exactly one.
+const RANGE_RE = /^(-?\d+(?:\.\d+)?)\.\.(-?\d+(?:\.\d+)?)$/;
+export function parseRangeToken(value) {
+  if (typeof value !== "string") return null;
+  const m = RANGE_RE.exec(value);
+  if (!m) return null;
+  return { from: Number(m[1]), to: Number(m[2]) };
+}
 function forValues(node, env, ctx) {
-  const range = node.kind === "atom" ? INT_RANGE_RE.exec(node.value) : null;
-  if (range) {
-    const a = Number(range[1]), b = Number(range[2]), d = a <= b ? 1 : -1;
+  const range = node.kind === "atom" ? parseRangeToken(node.value) : null;
+  if (range && Number.isInteger(range.from) && Number.isInteger(range.to)) {
+    const a = range.from, b = range.to, d = a <= b ? 1 : -1;
     if (Math.abs(b - a) + 1 > FOR_MAX) throw new EvalError("E_FOR_COUNT", `for: more than ${FOR_MAX} passes`);
     return Array.from({ length: Math.abs(b - a) + 1 }, (_, k) => a + k * d);
   }

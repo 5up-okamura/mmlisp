@@ -427,11 +427,11 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 
 ### lang-values 24 — `A..B` is a token: no names or expressions, and not on a PCM range curve [convenience]
 
-- Where: live/src/lang/compile/curves.js:322-370 (E_CURVE_RANGE_MALFORMED ×2, E_CURVE_RANGE_CONFLICT);  mmlisp-eval.js:619 (for's INT_RANGE_RE, integers)
+- Where: live/src/lang/compile/curves.js (E_CURVE_RANGE_MALFORMED ×2, E_CURVE_RANGE_CONFLICT)
 - Rule: Expressions go in every value position.
-- Exception: `0..n` is malformed (write :from/:to); a curve whose ends are lengths refuses the range outright under the 'malformed' code; `for`'s range is a third reader, integers only.
+- Exception: `0..n` is malformed (write :from/:to); a curve whose ends are lengths refuses the range outright under the 'malformed' code. The token has one reader now (mmlisp-eval.js parseRangeToken; `for` takes its whole numbers).
 - Evidence: language.md §7.1 'Two places are tokens, not values, and stay literal'; language-open.md '`for` binds numbers only (… literal range ends)' (decided for `for`).
-- Proposal: Keep the sugar literal (decided). Two tidy points: the PCM-ends refusal can read the two ends as length tokens instead of refusing (unbuilt half), and parseRangeToken / INT_RANGE_RE are two readers of one token.
+- Proposal: Keep the sugar literal (decided). Left: the PCM-ends refusal can read the two ends as length tokens instead of refusing (unbuilt half) — a range of lengths (`0..1/2`) is a token the range reader does not take, so it needs its grammar said first.
 
 ### lang-values 25 — `:hold` needs a literal :len [unbuilt ✗]
 
