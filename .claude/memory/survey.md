@@ -341,14 +341,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: Keep. Note for the owner only: the VGM export of an md score carries the cut though a VGM has no wire — consistent with 'preview ≡ driver', but it is the one place the exception reaches past the driver.
 - Check: Opt-outs confirmed by grep (midi-plan.js:65, edit-tools.js:275, check-snapshot.mjs:76, the MIDI checks). Decided: targets.md:17, language.md:1307. I did not re-verify that the VGM export of an md score carries the cut.
 
-### lang-values 4 — What a voice is: three lists [copy]
-
-- Where: live/src/lang/voice-hoist.js:51-55 (VOICE_TARGETS);  live/src/driver/mmb-voices.js:20-34 (CORE_TARGETS / VOICE_TARGETS);  live/src/lang/compile/voices.js:256-260 (VOICE_KEYS from ir/fm-words.js)
-- Rule: A voice's words come from the FM word table (ir/fm-words.js).
-- Exception: voice-hoist and mmb-voices each spell the OPN families by hand (identical sets: ALG FB AMS? — hoist has AMS/FMS, mmb-voices has not); voices.js derives from the table.
-- Evidence: The three definitions; live-app.md 'The FM words are the one table'.
-- Proposal: One owner at ir/fm-words.js: export the voice-word set (and the OPN-register subset the MMB VOICE_TABLE carries); both passes import it.
-
 ### lang-values 5 — voice-hoist MOVE_TARGETS: the channel's own words listed by hand [copy]
 
 - Where: live/src/lang/voice-hoist.js:63-64

@@ -9,7 +9,7 @@ import { pushDiag, nodeSrc, atomValue, parseNumberLike } from "./diag.js";
 import { expandNode } from "./expand.js";
 import { canonicalTarget, VEL_SENS_TARGETS, targetLacks, keywordOf } from "./keywords.js";
 import { evalValue, makeEnv } from "../mmlisp-eval.js";
-import { fmInitVoice, FM_CHANNEL_WORDS, opWords, FM_OP_WORDS } from "../../ir/fm-words.js";
+import { fmInitVoice, FM_VOICE_WORDS } from "../../ir/fm-words.js";
 
 // `init-fm`, the empty voice: a sine on the machine's FM part (chips/fm-words.js fmInitVoice).
 export function createInitFmKwMap(target) {
@@ -255,11 +255,7 @@ export function warnWaveLen(trackState, name, data, src, diagnostics, trackName)
 // operator param — the registers VOICE_TABLE carries (mmb.md §11).
 // The four velocity sensitivities come last, outside VOICE_TABLE: the driver
 // takes them as PARAM_SETs after the voice (mmb.md §11).
-const VOICE_KEYS = [
-  ...FM_CHANNEL_WORDS.filter((w) => !w.track).map((w) => w.word),
-  ...opWords(FM_OP_WORDS.filter((w) => !w.level)).map((w) => w.word),
-  ...VEL_SENS_TARGETS,
-];
+const VOICE_KEYS = [...FM_VOICE_WORDS, ...VEL_SENS_TARGETS];
 const VOICE_KEY_SET = new Set(VOICE_KEYS);
 
 // `:key N` is not a register: the compiler moves the voice's notes by N − 60

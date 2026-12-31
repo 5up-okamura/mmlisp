@@ -3,7 +3,7 @@
 // PCM's and the song's own words, a target or a track that lacks one.
 
 import { pushDiag } from "./diag.js";
-import { FM_CHANNEL_WORDS, opWords, FM_OP_WORDS } from "../../ir/fm-words.js";
+import { FM_CHANNEL_WORDS, opWords, FM_OP_WORDS, FM_VEL_SENS_WORDS } from "../../ir/fm-words.js";
 import { WORDS, wordOf, isSongWord } from "../../ir/words.js";
 import { partsWithWord, wordOwners } from "../../machine/targets.js";
 
@@ -53,7 +53,7 @@ export const symbolsOf = (t) => wordOf(t)?.symbols ?? {};
 // An operator's velocity sensitivity, `:vel1`–`:vel4` (language.md §6):
 // 0–15 of the note's velocity offset, a word as any operator word; a voice
 // writes its four after its registers.
-export const VEL_SENS_TARGETS = new Set(opWords(FM_OP_WORDS.filter((w) => w.level)).map((w) => w.word));
+export const VEL_SENS_TARGETS = new Set(FM_VEL_SENS_WORDS);
 const VEL_SENS_KEYWORDS = new Set(opWords(FM_OP_WORDS.filter((w) => w.level)).map((w) => w.kw));
 
 // Does the score write a velocity sensitivity anywhere — in a voice, inline,

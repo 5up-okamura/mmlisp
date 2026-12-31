@@ -41,17 +41,14 @@
 // editor plays is still what the driver plays (driver.md §14.3).
 // ---------------------------------------------------------------------------
 import { expandLoops } from "../ir/timing.js";
+import { FM_VOICE_WORDS, FM_VEL_SENS_WORDS } from "../ir/fm-words.js";
 
 // The tracks the pass moves are the target's FM channels, which its caller
 // names (`fmHeads`): the pass is the driver's (its wire), and a VGM target
 // writes a voice at its note (mmlisp2ir.js).
 
 // A voice: what a `def-fm` compiles to. Its presence is what moves a gap.
-export const VOICE_TARGETS = new Set([
-  "FM_ALG", "FM_FB", "FM_AMS", "FM_FMS",
-  ...[1, 2, 3, 4].flatMap((op) =>
-    ["AR", "DR", "SR", "RR", "SL", "TL", "KS", "ML", "DT", "SSG", "AMEN"].map((k) => `FM_${k}${op}`)),
-]);
+export const VOICE_TARGETS = new Set(FM_VOICE_WORDS);
 // What moves with a voice: the channel's own settings written before the note
 // (`:vel`, `:vol`, `:pan`, `:pitch`, `:snap`), which would otherwise rewrite
 // the new voice's levels and pitch in the note's frame. A `:vel` alone moves
@@ -59,7 +56,7 @@ export const VOICE_TARGETS = new Set([
 // note.
 // A voice's velocity sensitivities (FM_VEL1–4, written after it) move with it;
 // one written alone moves nothing.
-const MOVE_TARGETS = new Set([...VOICE_TARGETS, "FM_VEL1", "FM_VEL2", "FM_VEL3", "FM_VEL4",
+const MOVE_TARGETS = new Set([...VOICE_TARGETS, ...FM_VEL_SENS_WORDS,
   "VEL", "VOL", "PAN", "NOTE_PITCH", "NOTE_SEMI", "SNAP"]);
 
 // Events that may sit between the previous note and this one without ending

@@ -77,6 +77,17 @@ export function opWords(ws = FM_OP_WORDS, ops = FM_OPS) {
 }
 
 /**
+ * What a voice sets, in the order its writes go: the channel's words that
+ * are a voice's and every operator's register words (FM_VOICE_WORDS), then
+ * the velocity sensitivities composed into the level (FM_VEL_SENS_WORDS).
+ */
+export const FM_VOICE_WORDS = [
+  ...FM_CHANNEL_WORDS.filter((w) => !w.track),
+  ...opWords(FM_OP_WORDS.filter((w) => !w.level)),
+].map((w) => w.word);
+export const FM_VEL_SENS_WORDS = opWords(FM_OP_WORDS.filter((w) => w.level)).map((w) => w.word);
+
+/**
  * An FM part's `words` (chips/parts.js): the channel words `channel`, the
  * operator words `op` (base words, FM_TL …) for operators 1..`ops` — or
  * `op(n)`, operator n's — and `more` (PAN). A closed list: a word added to
