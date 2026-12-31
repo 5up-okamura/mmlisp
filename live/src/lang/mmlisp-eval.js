@@ -443,23 +443,11 @@ BUILTINS.set("/", {
 // `(hz a4)` — the same note's frequency (A4 = 440), or a MIDI number's
 // (`(hz 69)`, `(hz (+ 60 (noise 0..12)))`). The one place a note name is a
 // number: the octave is written, so the value is the same wherever it is.
-// These take their operand unevaluated (`raw`): a note name is not a number
-// anywhere else.
-const noteOperand = (node, head) => {
-  if (node?.kind === "atom" && isPitchName(node.value)) return pitchToMidi(node.value);
-  if (head === "midi")
-    throw new EvalError("E_EVAL_OPERAND", `(midi …) takes a note name with its octave (c4, f+3, b-5), not '${node?.value ?? "a list"}'`);
-  return null;
-};
-BUILTINS.set("midi", { arity: [1, 1], raw: (ops) => noteOperand(ops[0], "midi") });
-BUILTINS.set("hz", {
-  arity: [1, 1],
-  raw: (ops, env, ctx) => {
-    let m = noteOperand(ops[0], "hz");
-    if (m === null) m = scalarsOnly("hz", [evalNode(ops[0], env, { ...ctx, depth: ctx.depth + 1 })], ctx)[0];
-    return 440 * 2 ** ((m - 69) / 12);
-  },
-});
+// They are numbers' builtins like the rest (`notes`: a note-name operand is
+// its MIDI number before the builtin applies), so a let name, an expression
+// or a vector goes there too: `(midi 60)` = 60, `(hz [60 64 67])`.
+BUILTINS.set("midi", { arity: [1, 1], notes: true, apply: (a, c, n) => scalarsOnly(n, a, c)[0] });
+BUILTINS.set("hz", { arity: [1, 1], notes: true, apply: (a, c, n) => 440 * 2 ** ((scalarsOnly(n, a, c)[0] - 69) / 12) });
 BUILTINS.set("min", { arity: [1, null], apply: (a, c, n) => Math.min(...scalarsOnly(n, a, c)) });
 BUILTINS.set("max", { arity: [1, null], apply: (a, c, n) => Math.max(...scalarsOnly(n, a, c)) });
 BUILTINS.set("abs", { arity: [1, 1], apply: (a, c, n) => Math.abs(scalarsOnly(n, a, c)[0]) });
@@ -834,10 +822,14 @@ function evalNode(node, env, ctx) {
         `(${head} …) arity: expected ${amax === null ? `≥ ${amin}` : amin === amax ? amin : `${amin}..${amax}`}, got ${operands.length}`,
       );
     }
-    if (builtin.raw) return builtin.raw(operands, env, ctx);
-    const args = operands.map((n) =>
-      evalNode(n, env, { ...ctx, depth: ctx.depth + 1 }),
-    );
+    const args = operands.map((n) => {
+      if (builtin.notes && n.kind === "atom" && !envFrame(env, n.value)) {
+        if (isPitchName(n.value)) return pitchToMidi(n.value);
+        if (ctx.isNoteStreamToken?.(n.value))
+          throw new EvalError("E_EVAL_OPERAND", `(${head} …) takes a note name with its octave (c4, f+3, b-5), not '${n.value}'`);
+      }
+      return evalNode(n, env, { ...ctx, depth: ctx.depth + 1 });
+    });
     // `(max chord)`: one vector's greatest element — given several values,
     // min and max go element by element as the rest do.
     if ((head === "min" || head === "max") && args.length === 1 && isVector(args[0]))

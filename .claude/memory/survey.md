@@ -482,15 +482,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: language.md §7.1 'but min and max of one vector alone are its least and greatest element'. Same word, two meanings by argument count.
 - Proposal: Owner's call: keep (documented), or give the reduction its own word so `min`/`max` have one rule. Not a removal without a say.
 
-### lang-values 14 — `hz` takes no vector [unbuilt]
-
-- Where: live/src/lang/mmlisp-eval.js:453-460 (a `raw` builtin → scalarsOnly)
-- Rule: A builtin over a vector is elementwise.
-- Exception: `(hz v)` is E_EVAL_TYPE because hz reads its operand unevaluated to accept a note name.
-- Evidence: Probe → 'E_EVAL_TYPE (hz …) takes a number, not a vector'; language.md §7.1 'nor does hz'.
-- Proposal: Fold: note-name operand first, else evaluate and go through the normal apply path so vectors work as for `abs`.
-- Check: The same `raw` path makes `(midi n)` refuse a let name or any expression: E_EVAL_OPERAND 'takes a note name … not n' (probe).
-
 ### lang-values 15 — A macro's `(* number $slot)` is refused though a number is a macro value [unclear]
 
 - Where: live/src/lang/mmlisp-eval.js:312-319;  macros.js:526-527 (a scalar is `[#sus N]`)

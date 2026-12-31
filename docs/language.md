@@ -905,8 +905,8 @@ compile time** and folds to a static value — zero runtime cost. Heads:
 | `mod` | 2 | floored: takes the divisor's sign, `(mod -1 4)` = 3; by zero → `E_EVAL_DIV_ZERO` |
 | `=` `<` `>` `<=` `>=` | 2+ | 1 if each operand holds against the next, else 0: `(< 0 i 8)` |
 | `not` | 1 | 1 for 0, else 0 |
-| `midi` | 1 | a note name with its octave as a MIDI number: `(midi c+4)` = 61 (C4 = 60) |
-| `hz` | 1 | a note's frequency: `(hz a4)` = 440; a MIDI number too, `(hz 69)` |
+| `midi` | 1 | a note name with its octave as a MIDI number: `(midi c+4)` = 61 (C4 = 60); a number is itself |
+| `hz` | 1 | a note's frequency: `(hz a4)` = 440; a MIDI number's too, `(hz 69)`, `(hz (+ n 12))` |
 
 Operands are numbers, nested expressions, and `let`-bound names (§7.2).
 A comparison is a number like any other result — 1 or 0 — so it also
@@ -955,7 +955,7 @@ is, so the result is as long as the longer.
 `min`, `max`, `abs`, `round`, `floor`, `mod` and `/` go element by element
 as `+` does — but `min` and `max` of one vector alone are its least and
 greatest element, `(max chord)` its top note. A comparison decides one
-thing, so it takes no vector, nor does `hz` (`E_EVAL_TYPE`); an empty `[]`
+thing, so it takes no vector (`E_EVAL_TYPE`); an empty `[]`
 is not a vector. A vector is a value where a word takes several: a `let`
 binds one (§7.2), `for` walks one (§7.5), `:vel` / `:oct` / `:gate-ratio` step
 through one (§5.4), as a macro (§10) and `(delay …)` (§12) do. Where a word
