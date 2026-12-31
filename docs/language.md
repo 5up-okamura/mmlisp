@@ -2777,8 +2777,8 @@ never runs them, so they cost no Z80 time — only what they do to the bank
 ```
 
 Each effect is `(name :param value …)`; a param left out takes its default.
-Levels are dB (plain numbers), times are lengths (§4 — `Nms` is the usual
-choice, as for the range).
+Levels are dB (plain numbers), times are lengths, written as a point is
+(§7.4 — `Nms` is the usual choice, as for the range).
 
 | Effect | Does |
 | --- | --- |
@@ -2822,8 +2822,10 @@ Parameters — a positional value fills the one marked *positional*
 | | `:mix` | 0–1 | 0–1 | `0.3` | Wet share: `0` is the dry sample only, `1` the reverb only |
 | | `:predelay` | length | ≥ 0 | `0ms` | A gap before the reverb starts — keeps the hit clear of its room |
 
-Numbers are plain decimals (`-18`, `1.5`); lengths are §4 lengths (`60ms`,
-`16`, `4f`).
+Numbers are plain decimals (`-18`, `1.5`) or an expression; a length is
+what a point takes (§7.4): a token (`60ms`, `16`, `4f`), `(ticks …)` /
+`(frames …)` or an expression, whose number is a note denominator. One that
+does not read is `E_LENGTH_INVALID`.
 
 **Fade curves.** `:curve` takes any one-shot curve of §11, and the fade's
 gain is **1 − curve**, so each shape reads as follows:

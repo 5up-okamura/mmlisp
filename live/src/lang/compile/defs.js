@@ -2,10 +2,10 @@
 // effects and extends, every other def by its head.
 
 import { SAMPLE_EFFECTS } from "../../audio/sample-fx.js";
-import { CURVE_NAMES, LOOP_CURVE_NAMES, readConstNumber } from "./curves.js";
+import { CURVE_NAMES, LOOP_CURVE_NAMES, readConstNumber, makeEvalCtx } from "./curves.js";
 import { pushDiag, nodeSrc, describeNodeToken, atomValue } from "./diag.js";
 import { isReservedName } from "./keywords.js";
-import { lengthTokenSeconds, parseRangeToken, rejectNoteName } from "./length.js";
+import { resolveLengthNode, parseRangeToken, rejectNoteName } from "./length.js";
 import { isReservedHead } from "../mmlisp-eval.js";
 import { TARGETS } from "../../machine/targets.js";
 import { resolveExtends } from "./voices.js";
@@ -65,10 +65,13 @@ export function resolveSampleEffects(node, bpm, diagnostics, src) {
       const tok = atomValue(at);
       let v = null;
       if (p.kind === "time") {
-        v = lengthTokenSeconds(tok, bpm);
+        // A length (§7.4) as a time, read as a def-pcm's point is.
+        v = resolveLengthNode(at, { currentTempo: bpm }, makeEvalCtx(diagnostics, "global", nodeSrc(at) ?? src),
+          null, `def-pcm :fx (${type}) :${name}`, false, true);
+        if (v === null) { ok = false; continue; } // the reader has said why
         // Only a span has to be positive (`positive`); an attack, a release or
         // an :at of 0 is instant / the start.
-        if (v !== null && !(v > 0) && p.positive) v = null;
+        if (!(v > 0) && p.positive) v = null;
       } else if (p.kind === "curve") {
         v = CURVE_NAMES.has(tok) && !LOOP_CURVE_NAMES.has(tok) ? tok : null;
       } else {

@@ -159,13 +159,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: If kept, rewrite the reason from mucom to a rule of our own (for example the same "at least 1 tick" as :gate-ratio). Which one needs confirming.
 - Check: Confirmed: `:len 16 :gate-cut 8 c` is full length. language.md 353 writes it as a rule, but the only reason is the code's "as mucom's q".
 
-### lang-forms 24 — An inline curve's ends on a point are tokens [copy]
-
-- Where: live/src/lang/compile/params.js (`secOf`: lengthTokenSeconds on a point curve's :from / :to)
-- Rule: A length is the same everywhere (§7.4, resolveLengthNode — a track's point and a def-pcm's point read there, in its seconds mode).
-- Exception: An inline curve's :from / :to on a point are tokens only: no (ticks …), expression or let name. A def-pcm :fx's times (`(fade :len 8)`, defs.js resolveSampleEffects) likewise.
-- Proposal: Read them through resolveLengthNode's seconds mode.
-
 ### lang-forms 26 — There is a second list, outside parts, of the words and macros a PCM track takes [copy]
 
 - Where: live/src/lang/compile/keywords.js:107-131 (PCM_MACRO_TARGETS, PCM_MACRO_ARG_KEYS, pcmRejectsPitch → E_PCM_NO_PITCH), live/src/lang/compile/macros.js:20-40 (E_PCM_MACRO_TARGET), track.js:1293-1304

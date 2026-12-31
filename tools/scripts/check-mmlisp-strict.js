@@ -1426,6 +1426,18 @@ async function main() {
       src: '(def-score :target pc88)\n(pcm2 kick c)\n(rhythm1 kick c)',
       expected: ["E_TARGET"],
     },
+    // An effect's time is a length as a def-pcm's point is: a token, a bridge
+    // or an expression; a span of 0 is still refused.
+    {
+      label: "a def-pcm :fx time is a length: a token, (ticks …), an expression",
+      src: '(def-pcm k :file "k.wav" :fx [(fade :at 100ms :len 8) (fade :len (ticks 48)) (fade :len (* 2 4))])\n(pcm1 k c)',
+      expected: ["W_SAMPLE_BASE_UNKNOWN"],
+    },
+    {
+      label: "a def-pcm :fx time that does not read, and a span of 0",
+      src: '(def-pcm k :file "k.wav" :fx [(fade :len xyz) (fade :len 0f)])\n(pcm1 k c)',
+      expected: ["E_LENGTH_INVALID", "E_SAMPLE_FX_PARAM", "W_SAMPLE_BASE_UNKNOWN"],
+    },
     // A step out of range plays held at the range's end and is said, written
     // or computed, in a def-wave or a track's :wave; one in range says nothing.
     {
