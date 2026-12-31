@@ -707,14 +707,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: Line 452 is `_pcm8State = _ddaState = _dpcmState = null`, and lines 344-346 clear all 5. The st at samples.js:762-763 is not used afterwards.
 - Proposal: `_dispatchEvent` decides "is it a word's event" just once. SAMPLE_VOICES's entries give `note(ev, when, st)` and `words(st)`. Make the state the one `_sampleState(ti)`, and the reset one place too. Fixing ADPCM-B's carry-over is a change of behavior, so land it separately.
 
-### player 14 — Only DMC does not go through _chipPcmHit [chip]
-
-- Where: ir-player-samples.js:652-696(its own _playNote;  line 658 registers the owner by hand); 110-114(no `write`)
-- Rule: A chip sample voice's hit is registered by `_chipPcmHit`, and `ops.write` writes whenever the level and pitch move.
-- Exception: DMC bakes the level into the bytes at key-on, so moves of :vol, :master and the panel while it sounds do not reach it. It has no pitch site either.
-- Evidence: The comments at samples.js:109 and 626-633. The 1-bit delta DMC has no volume register.
-- Proposal: Keep it. Only the owner's registration can be moved into `_chipPcmHit` (as an entry with no write).
-
 ### player 15 — A DDA loop note stops at 30 seconds [unclear]
 
 - Where: ir-player-shared.js:7-8(DDA_HOLD_SEC = 30); ir-player-samples.js:574, 577
