@@ -245,7 +245,6 @@ export function parseCurveSpec(
   const dynSrc = (v) => slotRef(v, diagnostics, trackName, src ?? nodeSrc(node));
 
   const COMMON_PARAM_KEYS = new Set([":phase", ":rate", ":wait"]);
-  const LOOP_WAVE_PARAM_KEYS = new Set([":duty", ":skew"]);
   const STOCHASTIC_PARAM_KEYS = new Set([
     ":hold",
     ":jitter",
@@ -257,17 +256,14 @@ export function parseCurveSpec(
     ":seed",
   ]);
   const STOCHASTIC_CURVES = STOCHASTIC_CURVE_NAMES;
-  const LOOP_WAVE_CURVES = new Set([
-    "sin",
-    "triangle",
-    "square",
-    "saw",
-    "ramp",
-  ]);
+  // What the sampler reads (ir/curves.js sampleCurveUnit): a square's duty,
+  // the other loop waves' skew.
+  const SKEW_CURVES = new Set(["sin", "triangle", "saw", "ramp"]);
 
   const supportsParamKey = (curveName, key) => {
     if (COMMON_PARAM_KEYS.has(key)) return true;
-    if (LOOP_WAVE_PARAM_KEYS.has(key)) return LOOP_WAVE_CURVES.has(curveName);
+    if (key === ":duty") return curveName === "square";
+    if (key === ":skew") return SKEW_CURVES.has(curveName);
     if (!STOCHASTIC_PARAM_KEYS.has(key)) return false;
     if (!STOCHASTIC_CURVES.has(curveName)) return false;
     if (key === ":seed") return true; // all four stochastic curves

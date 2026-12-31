@@ -1438,6 +1438,13 @@ async function main() {
       src: '(def-pcm k :file "k.wav" :fx [(fade :len xyz) (fade :len 0f)])\n(pcm1 k c)',
       expected: ["E_LENGTH_INVALID", "E_SAMPLE_FX_PARAM", "W_SAMPLE_BASE_UNKNOWN"],
     },
+    // A curve takes the params its shape reads: a square's :duty, the other
+    // loop waves' :skew.
+    {
+      label: "a curve param its shape does not read is refused",
+      src: "(fm1 :tl1 (square 0..20 :duty 64 :len 4) c :tl1 (sin 0..20 :skew 40 :len 4) c :tl1 (sin 0..20 :duty 64 :len 4) c :tl1 (square 0..20 :skew 40 :len 4) c)",
+      expected: ["E_CURVE_PARAM_UNKNOWN", "E_CURVE_PARAM_UNKNOWN"],
+    },
     // A step out of range plays held at the range's end and is said, written
     // or computed, in a def-wave or a track's :wave; one in range says nothing.
     {
