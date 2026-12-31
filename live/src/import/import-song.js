@@ -17,10 +17,11 @@
 
 import { targetProfile } from "../machine/targets.js";
 import { LOOP_COUNT_MAX } from "../ir/ranges.js";
-import { PPQN } from "../ir/timing.js";
+import { PPQN, gcd } from "../ir/timing.js";
+import { lenToken } from "../lang/compile/length.js";
 
 import { noteName, octOf } from "../ir/pitch.js";
-export { PPQN, noteName, octOf };
+export { PPQN, gcd, lenToken, noteName, octOf };
 // A rhythm sound's ring time (rhythm-rom.js RHYTHM_SOUNDS) as the :gate its layer's hits hold the line for.
 export const ringGate = (s, bpm) => `:gate ${Math.max(1, Math.round((s.ringMs / 1000) * ((bpm ?? 120) / 60) * PPQN))}t`;
 /** The time base estimateGrid works in: onsets in samples at this rate. */
@@ -29,22 +30,7 @@ const WHOLE = PPQN * 4;
 
 
 
-/** A length in ticks as written after a note: `4`, `8.`, `3/2`, or `Nt`. */
-export function lenToken(d) {
-  if (d <= 0) return "0";
-  // Denominators up to a 64th read as notes; finer is clearer in ticks.
-  if (WHOLE % d === 0 && WHOLE / d <= 64) return String(WHOLE / d);
-  if ((d * 2) % 3 === 0 && WHOLE % ((d * 2) / 3) === 0 && WHOLE / ((d * 2) / 3) <= 64) return `${WHOLE / ((d * 2) / 3)}.`;
-  const g = gcd(d, WHOLE);
-  if (WHOLE / g <= 64 && d / g <= 16) return `${d / g}/${WHOLE / g}`;
-  return `${d}t`;
-}
 
-export function gcd(a, b) {
-  a = Math.abs(a); b = Math.abs(b);
-  while (b) [a, b] = [b, a % b];
-  return a;
-}
 
 // The destinations an import's dialog offers, in channel order.
 // The channels a target offers an import's lanes, by kind (targets/): its FM

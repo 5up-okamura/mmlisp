@@ -16,11 +16,12 @@ import { decodeMucomPcmBank } from "../audio/mucom-pcm.js";
 import { encodeWav } from "../audio/wav-encode.js";
 import { VEL_DB_PER_STEP } from "../ir/levels.js";
 import { fmCarrierOpsForAlg, FM_CARRIER_NUMS } from "../machine/chips/opn-regs.js";
-import { PPQN, qstr, noteName } from "./import-song.js";
+import { PPQN, qstr, noteName, gcd, lenToken } from "./import-song.js";
 import { lineItems } from "./import-shapes.js";
 import { ym2608 } from "../machine/chips/ym2608.js";
 import { envCycle } from "../machine/chips/ssg.js";
 import { pruneUnnamedDefs } from "../lang/score-text.js";
+import { parseLengthToken } from "../lang/compile/length.js";
 import { PORT_TARGETS } from "../machine/targets.js";
 import { RHYTHM_SOUNDS, RHYTHM_KIT } from "../machine/chips/rhythm-rom.js";
 
@@ -136,8 +137,8 @@ function decodeMucText(bytes) {
 // to MMLisp ticks. This matters because lengths whose denominator doesn't divide
 // wholeClocks (l48, l96, l24, …) are truncated by mucom; emitting the ideal
 // fraction instead would drift tracks apart (e.g. l48 ≈ 2.67 clocks → mucom 2).
-// A clean fraction is emitted when the grid value equals MMLisp's own fraction;
-// otherwise raw `Nt` ticks reproduce mucom's truncation faithfully.
+// The ticks that grid gives are written as every length is (lenToken): a note
+// value where they are one, `Nt` where mucom's truncation leaves none.
 //
 // `num` is the fraction (4, 8, …) or null; `dots` the dot count; `pct` the raw
 // %clock count or null; `wholeClocks` the active C resolution.
@@ -145,20 +146,13 @@ function lengthToken(num, dots, pct, wholeClocks) {
   const factor = WHOLE_TICKS / wholeClocks; // mucom clocks -> MMLisp ticks (128 -> 3)
   if (pct != null) {
     // % is a raw clock count.
-    return `${Math.max(1, Math.round(pct * factor))}t`;
+    return lenToken(Math.max(1, Math.round(pct * factor)));
   }
   if (num != null) {
     let clocks = Math.floor(wholeClocks / num);
     let add = clocks;
     for (let d = 0; d < dots; d++) { add = Math.floor(add / 2); clocks += add; }
-    const ticks = Math.max(1, Math.round(clocks * factor));
-    // Prefer the readable fraction when it lands on the exact same tick count
-    // MMLisp would compute for it (the common case: len divides wholeClocks).
-    if (dots <= 1) {
-      const frac = dots ? (WHOLE_TICKS / num) * 1.5 : WHOLE_TICKS / num;
-      if (Number.isInteger(frac) && frac === ticks) return dots ? `${num}.` : `${num}`;
-    }
-    return `${ticks}t`;
+    return lenToken(Math.max(1, Math.round(clocks * factor)));
   }
   return null;
 }
@@ -1579,12 +1573,11 @@ function crossPassesDiffer(snap, tree, depth) {
 // it cannot follow ends the part's markers (null): a macro (pasted text, its
 // notes take the length where it is called) or a loop across lines kept as
 // a #label.
-const gcdOf = (a, b) => (b ? gcdOf(b, a % b) : a);
 function barAdvance(ctx, w) {
   if (ctx.barPos === null) return;
   if (!w) { ctx.barPos = null; return; }
   const p = ctx.barPos ?? { n: 0, d: 1 };
-  const nn = p.n * w.d + w.n * p.d, dd = p.d * w.d, g = gcdOf(nn, dd) || 1;
+  const nn = p.n * w.d + w.n * p.d, dd = p.d * w.d, g = gcd(nn, dd) || 1;
   ctx.barPos = { n: nn / g, d: dd / g };
 }
 function barMark(ctx, out) {
@@ -2344,17 +2337,8 @@ function rawRegTokens(reg, val) {
   return null;
 }
 
-// Ticks of a length token as lengthToken writes them ("8", "8.", "12t").
-function tokenTicks(tok) {
-  if (tok == null) return null;
-  const t = /^(\d+)t$/.exec(tok);
-  if (t) return +t[1];
-  const m = /^(\d+)(\.*)$/.exec(tok);
-  if (!m) return null;
-  let ticks = WHOLE_TICKS / +m[1], add = ticks;
-  for (let d = 0; d < m[2].length; d++) { add /= 2; ticks += add; }
-  return Number.isInteger(ticks) ? ticks : null;
-}
+// Ticks of a length token as lengthToken writes it.
+const tokenTicks = (tok) => (tok == null ? null : parseLengthToken(tok, null));
 
 // An FM note under reverb: up to its q point at the note's level, then tied
 // on at the driver's reverb level, (v+4 + n) >> 1 on the FMVDAT index — the

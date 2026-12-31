@@ -821,14 +821,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: Both comments describe the same rule (import-song.js:250-251, import-mucom.js:1136-1138).
 - Proposal: One constant exported from import-song.js; mucom imports it (its neutral-ops list is its op model's and stays). Changes mucom output where runs are exactly 3.
 
-### import 7 — Length token writers and readers [copy]
-
-- Where: import-song.js:36 (lenToken: ticks → `4` `8.` `3/2` `Nt`);  import-mucom.js:143 (lengthToken), 168 (lengthClocks), 2347 (tokenTicks: token → ticks);  outside the area the same pair at editor/edit-tools.js:146-180 and the reader at lang/compile/length.js:137-149
-- Rule: Ticks ↔ a length token is one function pair beside the compiler's reader (lang/compile/length.js).
-- Exception: mucom converts clocks to a token itself and parses its own tokens back to ticks (tokenTicks) for the reverb echo; the editor has a third pair with its own WHOLE = 384.
-- Evidence: import-mucom.js:2346 'Ticks of a length token as lengthToken writes them'; edit-tools.js:146 'const WHOLE = 384'. mucom's dot arithmetic (floor per dot on the clock grid) is the format's and stays; the tick → token step after it is lenToken's.
-- Proposal: One owner at lang/compile/length.js (reader already there; add the writer, i.e. move lenToken down). import-song re-exports it, mucom's lengthToken ends in it, tokenTicks becomes the compiler's reader, edit-tools uses both.
-
 ### import 9 — dB → :vel is written inline in every importer [copy]
 
 - Where: owner-shaped: vgm-chips.js:532 (velOfDb), 813 (dbOf). Inline copies: vgm-chips.js:171, 292, 492;  nes-chips.js:62, 311, 448, 500 (three local `velOf` of the same shape as vgm-chips' 632);  import-vgm.js:1286, 1561, 1696, 1982, 2002;  import-mdx.js:431, 761;  import-mgs.js:454;  import-mucom.js:1460, 2109, 2464-2465;  import-tracker.js:243 (linDb), 802, 1371-1374, 1604-1605

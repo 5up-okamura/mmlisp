@@ -20,6 +20,12 @@ export const FRAME_HZ_PAL = 50;
 // Ticks to a quarter note.
 export const PPQN = 96;
 
+export function gcd(a, b) {
+  a = Math.abs(a); b = Math.abs(b);
+  while (b) [a, b] = [b, a % b];
+  return a;
+}
+
 // Lead time in seconds before gate boundary for FM key-off writes.
 // Gives the FM envelope time to start decaying before the note technically ends.
 export const KEY_OFF_LEAD_SECS = 0.005;

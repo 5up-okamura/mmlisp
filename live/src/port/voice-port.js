@@ -18,6 +18,7 @@ import { parse } from "../lang/mmlisp-parser.js";
 import { programOf } from "../machine/chips/gm-names.js";
 import { FM_CARRIER_NUMS } from "../machine/chips/opn-regs.js";
 import { fmInitVoice } from "../ir/fm-words.js";
+import { gcd } from "../ir/timing.js";
 import { opllRomVoices, opllWordsAs4op, OPLL_ROM_NAMES } from "../machine/chips/ym2413.js";
 import { nearestVoiceOfWords } from "../import/import-fm-voices.js";
 import { canonicalTarget } from "../lang/compile/keywords.js";
@@ -149,7 +150,6 @@ export function soundingMultiple(words) {
   const twice = [1, 2, 3, 4]
     .filter((op) => op === main || (w.get(`FM_TL${op}`) ?? 127) <= HEARD_TL)
     .map((op) => { const ml = w.get(`FM_ML${op}`) ?? 1; return ml === 0 ? 1 : 2 * ml; });
-  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
   const g = twice.reduce(gcd);
   return g === 1 ? 0 : g / 2;
 }

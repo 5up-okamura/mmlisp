@@ -2,7 +2,7 @@
 // length token, a gate, a step; the note stream's tokens (a note, a rest,
 // a per-note length, an octave or velocity shift) and a MIDI note's name.
 
-import { FRAME_HZ_NTSC, PPQN, ticksToFrames as ticksAsFrames, framesToTicks as framesAsTicks } from "../../ir/timing.js";
+import { FRAME_HZ_NTSC, PPQN, gcd, ticksToFrames as ticksAsFrames, framesToTicks as framesAsTicks } from "../../ir/timing.js";
 import { pitchToMidi, NOTE_NAMES } from "../../ir/pitch.js";
 import { pushDiag, atomValue, nodeSrc, describeNodeToken } from "./diag.js";
 import { evalLengthValue, isEvalHead, evalScalarValue, lookupBound } from "../mmlisp-eval.js";
@@ -149,6 +149,17 @@ export function parseLengthToken(value, inheritedTicks, bpm = null) {
     return Math.round(WHOLE_TICKS / d);
   }
   return inheritedTicks;
+}
+
+/** The writer: a length in ticks as written after a note — `4`, `8.`, `3/2`, or `Nt`. */
+export function lenToken(d) {
+  if (d <= 0) return "0";
+  // Denominators up to a 64th read as notes; finer is clearer in ticks.
+  if (WHOLE_TICKS % d === 0 && WHOLE_TICKS / d <= 64) return String(WHOLE_TICKS / d);
+  if ((d * 2) % 3 === 0 && WHOLE_TICKS % ((d * 2) / 3) === 0 && WHOLE_TICKS / ((d * 2) / 3) <= 64) return `${WHOLE_TICKS / ((d * 2) / 3)}.`;
+  const g = gcd(d, WHOLE_TICKS);
+  if (WHOLE_TICKS / g <= 64 && d / g <= 16) return `${d / g}/${WHOLE_TICKS / g}`;
+  return `${d}t`;
 }
 
 // Parse a :step token into an explicit { unit, value }. parseLengthToken
