@@ -33,7 +33,7 @@ export const VOICE_KINDS = {
     level: (p, n, at, when) => (n === 2 && p._fm3Ops ? p._recomposeFm3Ops(when) : p._writeFmLevel(n, when)),
     pitch: (p, n, at, when, { note, cents }) => p._writeFmNote(n, note, cents, when),
     pan: (p, n) => p._chRegs[n]?.pan ?? 0,
-    setPan: (p, n, at, pan, when) => { p._chRegs[n].pan = pan; p._fmWrites(p._fmEnc.pan(n, p._chRegs[n]), when); },
+    setPan: (p, n, at, pan, when) => { p._chRegs[n].pan = pan; p._writes(p._fmEnc.pan(n, p._chRegs[n]), when); },
     silence: (p, n, at, when) => { if (!p._csmKeysCh3(n)) p._fmKey(n, 0, when); },
   },
   // An fm3 operator (driver.md §13.4): its own TL (the panel's hand only in

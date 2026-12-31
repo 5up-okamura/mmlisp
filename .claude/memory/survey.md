@@ -795,14 +795,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: The lines above. levels.js:413 already has a shared default.
 - Proposal: Decide the default and the range just once in `_playNote`, and keep an adapter's `vel` only where it truly differs, such as the fm3 operators.
 
-### player 23 — Copies of the write loop and of the sample's pitch ratio [copy]
-
-- Where: `for (const [p, a, d] of writes) this._write(p, a, d, t)`: ir-player-levels.js:27, ir-player.js:430, 2701-2702, 3302-3303, ir-player-samples.js:361, 374, 380, 387, 406, 411, 427, 450, 454, 559, 639, 782, 786 and more; `entry.rate * 2 ** ((midi - 60) / 12)`: samples.js:321, 433-434, 485, 506, 565, 646
-- Rule: One function, one place.
-- Exception: The loop that sends a list of writes is in 15 or more places, the sample's pitch ratio in 6. _dispatchAdpcmEvent's `out` and `cp` (427-428) are unused.
-- Evidence: The lines above. ADPCM-B works out its range itself without sampleSpan because of the RAM's 8-frame units (samples.js:36-37, 435-441), a fact of the chip.
-- Proposal: Make it one `_writes(writes, t)` (including _fmWrites's `at ?? when`) and one `hitRate(entry, midi, cents)`. ADPCM-B's range calculation stays.
-
 ### player 24 — _psgSetPitch picks the pitch rule by whether the encoder has a method [chip]
 
 - Where: live/src/player/ir-player.js:3004-3012

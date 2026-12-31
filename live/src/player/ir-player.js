@@ -400,10 +400,10 @@ export class IRPlayer {
     // them: with a slow RR (a held formant) they would ring on at their last
     // level — their key is their TL (driver.md §9), so that is what stops them.
     if (this._reg27 & 0x80)
-      for (let op = 0; op < 4; op++) this._fmWrites(this._fmEnc.ch3Tl(op, 127));
+      for (let op = 0; op < 4; op++) this._writes(this._fmEnc.ch3Tl(op, 127));
     this._reg27 = 0;
     this._fm3Ops = false;
-    if (this._fmEnc.csm) this._fmWrites(this._fmEnc.mode(0));
+    if (this._fmEnc.csm) this._writes(this._fmEnc.mode(0));
     this._silenceChipPcm();
   }
 
@@ -412,7 +412,7 @@ export class IRPlayer {
   // `when` (now when absent), each as its part stops them (SAMPLE_VOICES):
   // a run's end and a seek's point, where nothing the song keyed may ring on.
   _silenceChipPcm(when) {
-    const write = (writes) => { for (const [p, a, d] of writes) this._write(p, a, d, when); };
+    const write = (writes) => { this._writes(writes, when); };
     for (const enc of this._queuedEncoders()) enc.drop?.(); // the SSG's queued mixer changes, the 2A03's levels
     const t = when ?? this._audioContext?.currentTime ?? 0;
     for (const part of this._target.parts) SAMPLE_VOICES[part.name]?.stopAll?.(this, part, write, t);
@@ -1009,7 +1009,7 @@ export class IRPlayer {
       ? dac.claims.voice : null;
     if (when != null && !pcm && this._dacOn) {
       this._dacOn = false;
-      this._fmWrites(this._fmEnc.dac(false), when);
+      this._writes(this._fmEnc.dac(false), when);
     }
   }
 
@@ -1801,7 +1801,7 @@ export class IRPlayer {
   }
 
   _setCsmRateHz(hz, when) {
-    this._fmWrites(this._fmEnc.timerA(this._fmEnc.timerAOf(hz)), when);
+    this._writes(this._fmEnc.timerA(this._fmEnc.timerAOf(hz)), when);
   }
 
   // In CSM, Timer A keys CH3: its overflow forces a key-on for one sample and
@@ -1833,7 +1833,7 @@ export class IRPlayer {
     if (this._reg27 & 0x80 && !(next & 0x80) && this._fm3Ops) {
       for (let op = 0; op < 4; op++) {
         this._fm3Op[op].csmOff = Math.min(this._fm3Op[op].csmOff ?? Infinity, when);
-        this._fmWrites(this._fmEnc.ch3Tl(op, 127), when);
+        this._writes(this._fmEnc.ch3Tl(op, 127), when);
       }
     }
     this._reg27 = next;
@@ -1846,7 +1846,7 @@ export class IRPlayer {
   _writeReg27(when) {
     const muted = (this._reg27 & 0x80) !== 0 && this._csmTrack >= 0
       && !this._isTrackAudible(this._csmTrack);
-    this._fmWrites(this._fmEnc.mode(muted ? this._reg27 & ~0x01 : this._reg27), when);
+    this._writes(this._fmEnc.mode(muted ? this._reg27 & ~0x01 : this._reg27), when);
   }
 
   // An FM3 operator's TL in special mode: its OWN vel and vol, the shared
@@ -1880,10 +1880,10 @@ export class IRPlayer {
     if (this._reg27 & 0x80 && this._fm3Ops && when !== undefined) {
       const tl = o.tl;
       this._step(this._eventFrame(when), FM3_TL, when, () =>
-        this._fmWrites(this._fmEnc.ch3Tl(op - 1, this._inCsmHold(when) ? 127 : tl), when), [Math.round(when * 1e6)]);
+        this._writes(this._fmEnc.ch3Tl(op - 1, this._inCsmHold(when) ? 127 : tl), when), [Math.round(when * 1e6)]);
       return;
     }
-    this._fmWrites(this._fmEnc.ch3Tl(op - 1, o.tl), when);
+    this._writes(this._fmEnc.ch3Tl(op - 1, o.tl), when);
   }
   _inCsmHold(t) {
     return this._csmHoldSpans.some(([a, b]) => t >= a - 1e-9 && t < b - 1e-9);
@@ -1948,7 +1948,7 @@ export class IRPlayer {
   // `:snap` mask first; the cents ride on the snapped note (driver.md §8). An
   // FM3 operator's note snaps on CH3's mask.
   _writeFm3OpPitch(op, note, cents, when) {
-    this._fmWrites(this._fmEnc.ch3OpPitch(op, snapNote(note, this._chRegs[2]?.snap ?? 0) + cents / 100), when);
+    this._writes(this._fmEnc.ch3OpPitch(op, snapNote(note, this._chRegs[2]?.snap ?? 0) + cents / 100), when);
   }
 
   // A channel's pitch. In CSM (driver.md §9) CH3's operators 1-3 read their
@@ -1959,10 +1959,10 @@ export class IRPlayer {
   _writeFmNote(ch, note, cents, when) {
     const midi = snapNote(note, this._chRegs[ch]?.snap ?? 0) + cents / 100;
     if (ch === 2 && this._reg27 & 0x80) {
-      for (let op = 1; op <= 4; op++) this._fmWrites(this._fmEnc.ch3OpPitch(op, midi), when);
+      for (let op = 1; op <= 4; op++) this._writes(this._fmEnc.ch3OpPitch(op, midi), when);
       return;
     }
-    this._fmWrites(this._fmEnc.pitch(ch, midi, when), when);
+    this._writes(this._fmEnc.pitch(ch, midi, when), when);
   }
 
   // FM3 operator keys share one register: $28 holds all four operators' bits,
@@ -2007,7 +2007,7 @@ export class IRPlayer {
       const muteAt = Math.max(off, end ?? -Infinity);
       this._fm3Op[op - 1].csmOff = muteAt;
       const at = Math.max(noteWhen, muteAt - KEY_ORDER_EPS_SECS);
-      this._whileNote(ti, at, () => this._fmWrites(this._fmEnc.ch3Tl(op - 1, 127), at));
+      this._whileNote(ti, at, () => this._writes(this._fmEnc.ch3Tl(op - 1, 127), at));
     });
   }
 
@@ -2033,7 +2033,7 @@ export class IRPlayer {
     for (let op = 1; op <= 4; op++) {
       if (!(bits & (0x10 << (op - 1)))) continue;
       this._fm3Op[op - 1].csmOff = Math.min(this._fm3Op[op - 1].csmOff ?? Infinity, when);
-      this._fmWrites(this._fmEnc.ch3Tl(op - 1, 127), when);
+      this._writes(this._fmEnc.ch3Tl(op - 1, 127), when);
     }
   }
 
@@ -2089,7 +2089,7 @@ export class IRPlayer {
       runFrames = Math.max(1, this._eventFrame(nextWhen) - this._eventFrame(when));
     }
     for (let frame = 0; frame < runFrames; frame++)
-      this._fmWrites(this._fmEnc.timerA(Math.max(0, Math.min(1023, sweepFrameAsWritten(curve, ev.args?.params, taFrom, taTo, frames, false, frame)))), when + frame / 60);
+      this._writes(this._fmEnc.timerA(Math.max(0, Math.min(1023, sweepFrameAsWritten(curve, ev.args?.params, taFrom, taTo, frames, false, frame)))), when + frame / 60);
   }
 
   // `:target midi`'s levels as the score writes them, for the panel: a
@@ -2407,7 +2407,7 @@ export class IRPlayer {
     const cw = fmChannelWord(target);
     if (cw) {
       set((v) => { regs[cw.field] = v; }, cw.min, cw.max);
-      this._fmWrites(CHANNEL_WRITE[cw.reg](this._fmEnc, ch, regs, when), when);
+      this._writes(CHANNEL_WRITE[cw.reg](this._fmEnc, ch, regs, when), when);
       return;
     }
 
@@ -2424,30 +2424,30 @@ export class IRPlayer {
         this._lfoRate = rate;
         // On the OPM it is a reading of its own LFO, which the panel shows.
         Object.assign(this._opmLfo, this._fmEnc.lfoReading?.(rate) ?? {});
-        this._fmWrites(this._fmEnc.lfo(rate), when);
+        this._writes(this._fmEnc.lfo(rate), when);
         break;
       }
       // The OPM's own LFO (chips/ym2151.js), kept for the panel.
       case "LFO_FREQ":
         this._opmLfo.freq = Math.round(value);
-        this._fmWrites(this._fmEnc.lfoFreq?.(Math.round(value)) ?? [], when);
+        this._writes(this._fmEnc.lfoFreq?.(Math.round(value)) ?? [], when);
         break;
       case "LFO_PMD":
         this._opmLfo.pmd = Math.round(value);
-        this._fmWrites(this._fmEnc.lfoPmd?.(Math.round(value)) ?? [], when);
+        this._writes(this._fmEnc.lfoPmd?.(Math.round(value)) ?? [], when);
         break;
       case "LFO_AMD":
         this._opmLfo.amd = Math.round(value);
-        this._fmWrites(this._fmEnc.lfoAmd?.(Math.round(value)) ?? [], when);
+        this._writes(this._fmEnc.lfoAmd?.(Math.round(value)) ?? [], when);
         break;
       case "LFO_WAVE":
         this._opmLfo.wave = Math.round(value);
-        this._fmWrites(this._fmEnc.lfoWave?.(Math.round(value)) ?? [], when);
+        this._writes(this._fmEnc.lfoWave?.(Math.round(value)) ?? [], when);
         break;
       // fm8's :mode on the OPM: its fourth operator the noise, or a sine.
       case "FM_NOISE":
         regs.noise = Math.round(value) >= 1 ? 1 : 0;
-        this._fmWrites(this._fmEnc.noise?.(regs.noise === 1) ?? [], when);
+        this._writes(this._fmEnc.noise?.(regs.noise === 1) ?? [], when);
         break;
       default:
         break;
@@ -2664,7 +2664,7 @@ export class IRPlayer {
     }, when);
     // An encoder that holds a voice change for the note's key-on (the
     // OPLL's) writes a live edit now.
-    this._fmWrites(this._fmEnc.live?.(chIndex) ?? [], when);
+    this._writes(this._fmEnc.live?.(chIndex) ?? [], when);
   }
 
   /** The sample a PCM voice (0-2) last played, or null. */
@@ -3085,7 +3085,7 @@ export class IRPlayer {
     // hears of the key-on before the note's pitch and voice macros go out,
     // which are sent ahead of it (chips/ym2413.js).
     if (!isFm3OpNote && !ev.args?.legato && !this._csmKeysCh3(ch) && !this._fmNoteSilent(ch, when))
-      this._fmWrites(this._fmEnc.noteOn?.(ch, when) ?? [], when);
+      this._writes(this._fmEnc.noteOn?.(ch, when) ?? [], when);
 
     // The pitch it sounds from, written once (the driver's onset_pitch).
     if (!isFm3OpNote || n.pitchMoved()) this._ptWrite(isFm3OpNote ? `fm3op:${fm3Op}` : `fm:${ch}`, when);
@@ -3123,7 +3123,7 @@ export class IRPlayer {
         if (how.host) return void this._fm3CsmRelease(opBit, t);
         if (!how.next) return void this._csmMute(fm3Op, t, when, ti);
         this._fm3Op[fm3Op - 1].csmOff = t;
-        return void this._fmWrites(this._fmEnc.ch3Tl(fm3Op - 1, 127), t);
+        return void this._writes(this._fmEnc.ch3Tl(fm3Op - 1, 127), t);
       }
       // The host's key-off drops its key-ons still waiting; a gate's close
       // is an edge in the frame's order (_fm3Edge).
@@ -3288,11 +3288,12 @@ export class IRPlayer {
     return this._fmEnc.carriers ?? fmCarrierOpsForAlg(regs.algorithm ?? 0);
   }
 
-  // FM writes, through the target's FM encoder (chips/). An encoder that
+  // A list of writes [port, addr, data] an encoder (chips/) gave, sent at
+  // `when` — every chip's. An encoder that
   // keeps state is told each write's time too — the player sends a note's
   // key-off as the note starts, ahead of the writes between — and may hand
   // back a write of an earlier time, as its fourth element (chips/ym2413.js).
-  _fmWrites(writes, when) {
+  _writes(writes, when) {
     for (const [port, addr, data, at] of writes) this._write(port, addr, data, at ?? when);
   }
   _fmKey(ch, mask, when) {
@@ -3308,17 +3309,17 @@ export class IRPlayer {
     // write takes the DAC, as in the driver's frame.
     if (rising && ch === this._dacShareCh && this._dacOn && when != null) {
       this._dacOn = false;
-      this._fmWrites(this._fmEnc.dac(false), when);
+      this._writes(this._fmEnc.dac(false), when);
     }
     if (rising && this._chRegs[ch]?.lfoSync && when != null) {
       const writes = this._fmEnc.lfoReset?.(this._lfoRate) ?? [];
       writes.forEach(([p, a, d], i) => this._write(p, a, d, when - (writes.length - i) * LFO_RESET_GAP));
     }
-    this._fmWrites(this._fmEnc.key(ch, mask, when), when);
+    this._writes(this._fmEnc.key(ch, mask, when), when);
   }
   // One operator register, from the channel's shadow state.
   _fmOp(ch, opIdx, reg, when) {
-    this._fmWrites(this._fmEnc.op(ch, opIdx, reg, this._chRegs[ch].ops[opIdx], when), when);
+    this._writes(this._fmEnc.op(ch, opIdx, reg, this._chRegs[ch].ops[opIdx], when), when);
   }
 
   _initDefaultVoices() {
@@ -3345,9 +3346,9 @@ export class IRPlayer {
 
       regs.algorithm = init.get("FM_ALG") ?? 7;
       regs.feedback = init.get("FM_FB") ?? 0;
-      this._fmWrites(this._fmEnc.alg(ch, regs));
+      this._writes(this._fmEnc.alg(ch, regs));
       // Stereo: both, the LFO sensitivities 0
-      this._fmWrites(this._fmEnc.pan(ch, { pan: 0, ams: 0, fms: 0 }));
+      this._writes(this._fmEnc.pan(ch, { pan: 0, ams: 0, fms: 0 }));
 
       for (let slot = 0; slot < 4; slot++) {
         const o = { tl: 0, ar: 31, dr: 0, d2r: 0, sl: 0, rr: 15, mul: 1, dt: 0, rs: 0, amen: 0, ssg: 0, dt2: 0 };
@@ -3362,11 +3363,11 @@ export class IRPlayer {
       }
     }
     // Globals, matching the driver's boot patch (driver.md §5.4).
-    this._fmWrites(this._fmEnc.lfo(0)); // LFO off
-    if (this._fmEnc.csm) this._fmWrites(this._fmEnc.mode(0)); // CH3 normal mode, timers off
+    this._writes(this._fmEnc.lfo(0)); // LFO off
+    if (this._fmEnc.csm) this._writes(this._fmEnc.mode(0)); // CH3 normal mode, timers off
     if (this._target.hasPart("dac")) {
-      this._fmWrites(this._fmEnc.dacData(0)); // DAC data 0 — the DAC is off; the engine feeds it
-      this._fmWrites(this._fmEnc.dac(false)); // DAC off: fm6 is FM until a PCM note claims it
+      this._writes(this._fmEnc.dacData(0)); // DAC data 0 — the DAC is off; the engine feeds it
+      this._writes(this._fmEnc.dac(false)); // DAC off: fm6 is FM until a PCM note claims it
       this._dacOn = false;
     }
   }

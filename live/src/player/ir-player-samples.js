@@ -51,6 +51,10 @@ function sampleSpan(st, entry, perSec) {
   return { start, end, loopStart, loopEnd };
 }
 
+// A sample's frames a second as a note plays it: its own rate at c4, a
+// semitone a twelfth of an octave, `cents` on top.
+const hitRate = (rate, midi, cents = 0) => rate * 2 ** ((midi - 60) / 12 + cents / 1200);
+
 // A chip-own sample voice's level from vel + vol + master + its strip, on
 // its part's ladder (chips/parts.js `level`): the rhythm's IL attenuation
 // (unclamped — a sound falling past what the IL reaches is dumped), the
@@ -329,7 +333,7 @@ export const sampleMethods = {
   // the sample's rate.
   _adpcmDeltaN(hit) {
     const enc = this._target.chipFor("adpcm-b").adpcm;
-    return enc.deltaN(hit.rate * 2 ** ((hit.midi - 60) / 12 + this._hitCents(hit) / 1200));
+    return enc.deltaN(hitRate(hit.rate, hit.midi, this._hitCents(hit)));
   },
 
   // A frame-fed voice's frame `k` (the DDA's), as work of the frame once
@@ -369,7 +373,7 @@ export const sampleMethods = {
       const midi = h.midi + this._hitCents(h) / 100;
       if (midi !== h.tuned || force) {
         h.tuned = midi;
-        for (const [p, a, d] of this._rhythmEnc.tune(voice, midi, t)) this._write(p, a, d, t);
+        this._writes(this._rhythmEnc.tune(voice, midi, t), t);
       }
     }
     if (h.dumped || t >= h.end) return;
@@ -382,20 +386,20 @@ export const sampleMethods = {
     h.lastAtt = att;
     if (lv.vol <= 0 || lv.master <= 0 || (att > top && falling)) {
       h.dumped = true;
-      for (const [p, a, d] of this._rhythmEnc.dump(voice, t)) this._write(p, a, d, t);
+      this._writes(this._rhythmEnc.dump(voice, t), t);
       return;
     }
     const il = top - Math.min(top, att);
     if (il === h.il && !force) return;
     h.il = il;
-    for (const [p, a, d] of this._rhythmEnc.level(voice, il, h.pan, t)) this._write(p, a, d, t);
+    this._writes(this._rhythmEnc.level(voice, il, h.pan, t), t);
   },
 
   // A DDA hit: its attenuation on the part's ladder.
   _ddaWrite(h, t, force) {
     if (h.dumped || t >= h.end) return;
     const att = levelSteps(this._routes.get(h.ti).part.level, this._ddaLevel(h));
-    if (att !== h.att || force) { h.att = att; for (const [p, a, d] of this._ddaEncoder().level(h.dda, att)) this._write(p, a, d, t); }
+    if (att !== h.att || force) { h.att = att; this._writes(this._ddaEncoder().level(h.dda, att), t); }
   },
 
   // A PCM8 hit: its gain in the mix and its step through the sample.
@@ -414,12 +418,12 @@ export const sampleMethods = {
     const level = adpcmLevel(this._routes.get(h.ti).part.level, this._chipPcmLevelAt(h));
     if (level !== h.level || force) {
       h.level = level;
-      for (const [p, a, d] of chip.adpcm.level(level)) this._write(p, a, d, t);
+      this._writes(chip.adpcm.level(level), t);
     }
     const deltaN = this._adpcmDeltaN(h);
     if (deltaN !== h.deltaN) {
       h.deltaN = deltaN;
-      for (const [p, a, d] of chip.adpcm.pitch(deltaN)) this._write(p, a, d, t);
+      this._writes(chip.adpcm.pitch(deltaN), t);
     }
   },
 
@@ -435,13 +439,12 @@ export const sampleMethods = {
     const st = (this._adpcmState ??= new Map()).get(ti) ?? {};
     this._adpcmState.set(ti, st);
     const enc = this._target.chipFor("adpcm-b").adpcm;
-    const out = (writes) => { for (const [p, a, d] of writes) this._write(p, a, d, when); };
     const cp = this._chipPcmState();
     switch (ev.cmd) {
       case "PCM_NOTE_ON": {
         const entry = this._adpcmBank?.entries?.[ev.args?.sample];
         if (!entry) break;
-        const ratio = 2 ** ((pitchToMidi(ev.args?.pitch ?? "c4") - 60) / 12);
+        const ratio = hitRate(1, pitchToMidi(ev.args?.pitch ?? "c4"));
         const frames = (sec) => sec * entry.rate * ratio;
         const UNIT_FRAMES = 8;
         let { start, stop } = entry;
@@ -458,11 +461,11 @@ export const sampleMethods = {
         this._chipPcmHit("adpcm", ev, when, mode === "shot" || !mode ? when + shotLen : Infinity, { rate: entry.rate, midi }, (t, h) => {
           h.level = adpcmLevel(this._routes.get(h.ti).part.level, this._chipPcmLevelAt(h));
           h.deltaN = this._adpcmDeltaN(h);
-          for (const [p, a, d] of enc.note({ start, stop }, h.deltaN, h.level, this._panOf(`strk:${ti}`), mode === "loop")) this._write(p, a, d, t);
+          this._writes(enc.note({ start, stop }, h.deltaN, h.level, this._panOf(`strk:${ti}`), mode === "loop"), t);
         }, (t, h, how) => {
           // (a voice nothing holds is stopped too)
           if (how.shot) return;
-          if (!this._chipPcm?.owner.has("adpcm") || h) for (const [p, a, d] of enc.stop()) this._write(p, a, d, t);
+          if (!this._chipPcm?.owner.has("adpcm") || h) this._writes(enc.stop(), t);
           if (h) h.end = Math.min(h.end, t);
         });
         break;
@@ -493,7 +496,7 @@ export const sampleMethods = {
   // the sample plays C4 at.
   _pcm8Step(hit) {
     const cents = this._hitCents(hit);
-    return (hit.rate * 2 ** ((hit.midi - 60) / 12 + cents / 1200)) / PCM8_RATE;
+    return hitRate(hit.rate, hit.midi, cents) / PCM8_RATE;
   },
 
   // The X68000's PCM8 (chips/msm6258.js): a note plays its sample from the
@@ -514,7 +517,7 @@ export const sampleMethods = {
         const entry = this._frameBank?.entries?.[ev.args?.sample];
         if (!entry) break;
         const midi = pitchToMidi(ev.args?.pitch ?? "c4");
-        const perSec = entry.rate * 2 ** ((midi - 60) / 12); // sample frames a second, as heard
+        const perSec = hitRate(entry.rate, midi); // sample frames a second, as heard
         const { start, end, loopStart, loopEnd } = sampleSpan(st, entry, perSec);
         const mode = ev.args?.mode;
         const shotEnd = when + (end - start) / perSec;
@@ -567,13 +570,13 @@ export const sampleMethods = {
     const enc = this._ddaEncoder();
     const st = (this._ddaState ??= new Map()).get(ti) ?? {};
     this._ddaState.set(ti, st);
-    const write = (writes, t) => { for (const [p, a, d] of writes) this._write(p, a, d, t); };
+    const write = (writes, t) => { this._writes(writes, t); };
     switch (ev.cmd) {
       case "PCM_NOTE_ON": {
         const entry = this._frameBank?.entries?.[ev.args?.sample];
         if (!enc || !entry?.data.length) break;
         const midi = pitchToMidi(ev.args?.pitch ?? "c4");
-        const perSec = entry.rate * 2 ** ((midi - 60) / 12); // source frames a second, as heard
+        const perSec = hitRate(entry.rate, midi); // source frames a second, as heard
         const { start, end, loopStart, loopEnd } = sampleSpan(st, entry, perSec);
         const mode = ev.args?.mode ?? "shot";
         // Where it stops: a shot when its sample runs out, a loop held for
@@ -647,14 +650,14 @@ export const sampleMethods = {
     const st = (this._dpcmState ??= new Map()).get(ti) ?? {};
     this._dpcmState.set(ti, st);
     const dmc = this._target.chipFor("fc-dpcm").dmc;
-    const write = (writes, t) => { for (const [p, a, d] of writes) this._write(p, a, d, t); };
+    const write = (writes, t) => { this._writes(writes, t); };
     switch (ev.cmd) {
       case "PCM_NOTE_ON": {
         const name = ev.args?.sample;
         const entry = this._frameBank?.entries?.[name];
         if (!entry?.data.length) break;
         const midi = pitchToMidi(ev.args?.pitch ?? "c4");
-        const perSec = entry.rate * 2 ** ((midi - 60) / 12); // source frames a second, as heard
+        const perSec = hitRate(entry.rate, midi); // source frames a second, as heard
         const { start, end } = sampleSpan(st, entry, perSec);
         if (end <= start) break;
         const mode = ev.args?.mode ?? "shot";
@@ -791,11 +794,11 @@ export const sampleMethods = {
           h.il = top - Math.min(top, h.att);
           h.tuned = midi + this._hitCents(h) / 100;
           const writes = silent ? enc.dump(sound, t) : enc.hit(sound, h.il, h.pan, t, h.tuned);
-          for (const [p, a, d] of writes) this._write(p, a, d, t);
+          this._writes(writes, t);
         }, (t, h, { cut }) => {
           // A gate note's sound dumped at its gate; a rhythm sound has no release.
           if (!cut || !h) return;
-          for (const [p, a, d] of enc.dump(sound, t)) this._write(p, a, d, t);
+          this._writes(enc.dump(sound, t), t);
           h.end = Math.min(h.end, t);
         });
         break;
@@ -863,7 +866,7 @@ export const sampleMethods = {
         // note, or after an fm6 note took it: _fmKey) — as the driver does.
         if (this._dacClaim && !this._dacOn) {
           this._dacOn = true;
-          this._fmWrites(this._fmEnc.dac(true), when);
+          this._writes(this._fmEnc.dac(true), when);
         }
         this._pcmEv(when, {
           kind: "on",
