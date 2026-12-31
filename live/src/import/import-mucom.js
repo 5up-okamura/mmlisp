@@ -11,7 +11,7 @@
 // supported subset is skipped and reported in `warnings`.
 // ---------------------------------------------------------------------------
 
-import { NOTE_STEP } from "../ir/pitch.js";
+import { NOTE_STEP, timerBHz } from "../ir/pitch.js";
 import { decodeMucomPcmBank } from "../audio/mucom-pcm.js";
 import { encodeWav } from "../audio/wav-encode.js";
 import { VEL_DB_PER_STEP } from "../ir/levels.js";
@@ -254,17 +254,15 @@ function defaultLenToken(state) {
 
 // mucom `t` sets the OPNA Timer-B directly. The realtime tempo also depends on
 // the clock resolution C (note clocks per whole note), since note durations are
-// counted in those clocks. One Timer-B unit is 1152 master cycles (7.9872 MHz,
-// prescaler 1/6 x 12 x 16) and the driver counts one clock every second
-// overflow, so a clock lasts (256 - t) * 2304 / 7987200 s and
-// BPM = 832000 / ((256 - t) * C) — t202 at C128 is 120.37 BPM, not a round 120
-// (muc88.asm SETTMP's 3.46 is the same constant, rounded). Kept to two
-// decimals: a rounded BPM drifts the song against the original by seconds.
+// counted in those clocks: a clock is one Timer B period of the YM2608
+// (ir/pitch.js timerBHz), so BPM = that rate × 240 / C — t202 at C128 is
+// 120.37 BPM, not a round 120 (muc88.asm SETTMP's 3.46 is the same constant,
+// rounded). Kept to two decimals: a rounded BPM drifts the song against the
+// original by seconds.
 function timerBToBpm(t, wholeClocks) {
   t = Math.max(0, Math.min(255, t));
-  const denom = (256 - t) * (wholeClocks || DEFAULT_WHOLE_CLOCKS);
-  if (denom <= 0) return 120;
-  return Math.max(1, Math.round((832000 / denom) * 100) / 100);
+  const hz = timerBHz(t, ym2608.clock, ym2608.fmDiv);
+  return Math.max(1, Math.round(((hz * 240) / (wholeClocks || DEFAULT_WHOLE_CLOCKS)) * 100) / 100);
 }
 
 // --- MML body tokenizer -----------------------------------------------------

@@ -95,6 +95,7 @@ export const opmHoldBus = {
 export const ym2151 = {
   chip: "ym2151",
   clock: CLOCK,
+  fmDiv: 64, // clock cycles an FM sample
   parts: [opmFm, opmNoise],
   encoder: true,
   emulator: true,

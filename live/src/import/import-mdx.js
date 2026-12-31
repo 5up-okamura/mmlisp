@@ -58,6 +58,8 @@ import { emitSong, emitStructured, barEnds, qstr, PPQN, lenToken, withPre, dropI
 import { defTable, sjis, hoistMacros } from "./import-shapes.js";
 import { fmVoiceDef } from "./import-fm-voices.js";
 import { decodeOki } from "../audio/pcm-decode.js";
+import { timerBHz } from "../ir/pitch.js";
+import { ym2151 } from "../machine/chips/ym2151.js";
 import { encodeWav } from "../audio/wav-encode.js";
 
 // MXDRV's clock: 48 a quarter at Timer B's rate — the grid the file's
@@ -87,8 +89,9 @@ const LFO_WAVES = ["saw", "square", "triangle", "noise"];
 const be16 = (u8, p) => (u8[p] << 8) | u8[p + 1];
 const s16 = (u8, p) => { const v = be16(u8, p); return v >= 0x8000 ? v - 0x10000 : v; };
 const round2 = (x) => (Math.abs(x - Math.round(x)) < 0.005 ? Math.round(x) : +x.toFixed(2));
+// A clock is one Timer B period of the YM2151.
 export const mdxBpm = (tb, quarter = CLOCKS_PER_QUARTER) =>
-  round2((4882.8125 / (256 - Math.min(255, tb))) * (CLOCKS_PER_QUARTER / quarter));
+  round2((timerBHz(Math.min(255, tb), ym2151.clock, ym2151.fmDiv) * 60) / quarter);
 
 // Bytes each command takes after its own (MDX command set, mdx.h).
 function cmdLength(u8, p) {

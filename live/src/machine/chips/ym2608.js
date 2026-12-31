@@ -20,6 +20,7 @@ const PAN_BITS = { [-1]: 0x80, 0: 0xc0, 1: 0x40 };
 export const ym2608 = {
   chip: "ym2608",
   clock: CLOCK,
+  fmDiv: 144, // clock cycles an FM sample
   fnumRate: CLOCK / 144,
   parts: [opnFm, ssgTone, ssgNoise, rhythmRom, adpcmB],
   encoder: true,

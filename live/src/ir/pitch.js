@@ -76,6 +76,11 @@ export function csmTimerPeriod(hz, clock = YM2612_MASTER_CLOCK) {
 export function csmTimerHz(period, clock = YM2612_MASTER_CLOCK) {
   return clock / (144 * (1024 - period));
 }
+/**
+ * Timer B's rate at a register value: it counts once every 16 FM samples, an
+ * FM sample every `fmDiv` cycles of the chip's clock (a chip's `fmDiv`).
+ */
+export const timerBHz = (tb, clock, fmDiv) => clock / (fmDiv * 16 * (256 - tb));
 /** Timer A's register value (0..1023) for a rate in Hz: what a chip write and the MMB stream both hold. */
 export function timerAOf(hz, clock = YM2612_MASTER_CLOCK) {
   return Math.max(0, Math.min(1023, Math.round(csmTimerPeriod(Math.max(1, Number(hz) || 1), clock))));

@@ -925,14 +925,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: The contract comment at vgm-chips.js:23-28; grep of `20 * Math.log10(v / ` in the two files.
 - Proposal: Keep the model. Fold the per-chip level closures into the shared dB → :vel finding's owner. vgmToMmlisp's 620 lines are sequential stages (dests → notes → envelopes → voices → header → emit) that could be named functions, but the ruling 'restructuring VGM / NSF imports stays human-guided' (live-app.md:59) covers it: not proposed.
 
-### import 21 — Timer B → BPM written per driver [copy]
-
-- Where: import-mucom.js:258-266 (timerBToBpm: 832000 / ((256 − t) · C)), 456-464;  import-mdx.js:91 (4882.8125 / (256 − n)), 704-712
-- Rule: A tempo from an OPN/OPM Timer B value is chip clock ÷ prescale ÷ (256 − TB) ÷ clocks per quarter.
-- Exception: Each importer carries the formula with its chip's clock folded into a magic number (7.9872 MHz → 832000; 4 MHz → 4882.8125).
-- Evidence: import-mucom.js:257-259 derives it in a comment ('(256 - t) * 2304 / 7987200 s'); machine/chips/ym2608.js:11 CLOCK = 7987200 and ym2151.js CLOCK hold the clocks; ir/pitch.js:64-67 has Timer A's pair (csmTimerPeriod / csmTimerHz) and nothing for Timer B.
-- Proposal: One owner beside csmTimerHz in ir/pitch.js: timerBHz(tb, clock, prescale); the two importers divide by their clocks-per-quarter. Low gain (two sites); list it with the other chip-constant copies.
-
 ## outputs
 
 **Model.** The area has one real model and several places with none. The model: everything outside the page reads either the IR through ir/timing.js (trackFlow, tempoMap) or the IR player's register log (captureRegisterLog), and a machine is its target profile (parts, chips, channel table) — export-vgm.js, stems.js, new-score.js and sample-bank.js mostly keep to it. Where it is missing: (1) midi-plan.js is a second player written by hand (paramLine = the word rule, macroWrites = the macro walk, its own song-length rule) that has already parted from the IR player; (2) the synth contract and worklet.js are the Mega Drive's shape (writeYM / writePSG / DAC, port 2 = PSG, the md PCM engine in the worklet) with the other machines as stubs and optional hooks; (3) score-port.js is a planner of ear-tuned heuristics — its constants are rulings, but beside them it names machines and parts where a part property already exists, and keeps chip facts and the note grammar of its own; (4) the note-stream token grammar (lengths, note names) has no shared owner outside the compiler, so the editor and the port each wrote one.
