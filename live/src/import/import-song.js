@@ -233,7 +233,7 @@ function writeBody(notes, opts) {
 
 // A run of this many pieces of one length is written under a `:len` of its
 // own (`:len 16 c d e f`), not each with the length (`c16 d16 e16 f16`).
-const LEN_RUN = 4;
+export const LEN_RUN = 4;
 const plainLen = (tok) => /^\d+\.?$/.test(tok);
 
 // Each piece of `lines` written out, in place: bare at the `:len` in force,

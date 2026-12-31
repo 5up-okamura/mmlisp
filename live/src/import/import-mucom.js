@@ -16,7 +16,7 @@ import { decodeMucomPcmBank } from "../audio/mucom-pcm.js";
 import { encodeWav } from "../audio/wav-encode.js";
 import { VEL_DB_PER_STEP } from "../ir/levels.js";
 import { fmCarrierOpsForAlg, FM_CARRIER_NUMS } from "../machine/chips/opn-regs.js";
-import { PPQN, qstr, noteName, gcd, lenToken } from "./import-song.js";
+import { PPQN, qstr, noteName, gcd, lenToken, LEN_RUN } from "./import-song.js";
 import { lineItems } from "./import-shapes.js";
 import { ym2608 } from "../machine/chips/ym2608.js";
 import { envCycle } from "../machine/chips/ssg.js";
@@ -1129,11 +1129,10 @@ function noteToken(letter, acc, len, ctx) {
 
 // The length a note, rest or tie plays: its own, else the part's default
 // (`l`, ctx.mucLen). The score's `:len` (ctx.len) is chosen as it reads: a
-// run of LEN_RUN notes of one length writes it once, bare notes after it;
+// run of LEN_RUN notes (import-song.js) of one length writes it once, bare notes after it;
 // one of another length is written with its own. Not in a macro's def — its
 // bare notes take the caller's `:len`, and a `:len` it set would carry out
 // to the caller — nor before the part's first `l`.
-const LEN_RUN = 3;
 const TIMED = new Set(["note", "rest", "tie", "porta"]);
 // What a run of one length goes on through: no time, no length, no :len read.
 const LEN_NEUTRAL = new Set(["keyShift", "slur", "bar", "octUp", "octDown", "octSet", "pan", "detune", "slotDetune",

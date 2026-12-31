@@ -813,14 +813,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: machine/targets.js is the channel table (CLAUDE.md map: 'a target is its chips and a channel table (name → chip, part, voice)'); destsFor at import-song.js:56 already reads kinds from it. A sample channel not named pcm*/rhythm* (fc's dpcm, pce's dda) misses both tests.
 - Proposal: One owner at the target: a track carries its part (or `shots` / `binds` flags set by the importer from target.partOf), the two name tests go; import-tracker calls destsFor(targetProfile(a.target)) and the three md constants go.
 
-### import 6 — The :len run rule is written twice with different thresholds [copy]
-
-- Where: import-song.js:253 (LEN_RUN = 4, setLens);  import-mucom.js:1139 (LEN_RUN = 3, lenFor)
-- Rule: A run of N or more notes of another length is written under a :len of its own.
-- Exception: N is 4 for every import through the back end and 3 for mucom; mucom's version also has its own LEN_NEUTRAL list of 27 op names a run passes through.
-- Evidence: Both comments describe the same rule (import-song.js:250-251, import-mucom.js:1136-1138).
-- Proposal: One constant exported from import-song.js; mucom imports it (its neutral-ops list is its op model's and stays). Changes mucom output where runs are exactly 3.
-
 ### import 9 — dB → :vel is written inline in every importer [copy]
 
 - Where: owner-shaped: vgm-chips.js:532 (velOfDb), 813 (dbOf). Inline copies: vgm-chips.js:171, 292, 492;  nes-chips.js:62, 311, 448, 500 (three local `velOf` of the same shape as vgm-chips' 632);  import-vgm.js:1286, 1561, 1696, 1982, 2002;  import-mdx.js:431, 761;  import-mgs.js:454;  import-mucom.js:1460, 2109, 2464-2465;  import-tracker.js:243 (linDb), 802, 1371-1374, 1604-1605
