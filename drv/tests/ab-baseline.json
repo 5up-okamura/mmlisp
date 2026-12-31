@@ -707,6 +707,12 @@
     "compileErrors": 0,
     "digest": "811c9dc5"
   },
+  "m4-trig-dedup.mmlisp": {
+    "ok": true,
+    "mismatches": 0,
+    "compileErrors": 0,
+    "digest": "811c9dc5"
+  },
   "m4-trig-loop.mmlisp": {
     "ok": true,
     "mismatches": 0,

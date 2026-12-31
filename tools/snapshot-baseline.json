@@ -1887,6 +1887,22 @@
   "vgm": "cee26e7a20b03e61",
   "mid": "0c472cd089cd9370"
  },
+ "drv/tests/m4-trig-dedup.mmlisp": {
+  "diagnostics": "e3b0c44298fc1c14",
+  "ir": "8016c6add82a56ef",
+  "regs": "df3998dbbc6319f0",
+  "mmb": "8f43e6cec4b3db97",
+  "vgm": "de18a7b8fd7006e8",
+  "mid": "81fcb31e047ebb2f"
+ },
+ "drv/tests/m4-trig-dedup.mmlisp @pal": {
+  "diagnostics": "e3b0c44298fc1c14",
+  "ir": "374960198f84ca15",
+  "regs": "df3998dbbc6319f0",
+  "mmb": "8bb7c3a89d474891",
+  "vgm": "de18a7b8fd7006e8",
+  "mid": "81fcb31e047ebb2f"
+ },
  "drv/tests/m4-trig-loop.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "f679128b50b7b573",

@@ -1,0 +1,9 @@
+; M4 gate: a (trig N) inside a phrase the encoder factors into CALL/RET
+; (opcodes.md §5.2). TRIG is not control flow, so the repeated phrase is stored
+; once with its trig; the status byte moves each time the fragment is called.
+(fm1 :tempo 120 :alg 4 :fb 3 :ar1 31 :tl1 20 :ar4 31 :tl4 8 :len 8
+  (trig 1) c d e f g a b > c <
+  _ _
+  (trig 1) c d e f g a b > c <
+  _ _
+  (trig 5) c d e f g a b > c <)

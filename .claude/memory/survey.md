@@ -879,7 +879,6 @@ Not read at all: docs/pcm-multibank.md, docs/ir.md, .claude/memory/targets.md, e
 Not tested:
 - The 257-voice / 257-macro wrap (code reading only).
 - Whether the 8-second PCM point cap in ir/ranges.js cuts samples on other machines.
-- Why TRIG is excluded from dedup.
 
 Two findings (W_SWEEP_SLOTS, E_DEFVAL_COUNT) sit in lang/ and are reported here only as the place a driver limit is checked; lang/voice-hoist.js (the compile-time voice move, ruled in driver-decisions.md) was not surveyed.
 
@@ -1052,14 +1051,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Exception: The order restore vel → compose shift as unstarted → start, the window address `PCM_WINDOW + (base & 0x7fff)`, and the rewrite of PCM_START to PCM_START_BANKED are each written in PcmIrVoices and in drv-player.
 - Evidence: PcmIrVoices' comments point at the driver's functions by name; pcm-ab-gate holds the two command streams equal.
 - Proposal: PcmVoices takes the bank and owns `noteOn(vi, entry, loop)` and the banked START. drv-player must stay the C's twin, so confirm against mmlispseq.c pcm_note_on before moving its half.
-
-### driver 24 — TRIG breaks a dedup run [unclear]
-
-- Where: live/src/driver/mmb-dedup.js:25-35
-- Rule: A run is factorable when it is control-flow-free (header :11-14: no LOOP_*, JUMP, CALL, RET, MARKER, END_OF_TRACK).
-- Exception: TRIG is in CONTROL_CMDS too, though it is not control flow and the header's list does not name it.
-- Evidence: No comment or doc gives a reason; opcodes.md §5.2 lists only control flow. TRIG writes one status byte and no register. What settles it: git blame on the line, or encoding m3-trig with it removed and running c-gate.
-- Proposal: Remove it from the set if nothing depends on it; otherwise write the reason beside it.
 
 ### driver 25 — The exporter's silent clamps are guards behind compiler rules [convenience]
 
