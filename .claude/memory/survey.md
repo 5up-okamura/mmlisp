@@ -684,14 +684,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: Have the word `w` hold the control's id, and check just once at the entry of `_word`'s and `_runSweep`'s write. A cleanup that does not change behavior (check with check:panel).
 - Measured (batch 6): the proposal does not hold as written. A note's macro steps write through `_applyParam` directly (`_fmNoteKey`'s `_noteMacro`), not through `_word` or `_runSweep`, so the gate inside `_applyParam` is the one that holds a register in hand through macros. Folding the entry gate (handWordOf) into the word would let a held LFO word's sweep start and run unheard, to be heard from where it has got to once let go — today the event is skipped whole. That is a change of the panel's rule: the user's decision.
 
-### player 13 — The FM and the tone cores each list the six word commands [copy]
-
-- Where: live/src/player/ir-player.js (_dispatchFmEvent's and _dispatchPsgEvent's `case "PARAM_SET" … "PARAM_SWEEP_STOP"`)
-- Rule: A word is one rule (_word), and a track passes only the word `{read, write}` (the sample core does: _dispatchSampleEvent).
-- Exception: The FM and the tone handlers each write out the six PARAM cases to reach `_word`.
-- Evidence: The two case lists are the same six commands.
-- Proposal: `_dispatchEvent` decides "is it a word's event" once and asks the core for the word (`_fmWord`, `_psgWord`).
-
 ### player 17 — SN76489-only handling is in the core (dispatch order, the default 9, the mode's clamp) [chip]
 
 - Where: live/src/player/ir-player.js:1376-1384, 1390(leads); 3229-3230 and ir-player-words.js:132(`?? 9`); ir-player.js:2633-2636(NOISE_MODE to 0..7)

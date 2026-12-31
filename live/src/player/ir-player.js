@@ -41,6 +41,11 @@ export { songOrEffectIr } from "./ir-player-shared.js";
 // A core's events: the handler of each. The none core keeps the panel's
 // reading of a note's level.
 const CORE_EVENTS = { fm: "_dispatchFmEvent", psg: "_dispatchPsgEvent", sample: "_dispatchSampleEvent", none: "_midiLevel" };
+// A core's word for a word's event (PARAM_*): `{ read, write }` for _word — null
+// where its channel has none by that name — or WRITTEN where the core wrote
+// the event whole (a wave's expression).
+const CORE_WORDS = { fm: "_fmEventWord", psg: "_psgEventWord", sample: "_sampleEventWord" };
+const WRITTEN = Symbol("written");
 const OP_TARGET = /^(FM_[A-Z]+(?:2_)?)([1-4])$/;
 // A channel word's register, by its entry's `reg` (ir/fm-words.js).
 const CHANNEL_WRITE = {
@@ -2198,7 +2203,19 @@ export class IRPlayer {
     }
     if (core !== "fm" && core !== "none" && LFO_TARGETS.has(ev.args?.target) && /^PARAM_/.test(ev.cmd))
       ev = { ...ev, _route: FM_LFO_ROUTE };
+    // A word, every way it is written, is one rule (_word): its core gives
+    // the word, here once.
+    const words = ev.cmd.startsWith("PARAM_") && CORE_WORDS[ev._route.core];
+    if (words) {
+      const word = this[words](ev, when);
+      if (word !== WRITTEN) this._word(ev, when, word);
+      return;
+    }
     this[CORE_EVENTS[ev._route.core]](ev, when);
+  }
+
+  _fmEventWord(ev) {
+    return this._fmWord(ev._route.lane, ev);
   }
 
   _dispatchFmEvent(ev, when) {
@@ -2213,16 +2230,6 @@ export class IRPlayer {
         this._playNote(ev, when, { level: site, pitch: site, pitchOn: !op, key: (n) => this._fmNoteKey(ev, when, ch, op, n) });
         break;
       }
-
-      // A word, every way it is written (_word).
-      case "PARAM_SET":
-      case "PARAM_FROM_VAL":
-      case "PARAM_ADD":
-      case "PARAM_MUL":
-      case "PARAM_SWEEP":
-      case "PARAM_SWEEP_STOP":
-        this._word(ev, when, this._fmWord(ch, ev));
-        break;
 
       case "CSM_RATE": {
         this._applyCsmRate(ev, when);
@@ -3017,36 +3024,32 @@ export class IRPlayer {
         break;
       }
 
-      // A word, every way it is written (_word).
-      case "PARAM_SET":
-      case "PARAM_FROM_VAL":
-      case "PARAM_ADD":
-      case "PARAM_MUL":
-      case "PARAM_SWEEP":
-      case "PARAM_SWEEP_STOP":
-        // A wave expression (`expr`) is written now, and again in each
-        // frame its $slots have moved (_waveExprFrame). `:wave+` / `:wave*`
-        // put it beside the wave the lane has: its expression, or its steps
-        // (a square until one is written).
-        if (ev.args?.expr && String(ev.args.target).toUpperCase() === "WAVE") {
-          const op = ev.cmd === "PARAM_ADD" ? "+" : ev.cmd === "PARAM_MUL" ? "*" : null;
-          const has = this._laneExpr[psgCh]?.tree ?? { data: this._laneData?.[psgCh] ?? squareWave() };
-          const tree = op ? { op, args: [has, ev.args.expr] } : ev.args.expr;
-          this._laneWave[psgCh] = null;
-          const slots = [...waveSlots(tree)];
-          const vals = slots.map((n) => this._resolveSrc(n, when));
-          const x = (this._laneExpr[psgCh] = { tree, slots, vals });
-          this._writeWaveExpr(psgCh, when);
-          if (slots.length) this._waveExprFrame(psgCh, x, this._eventFrame(when) + 1);
-          else this._laneExpr[psgCh] = null; // its steps are the wave it has
-          break;
-        }
-        this._word(ev, when, this._psgWord(psgCh, String(ev.args?.target ?? "").toUpperCase()));
-        break;
-
       default:
         break;
     }
+  }
+
+  // A tone lane's word for its event.
+  _psgEventWord(ev, when) {
+    const psgCh = ev._route.lane;
+    // A wave expression (`expr`) is written now, and again in each
+    // frame its $slots have moved (_waveExprFrame). `:wave+` / `:wave*`
+    // put it beside the wave the lane has: its expression, or its steps
+    // (a square until one is written).
+    if (ev.args?.expr && String(ev.args.target).toUpperCase() === "WAVE") {
+      const op = ev.cmd === "PARAM_ADD" ? "+" : ev.cmd === "PARAM_MUL" ? "*" : null;
+      const has = this._laneExpr[psgCh]?.tree ?? { data: this._laneData?.[psgCh] ?? squareWave() };
+      const tree = op ? { op, args: [has, ev.args.expr] } : ev.args.expr;
+      this._laneWave[psgCh] = null;
+      const slots = [...waveSlots(tree)];
+      const vals = slots.map((n) => this._resolveSrc(n, when));
+      const x = (this._laneExpr[psgCh] = { tree, slots, vals });
+      this._writeWaveExpr(psgCh, when);
+      if (slots.length) this._waveExprFrame(psgCh, x, this._eventFrame(when) + 1);
+      else this._laneExpr[psgCh] = null; // its steps are the wave it has
+      return WRITTEN;
+    }
+    return this._psgWord(psgCh, String(ev.args?.target ?? "").toUpperCase());
   }
 
   // An FM note's key-on (_playNote's adapter): its level and pitch written

@@ -147,13 +147,16 @@ export const sampleMethods = {
   // one of its part's `words(st)` — the range and loop its next notes play
   // (seconds as heard, _sampleWord). `st` is the track's state for the run.
   // (Its fader, its pitch and its pan are every track's: _dispatchEvent.)
-  _dispatchSampleEvent(ev, when) {
-    const ops = SAMPLE_VOICES[ev._route.part.name];
+  _sampleState(ev) {
     const states = (this._sampleStates ??= new Map());
-    const st = states.get(ev._trackIndex) ?? states.set(ev._trackIndex, {}).get(ev._trackIndex);
-    if (ev.cmd === "PCM_NOTE_ON") this[ops.note](ev, when, st);
-    else if (ev.cmd.startsWith("PARAM_"))
-      this._word(ev, when, ops.word ? ops.word(this, ev) : this._sampleWord(ev, ops.words?.(st)));
+    return states.get(ev._trackIndex) ?? states.set(ev._trackIndex, {}).get(ev._trackIndex);
+  },
+  _dispatchSampleEvent(ev, when) {
+    if (ev.cmd === "PCM_NOTE_ON") this[SAMPLE_VOICES[ev._route.part.name].note](ev, when, this._sampleState(ev));
+  },
+  _sampleEventWord(ev) {
+    const ops = SAMPLE_VOICES[ev._route.part.name];
+    return ops.word ? ops.word(this, ev) : this._sampleWord(ev, ops.words?.(this._sampleState(ev)));
   },
 
   _pcmEv(when, fields) {
