@@ -289,7 +289,7 @@ function compressMgs(u8) {
     has(source, /\(def vib-80-8-down-w13 \(macro :pitch\+ \(triangle -80\.\.80 :len 8f :phase 192 :wait 13f\)\)\)/, what);
     has(source, /\(wave1[\s\S]*scc-00[\s\S]*vib-80-8-down-w13/, what);
     if (source.match(/\(macro :pitch\+ \(triangle /g).length > 1) { console.error(source); assert.fail(`${what}: the vibrato is the def's alone`); }
-    has(source, /\(def-fm mgs-v15 :fb 7\n  :am1 0 :vib1 0 :eg1 1 :ks1 0 :ml1 1 :ksl1 0 :tl1 30 :ws1 1 :ar1 15 :dr1 0/, what);
+    has(source, /\(def-fm mgs-v15 :fb 7 :tl1 30\n  :ar1 15 :dr1 0 :sl1 2 :rr1 4 :ks1 0 :ml1 1 :am1 0 :ws1 1 :eg1 1 :ksl1 0 :vib1 0\n/, what);
     has(source, /\(fm1[\s\S]*mgs-v15[\s\S]*:oct 3[\s\S]*piano :sus 1/, what); // FM's o4 is an octave below the PSG's
     has(source, /\(rhythm1[\s\S]*kick :vol 25/, what); // vb11 (3 dB steps)
     has(source, /\(rhythm2[\s\S]*hat :vol 22/, what);

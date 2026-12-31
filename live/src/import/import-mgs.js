@@ -74,7 +74,7 @@ import { NOTE_NAMES, hzToMidi } from "../ir/pitch.js";
 import { emitSong, emitStructured, barEnds, qstr, PPQN, lenToken, withPre, dropIdleNones, noteName, octOf, GLIDE_NONE } from "./import-song.js";
 import { defTable, sjis, frameVector, levelMacro, hoistMacros, ssgLevelVol } from "./import-shapes.js";
 import { gainDb, velFineOfDb } from "../ir/levels.js";
-import { ym2413, OPLL_ROM_NAMES } from "../machine/chips/ym2413.js";
+import { ym2413, OPLL_ROM_NAMES, opllVoiceDef2op } from "../machine/chips/ym2413.js";
 import { envCycle } from "../machine/chips/ssg.js";
 
 const TICKS_PER_STEP = PPQN / 48;
@@ -742,10 +742,7 @@ export function mgsToMmlisp(mgs, options = {}, a = analyzeMgs(mgs)) {
     if (rom) return { name: OPLL_ROM_NAMES[rom - 1] };
     if (!d) { warnings.push(`FM @${n} has no @v definition — its notes play the voice before`); return null; }
     const name = `mgs-v${String(n).padStart(2, "0")}`;
-    const op = (k, b0, ar, sl, ksl, ws, tl) => [`:am${k} ${b0 >> 7}`, `:vib${k} ${(b0 >> 6) & 1}`, `:eg${k} ${(b0 >> 5) & 1}`,
-      `:ks${k} ${(b0 >> 4) & 1}`, `:ml${k} ${b0 & 15}`, `:ksl${k} ${ksl}`, ...(tl != null ? [`:tl${k} ${tl}`] : []),
-      `:ws${k} ${ws}`, `:ar${k} ${ar >> 4}`, `:dr${k} ${ar & 15}`, `:sl${k} ${sl >> 4}`, `:rr${k} ${sl & 15}`].join(" ");
-    return { name, text: `(def-fm ${name} :fb ${d[3] & 7}\n  ${op(1, d[0], d[4], d[6], d[2] >> 6, (d[3] >> 3) & 1, d[2] & 63)}\n  ${op(2, d[1], d[5], d[7], d[3] >> 6, (d[3] >> 4) & 1, null)})` };
+    return { name, text: opllVoiceDef2op(name, d) };
   })?.name ?? null;
 
   // h: one vibrato an LFO setting, a def. Its depth is in steps of the
