@@ -62,7 +62,7 @@ import { pitchToMidi, timerAOf } from "../ir/pitch.js";
 import { targetProfile } from "../machine/targets.js";
 import { LOOP_COUNT_MAX } from "../ir/ranges.js";
 import { clampForTarget, isSongWord, isPcmPoint, wordOf, macroArgKey, macroArgTarget } from "../ir/words.js";
-import { sampleCurveUnit } from "../ir/curves.js";
+import { curveStepUnits } from "../ir/curves.js";
 import { FRAME_HZ_NTSC, FRAME_HZ_PAL, PPQN, songTempo, tempoMap, ticksToFrames, framesToTicks, tempoSweepFrames } from "../ir/timing.js";
 import { VEL_FINE, VEL_FINE_MAX } from "../ir/levels.js";
 
@@ -499,15 +499,10 @@ export function encodeMmb(ir, opts = {}) {
     target === "VEL" ? velOnWire(v) : clampForTarget(target, Math.round(v));
 
   // Sample one curve into an integer value array, clamped to the target.
-  const sampleCurveValues = (spec, target, count, phaseAt) => {
+  const sampleCurveValues = (spec, target, baseFrames, step) => {
     const from = Number(spec.from ?? 0);
     const to = Number(spec.to ?? 0);
-    const out = [];
-    for (let i = 0; i < count; i++) {
-      const unit = sampleCurveUnit(spec.curve ?? "linear", phaseAt(i), spec.params);
-      out.push(macroSample(target, from + (to - from) * unit));
-    }
-    return out;
+    return curveStepUnits(spec, baseFrames, step).map((u) => macroSample(target, from + (to - from) * u));
   };
 
   // Lower one IR macro spec → { flags, step, loopStart, release, values } | null.
@@ -620,16 +615,8 @@ export function encodeMmb(ir, opts = {}) {
       // fills the sustain region (one period, cycled); a one-shot fills the
       // attack region and holds its last value. A wait prefix shifts loopStart
       // past the hold steps so the loop replays only the curve.
-      if (spec.loop) {
-        const period = Math.max(1, Math.round(baseFrames / step));
-        const values = sampleCurveValues(spec, target, period, (i) => (i * step) / baseFrames);
-        return fitMacro({ step, loopStart: waitSteps, release: 0xff, values: [...hold, ...values] }, target, trackLabel);
-      }
-      const n = Math.max(1, Math.ceil(baseFrames / step));
-      const values = sampleCurveValues(spec, target, n, (i) =>
-        baseFrames <= 1 ? 1 : Math.min(1, (i * step) / (baseFrames - 1)),
-      );
-      return fitMacro({ step, loopStart: 0xff, release: 0xff, values: [...hold, ...values] }, target, trackLabel);
+      const values = sampleCurveValues(spec, target, baseFrames, step);
+      return fitMacro({ step, loopStart: spec.loop ? waitSteps : 0xff, release: 0xff, values: [...hold, ...values] }, target, trackLabel);
     }
 
     if (spec.type === "stages") return lowerStages(spec, target, trackLabel, step, skip, tick);
@@ -667,25 +654,16 @@ export function encodeMmb(ir, opts = {}) {
         // that value to :to (mmb.md §15) — r/128 on an i8 macro, r/32768 on
         // an i16 one; most at the start, 0 at the end.
         if (release === 0xff) release = values.length;
-        const n = Math.max(1, Math.ceil(baseFrames / step));
         const one = stage.fromNow; // 128, or 32768 on the i16 :pitch
-        for (let i = 0; i < n; i++) {
-          const u = sampleCurveUnit(stage.curve ?? "linear", baseFrames <= 1 ? 1 : Math.min(1, (i * step) / (baseFrames - 1)), stage.params);
+        for (const u of curveStepUnits({ ...stage, loop: false }, baseFrames, step))
           values.push(Math.max(0, Math.min(one - 1, Math.round((1 - u) * one))));
-        }
         relTo = macroSample(target, Number(stage.to ?? 0));
-      } else if (stage.loop) {
-        loopStart = values.length;
-        afterLoop = true;
-        const period = Math.max(1, Math.round(baseFrames / step));
-        values.push(...sampleCurveValues(stage, target, period, (i) => (i * step) / baseFrames));
       } else {
-        const n = Math.max(1, Math.ceil(baseFrames / step));
-        values.push(
-          ...sampleCurveValues(stage, target, n, (i) =>
-            baseFrames <= 1 ? 1 : Math.min(1, (i * step) / (baseFrames - 1)),
-          ),
-        );
+        if (stage.loop) {
+          loopStart = values.length;
+          afterLoop = true;
+        }
+        values.push(...sampleCurveValues(stage, target, baseFrames, step));
       }
     }
     if (values.length === 0) return null;

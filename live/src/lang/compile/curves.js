@@ -2,7 +2,7 @@
 // folded, the compile's seeded draw streams, a constant read at compile
 // time, a tempo sweep from a curve, a macro's curve as steps.
 
-import { sampleCurveUnit, STOCHASTIC_LUT_SEED } from "../../ir/curves.js";
+import { curveStepUnits, STOCHASTIC_LUT_SEED } from "../../ir/curves.js";
 import { parseNumberLike, atomValue, pushDiag, parseIntLike, nodeSrc } from "./diag.js";
 import { parseRangeToken, parseLengthToken, isFrameToken, resolveCurveHold, isNoteStreamToken, framesToTicks, parseStepToken, resolveMacroLen } from "./length.js";
 import { lookupBound, isEvalHead, evalScalarValue, evalLengthValue, evalValue, SEED_DEFAULT } from "../mmlisp-eval.js";
@@ -850,12 +850,7 @@ export function macroCurveSteps(node, { step = null, bpm = 120, from = null } = 
   const lens = resolveMacroLen({ type: "curve", ...spec, step: clock }, bpm);
   const base = lens.frames;
   if (!(base > 0) || !(clock.value > 0)) return null;
-  const at = (phase) => spec.from + (spec.to - spec.from) * sampleCurveUnit(spec.curve, phase, spec.params);
   if (![spec.from, spec.to].every(Number.isFinite)) return null;
-  if (spec.loop) {
-    const period = Math.max(1, Math.round(base / clock.value));
-    return { values: Array.from({ length: period }, (_, i) => at((i * clock.value) / base)), loop: true };
-  }
-  const n = Math.max(1, Math.ceil(base / clock.value));
-  return { values: Array.from({ length: n }, (_, i) => at(base <= 1 ? 1 : Math.min(1, (i * clock.value) / (base - 1)))), loop: false };
+  const values = curveStepUnits(spec, base, clock.value).map((u) => spec.from + (spec.to - spec.from) * u);
+  return { values, loop: !!spec.loop };
 }

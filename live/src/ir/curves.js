@@ -423,3 +423,20 @@ export function scaleMacroSample(sample, slotValue) {
   const mag = (Math.abs(sample) * depth) >> 8;
   return sample < 0 ? -mag : mag;
 }
+
+/**
+ * A curve of `base` frames stepped every `step`, as its units (0..1, what
+ * sampleCurveUnit gives): a loop curve's one period from its start, a
+ * one-shot's steps with its last at the curve's end. Every reader that turns
+ * a curve into steps — the MMB's macro, the evaluator's signal arithmetic,
+ * the vector editor's view — steps it here.
+ */
+export function curveStepUnits(spec, base, step) {
+  const unit = (phase) => sampleCurveUnit(spec.curve ?? "linear", phase, spec.params);
+  if (spec.loop) {
+    const period = Math.max(1, Math.round(base / step));
+    return Array.from({ length: period }, (_, i) => unit((i * step) / base));
+  }
+  const n = Math.max(1, Math.ceil(base / step));
+  return Array.from({ length: n }, (_, i) => unit(base <= 1 ? 1 : Math.min(1, (i * step) / (base - 1))));
+}

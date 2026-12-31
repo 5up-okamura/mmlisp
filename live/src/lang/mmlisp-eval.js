@@ -15,7 +15,7 @@
 // .claude/memory/language-open.md §2.
 // ---------------------------------------------------------------------------
 
-import { sampleCurveUnit, createSeededRng, STOCHASTIC_LUT_SEED } from "../ir/curves.js";
+import { curveStepUnits, createSeededRng, STOCHASTIC_LUT_SEED } from "../ir/curves.js";
 import { pitchToMidi, isPitchName } from "../ir/pitch.js";
 
 const MAX_DEPTH = 32; // eval nesting guard, independent of def-expansion depth
@@ -117,7 +117,7 @@ function requireFrom(v) {
 
 // ── Signal ⊕ signal materialization ────────────────────────────────────────
 // Two signals combined by `+ - * /` cannot stay symbolic, so they are sampled
-// pointwise (mirroring the export-mmb.js curve sampling) into a float `steps`
+// pointwise (ir/curves.js curveStepUnits, as the MMB's macros are) into a float `steps`
 // spec. What lowers: curve⊕curve, a frame `:len` (Nf / Nms), a common frame
 // `:step`; each harder case is a specific error. Round/clamp is deferred to the binding
 // site (values stay float here).
@@ -155,17 +155,8 @@ function sampleSignal(spec, stepFrames) {
   const from = Number(spec.from ?? 0);
   const to = Number(spec.to ?? 0);
   const baseFrames = Math.max(1, Math.round(Number(spec.frames ?? 1)));
-  const at = (phase) => from + (to - from) * sampleCurveUnit(spec.curve, phase, spec.params);
-  if (spec.loop) {
-    const period = Math.max(1, Math.round(baseFrames / stepFrames));
-    const values = Array.from({ length: period }, (_, i) => at((i * stepFrames) / baseFrames));
-    return { values, loop: true, period };
-  }
-  const n = Math.max(1, Math.ceil(baseFrames / stepFrames));
-  const values = Array.from({ length: n }, (_, i) =>
-    at(baseFrames <= 1 ? 1 : Math.min(1, (i * stepFrames) / (baseFrames - 1))),
-  );
-  return { values, loop: false };
+  const values = curveStepUnits(spec, baseFrames, stepFrames).map((u) => from + (to - from) * u);
+  return spec.loop ? { values, loop: true, period: values.length } : { values, loop: false };
 }
 
 function materializeSignals(op, aSpec, bSpec, ctx) {

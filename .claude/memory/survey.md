@@ -459,15 +459,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: Keep if driver-shaped, and state the one rule ('a macro adds where the driver sums it: the note's vel at compile, the pitch offset each frame) — the column is the table's `macroOps`.
 - Check: Settled by language.md:786-802: vel has a compile-time base and is baked per note-on; `:pitch+` / `:semi+` are summed by the driver each frame with the live offset; no other word has either.
 
-### lang-values 29 — A curve-to-steps sampler written more than once [copy]
-
-- Where: live/src/lang/mmlisp-eval.js (the signal⊕signal materialization) vs lang/compile/curves.js (macroCurveSteps) vs driver/export-mmb.js (the macro curve sampling)
-- Rule: One function per rule.
-- Exception: The loop / one-shot phase formula (period = round(base/step); min(1, i·step/(base−1))) is copied in the evaluator, the vector editor's view and the exporter ('mirroring the export-mmb.js curve sampling'). The value mapper is one now (curves.js mapSpecValues).
-- Evidence: The comments in curves.js and mmlisp-eval.js say so.
-- Proposal: One owner in ir/curves.js: `curveSteps(spec, stepFrames)`.
-- Check: export-mmb.js's sampling was not re-read line by line.
-
 ### lang-values 30 — def-wave has an evaluator of its own [history]
 
 - Where: live/src/lang/compile/voices.js:147-188 (waveExpr), ir/ranges.js waveCombine
