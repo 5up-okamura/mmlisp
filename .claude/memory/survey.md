@@ -707,14 +707,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: That PCM rides fm6's DAC is a fact of the chip (the comment at words.js:277). That there are three copies of the test is duplication on the implementation side.
 - Proposal: Keep the fact. Gather the test into the one `part.claims`, and build "fm:5" from `claims.voice`.
 
-### player 8 — The player writes YM2612 registers directly (the DAC's $2A / $2B) [chip]
-
-- Where: live/src/player/ir-player.js:1028, 3318, 3375-3376; ir-player-samples.js:856
-- Rule: Writes to a chip are made by the encoders (machine/chips/), and the player sends them with `_fmWrites(this._fmEnc.x())`.
-- Exception: `this._write(0, 0x2b, …)` is written directly in 4 places, and `0x2a` in 1 place.
-- Evidence: Every other write in the same file goes through `_fmEnc.*` (lfo, mode, key, ch3Tl …).
-- Proposal: Put `dac(on)` on the FM encoder and replace the 4 places with it. A cleanup that does not change the output.
-
 ### player 9 — FM3's operator number has four sources [chip]
 
 - Where: ir-player.js:881, 1666; ir-player-panel.js:237(the regex `/^fm3-([1-4])$/` in 3 places); ir-player.js:2227-2228(`ev.args.fm3Op`); 2343-2345(`_tracks[ti].fm3Op`); 314-315(`_csmTrack`  is a scan for CSM_ON); `ch === 2` and `_chRegs[2]`  in many places (17 lines by grep)

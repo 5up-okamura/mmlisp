@@ -1009,7 +1009,7 @@ export class IRPlayer {
       ? dac.claims.voice : null;
     if (when != null && !pcm && this._dacOn) {
       this._dacOn = false;
-      this._write(0, 0x2b, 0x00, when);
+      this._fmWrites(this._fmEnc.dac(false), when);
     }
   }
 
@@ -3310,7 +3310,7 @@ export class IRPlayer {
     // write takes the DAC, as in the driver's frame.
     if (rising && ch === this._dacShareCh && this._dacOn && when != null) {
       this._dacOn = false;
-      this._write(0, 0x2b, 0, when);
+      this._fmWrites(this._fmEnc.dac(false), when);
     }
     if (rising && this._chRegs[ch]?.lfoSync && when != null) {
       const writes = this._fmEnc.lfoReset?.(this._lfoRate) ?? [];
@@ -3367,8 +3367,8 @@ export class IRPlayer {
     this._fmWrites(this._fmEnc.lfo(0)); // LFO off
     if (this._fmEnc.csm) this._fmWrites(this._fmEnc.mode(0)); // CH3 normal mode, timers off
     if (this._target.hasPart("dac")) {
-      this._write(0, 0x2a, 0); // DAC data 0 — the DAC is off; the engine feeds it
-      this._write(0, 0x2b, 0); // DAC off: fm6 is FM until a PCM note claims it
+      this._fmWrites(this._fmEnc.dacData(0)); // DAC data 0 — the DAC is off; the engine feeds it
+      this._fmWrites(this._fmEnc.dac(false)); // DAC off: fm6 is FM until a PCM note claims it
       this._dacOn = false;
     }
   }

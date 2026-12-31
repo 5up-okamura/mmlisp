@@ -875,7 +875,7 @@ export const sampleMethods = {
         // note, or after an fm6 note took it: _fmKey) — as the driver does.
         if (this._dacClaim && !this._dacOn) {
           this._dacOn = true;
-          this._write(0, 0x2b, 0x80, when);
+          this._fmWrites(this._fmEnc.dac(true), when);
         }
         this._pcmEv(when, {
           kind: "on",

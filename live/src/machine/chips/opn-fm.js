@@ -81,6 +81,9 @@ export function opnFmEncoder(fnumRate, clock) {
     // Timer A's value for a rate: hz = clock / (144 · (1024 − TA)).
     timerAOf: (hz) => timerAOf(hz, clock),
     timerA: (ta) => [[0, 0x24, (ta >> 2) & 0xff], [0, 0x25, ta & 0x03]],
+    // The YM2612's DAC on fm6: $2B its enable, $2A its data.
+    dac: (on) => [[0, 0x2b, on ? 0x80 : 0x00]],
+    dacData: (byte) => [[0, 0x2a, byte & 0xff]],
     // CH3's operator `opIdx` (0-3) TL — under CSM its key (driver.md §9).
     ch3Tl: (opIdx, tl) => [[0, 0x40 + OP_ADDR_OFFSET[opIdx] + 2, tl]],
     // An FM3 operator's own pitch (op 1-4), high byte first: op4 reads the
