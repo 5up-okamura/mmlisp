@@ -5,7 +5,7 @@
 // ---------------------------------------------------------------------------
 // Pitch → MIDI note
 // ---------------------------------------------------------------------------
-const NOTE_NAMES = [
+const NOTE_KEYS = [
   "c",
   "cs",
   "d",
@@ -33,6 +33,11 @@ const NOTE_ALIASES = {
   "b-": "as",
 };
 
+// The twelve notes of an octave as the language spells them (sharps `+`),
+// from c, and a natural's semitone above c.
+export const NOTE_NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
+export const NOTE_STEP = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+
 // A note name with its octave (`c4`, `f+3`, `b-5`): the one spelling that is
 // a pitch wherever it stands.
 export const isPitchName = (s) => typeof s === "string" && /^[a-g][+\-]?\d+$/i.test(s);
@@ -46,7 +51,7 @@ export function pitchToMidi(pitchStr) {
   const octave = parseInt(m[2], 10);
 
   name = NOTE_ALIASES[name] ?? name;
-  const semitone = NOTE_NAMES.indexOf(name);
+  const semitone = NOTE_KEYS.indexOf(name);
   if (semitone < 0) return 60;
 
   // MIDI: C4 = 60, C0 = 12

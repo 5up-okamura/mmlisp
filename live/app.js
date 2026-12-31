@@ -34,7 +34,7 @@
     import { chipScoreToMidi, heardRoles } from './src/import/import-to-midi.js';
     import { compileForMidi } from './src/midi/midi-plan.js';
     import { VOL_UNITY, VEL_K_AUTO, velKRole, levelGain } from './src/ir/levels.js';
-import { pitchToMidi } from './src/ir/pitch.js';
+import { pitchToMidi, NOTE_NAMES } from './src/ir/pitch.js';
 import { macroFrames, openingBpm as irInitialBpm } from './src/ir/timing.js';
     import { compileMMLisp } from './src/lang/mmlisp2ir.js';
 import { collectImports, readImportsAsync, importPath, importKeyOf, dirnamePosix } from './src/lang/compile/imports.js';
@@ -3157,7 +3157,7 @@ import { channelForms } from './src/lang/score-text.js';
         const prep = await pool.run('prepare', { data: audioSlice(a), sampleRate: a.rate });
         if (run.cancelled) return;
         a.prep = prep;
-        const NAMES = ['c', 'c+', 'd', 'd+', 'e', 'f', 'f+', 'g', 'g+', 'a', 'a+', 'b'];
+        const NAMES = NOTE_NAMES;
         // a noise has no pitch: each candidate plays at the note its search found (:key)
         const note = prep.noisy ? 'no pitch (a noise)' : `${NAMES[prep.pitch.midi % 12]}${Math.floor(prep.pitch.midi / 12) - 1}` +
           (prep.pitch.cents ? ` ${prep.pitch.cents > 0 ? '+' : ''}${prep.pitch.cents}¢` : '');
@@ -11227,7 +11227,7 @@ import { channelForms } from './src/lang/score-text.js';
     }
 
     function midiToStepToken(midi) {
-      const names = ['c', 'c+', 'd', 'd+', 'e', 'f', 'f+', 'g', 'g+', 'a', 'a+', 'b'];
+      const names = NOTE_NAMES;
       const note = ((midi % 12) + 12) % 12;
       return names[note];
     }
@@ -13142,7 +13142,7 @@ import { channelForms } from './src/lang/score-text.js';
     const ROLL_HEAD_AT = 0.3;   // the playhead's place across the plot
     const ROLL_ROW_MAX = 12;    // tallest pitch row (px); a narrower span widens to fill
     const ROLL_ZOOMS = [24, 48, 96]; // px per quarter: 1×, 2×, 4×
-    const ROLL_NOTE_NAMES = ['c', 'c+', 'd', 'd+', 'e', 'f', 'f+', 'g', 'g+', 'a', 'a+', 'b'];
+    const ROLL_NOTE_NAMES = NOTE_NAMES;
     let _rollPxPerBeat = 48;
     let _rollFocus = null;      // strip head of the focus channel
     let _rollRange = { lo: 48, hi: 72 };

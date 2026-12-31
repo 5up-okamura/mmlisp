@@ -2,7 +2,7 @@
 // operator note, the CSM rate, a PCM note and its tie-off, the echo's
 // replays and taps, the shuffle, the delay stamp.
 
-import { csmTimerHz, csmTimerPeriod, pitchToMidi, midiToHz } from "../../ir/pitch.js";
+import { csmTimerHz, csmTimerPeriod, pitchToMidi, midiToHz, NOTE_NAMES } from "../../ir/pitch.js";
 import { macroArgKey } from "../../ir/words.js";
 import { sampleCurveUnit } from "../../ir/curves.js";
 import { makeEvalCtx, sweepWait } from "./curves.js";
@@ -964,7 +964,7 @@ function csmTrackPitch(trackState, noteName, diagnostics, src, trackName) {
 // A track's notes written outside its channel's range, said once: how many,
 // and what they play — the chip's lowest or highest pitch, whichever note
 // was written.
-const PITCH_NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
+const PITCH_NAMES = NOTE_NAMES;
 const pitchName = (midi) => `${PITCH_NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;
 export function trackReach(trackState, diagnostics, trackName) {
   const f = trackState.pastReach;

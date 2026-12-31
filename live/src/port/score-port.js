@@ -44,7 +44,7 @@ import { opllRomVoices, romVoicesAs4op, opllWordsAs4op } from "../machine/chips/
 import { shapeOf, wave32, envelopeOf, WAVETABLE_SET, fdsAsPce, pceAsFds, pceFmsOf, fdsFreqAsPce, pceFreqAsFds } from "./wave-port.js";
 import { fdsCounter } from "../machine/chips/fds.js";
 import { SN_NOISE_CLOCK, SN_WHITE_HZ as WHITE_HZ, nearestWhite } from "../machine/chips/sn76489.js";
-import { pitchToMidi } from "../ir/pitch.js";
+import { pitchToMidi, NOTE_NAMES, NOTE_STEP } from "../ir/pitch.js";
 import { trackFlow } from "../ir/timing.js";
 import { blobFitFrames } from "../driver/pcm-model.js";
 import { velDb, faderSteps } from "../ir/levels.js";
@@ -73,8 +73,8 @@ const nearestLfoRate = (hz) => 1 + OPN_LFO_HZ.reduce((b, w, i) => (Math.abs(Math
 // (a part says the last: its `hzOfNote` / `noteOfHz`, chips/parts.js)
 const noiseModel = (part) => (part?.hzOfNote ? "pitch" : part?.modes && Object.keys(part.modes).some((m) => /^white\d$/.test(m)) ? "mode" : "rate");
 const NOISE_RATE_START = 9; // the SSG's and the OPM's rate before one is written
-const PITCH_NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
-const SEMI = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+const PITCH_NAMES = NOTE_NAMES;
+const SEMI = NOTE_STEP;
 const midiOfNote = (v, oct) => {
   const [, name] = NOTE.exec(v);
   return 12 * (oct + 1) + SEMI[name[0]] + (name[1] === "+" ? 1 : name[1] === "-" ? -1 : 0);

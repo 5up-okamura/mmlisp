@@ -70,13 +70,13 @@
 //   mgsToMmlisp(mgs, options, a)  → { source, warnings }
 // ---------------------------------------------------------------------------
 
+import { NOTE_NAMES } from "../ir/pitch.js";
 import { emitSong, emitStructured, barEnds, qstr, PPQN, lenToken, withPre, dropIdleNones, noteName, octOf, GLIDE_NONE } from "./import-song.js";
 import { defTable, sjis, frameVector, levelMacro, hoistMacros } from "./import-shapes.js";
 import { OPLL_ROM_NAMES } from "../machine/chips/ym2413.js";
 import { envCycle } from "../machine/chips/ssg.js";
 
 const TICKS_PER_STEP = PPQN / 48;
-const NOTE_NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
 const MAX_STEPS = 48 * 4 * 4000; // a track that never ends is cut here
 const PSG_CLOCK = 1789772.5;
 

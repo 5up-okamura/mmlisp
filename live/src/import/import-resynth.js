@@ -42,6 +42,8 @@
  * line up under any :len and any tempo.
  */
 
+import { NOTE_NAMES } from "../ir/pitch.js";
+
 const FPS = 60;
 export const ANALYSIS_RATE = 8000; // formants live below 4 kHz; the analysis runs here
 const NOMINAL = [550, 1500, 2500, 3400]; // where the four formants start out
@@ -337,7 +339,7 @@ export function resynthToMmlisp(a, opts, fileName = "sound.wav") {
     return loud(i) + Math.max(FLOOR_DB, a.tracks[s][idx(i)].db - top) + (opm ? OPM_FORMANT_DB : 0);
   };
   const sounding = (i) => a.active[idx(i)] && !a.unvoiced[idx(i)];
-  const NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
+  const NAMES = NOTE_NAMES;
   const midiOf = (f) => 69 + 12 * Math.log2(f / 440);
   const wrap = (arr) => {
     const out = [];

@@ -6,6 +6,7 @@ import { rangeOf } from "../ir/words.js";
 import { canonicalTarget } from "../lang/compile/keywords.js";
 import { StateEffect, Decoration, StateField, EditorView } from "../../vendor/codemirror.js";
 
+import { NOTE_NAMES } from "../ir/pitch.js";
 // ===================================================================
 // Interactive value editing
 // -------------------------------------------------------------------
@@ -32,7 +33,7 @@ const NOTE_BARE = /^[a-g][+-]?$/;
 const NOTE_LEN = /^([a-g][+-]?)(.+)$/;
 const VEL_SHIFT = /^v([+-])(\d*)$/, OCT_SHIFT = /^o([+-])(\d*)$/;
 // Chromatic spelling used when the piano / semitone-nudge rewrites a note.
-export const CHROMA = ['c', 'c+', 'd', 'd+', 'e', 'f', 'f+', 'g', 'g+', 'a', 'a+', 'b'];
+export const CHROMA = NOTE_NAMES;
 export const NOTE_TO_IDX = {
   c: 0, 'c+': 1, 'd-': 1, d: 2, 'd+': 3, 'e-': 3, e: 4, f: 5, 'f+': 6,
   'g-': 6, g: 7, 'g+': 8, 'a-': 8, a: 9, 'a+': 10, 'b-': 10, b: 11,

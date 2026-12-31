@@ -1075,13 +1075,13 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: The SN76489's rates, the FDS's counter and the three clocks are their chips' now (batch 7); this one is not one chip's fact.
 - Proposal: Decide whether a conversion's noise rate is the nominal 125 kHz or the destination chip's own clock (a change of what a conversion writes on the MSX); then one owner for the table.
 
-### outputs 24 — The note-stream token grammar has four writers [copy]
+### outputs 24 — A length token and a note token are parsed again outside the compiler [copy]
 
-- Where: live/src/editor/edit-tools.js:146-188 (WHOLE, STEP, pitchMidi, lengthTicks, lengthSuffix, splitToken), 466 (SHARP);  live/src/editor/value-fields.js:25-35 (LEN_*, NOTE_*, VEL_SHIFT, OCT_SHIFT, CHROMA);  live/src/port/score-port.js:78-83, 106-108 (PITCH_NAMES, SEMI, midiOfNote, NOTE);  owner live/src/lang/compile/length.js (WHOLE_TICKS, parseLengthToken, isNoteAtom, midiToNoteParts) and ir/pitch.js pitchToMidi
-- Rule: A note is `[a-g][+-]?` with a length suffix; a length token is the compiler's parseLengthToken; names <-> MIDI are ir/pitch.js / length.js.
-- Exception: edit-tools parses lengths itself and its pitchMidi accepts `#` and stacked accidentals (`[+\-#]*`), which the compiler does not; value-fields and score-port each carry their own regexes; the twelve names c … b are a literal array in three files of this area (and in notes.js, length.js, four importers and three places in app.js).
-- Evidence: edit-tools.js:141-144 says 'matching never re-implements the compiler' twenty lines above lengthTicks. length.js:228-230 is the grammar.
-- Proposal: One owner: export the chromatic names and a `noteToken(str)` -> { name, suffix } / `lengthTicks(str)` from lang/compile/length.js (editor/ and port/ are above lang/), and have edit-tools, value-fields and score-port import them. The `#` spelling in the Logical Editor's pitch box is a private rule: ask whether it is wanted before removing.
+- Where: live/src/editor/edit-tools.js (lengthTicks, lengthSuffix, splitToken); live/src/editor/value-fields.js (LEN_*, NOTE_BARE, NOTE_LEN); live/src/port/score-port.js (NOTE, midiOfNote); owner live/src/lang/compile/length.js (parseLengthToken, isNoteAtom)
+- Rule: A note is `[a-g][+-]?` with a length suffix; a length token is the compiler's parseLengthToken.
+- Exception: The twelve names and the semitone map are ir/pitch.js's now (NOTE_NAMES, NOTE_STEP), and the Logical Editor no longer takes `#`. Left: edit-tools reads a length itself (it takes `1/3` and stacked dots; whether parseLengthToken reads every form it does is not measured), and value-fields and score-port each carry a regex of the note token.
+- Evidence: length.js is the grammar.
+- Proposal: Export a `noteToken(str)` → { name, suffix } from length.js and have the three read it; replace lengthTicks with parseLengthToken once the forms are held equal in check:editor-parts.
 
 ### outputs 25 — 'Which channels can a track be written on' is derived three times [copy]
 
@@ -1092,13 +1092,13 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Proposal: `target.writableHeads(kind, { kit })` and MELODIC_KINDS in machine/targets.js; the three call it.
 - Measured (batch 7): MELODIC_KINDS is machine/targets.js's now. The channel lists are not copies: snippet-port's `candidates` drops a head whose voice any earlier head names, score-port's `channelsOf` only one the same part names earlier. They agree on fm / tone / wave on every machine and part on noise (pc88, x68k, msx: `noise`; pce: noise5 noise6; fc: 5b-noise) and on sample (pce: pcm1-pcm6) — a snippet's noise or sample track finds no channel there where a conversion's does. Which is the rule is the user's decision; then one `target.writableHeads(kind, { kit })`.
 
-### outputs 28 — The completion's keyword and mode lists are hand-kept [copy]
+### outputs 28 — The completion's mode values and two kind tables are hand-kept [copy]
 
-- Where: live/src/editor/completion-names.js:11-24 (AC_FORMS), 35-64 (AC_PARAMS), 66 (AC_MODE_VALUES);  live/src/editor/completion-sources.js:91 (TRACK_KIND_OF_PART);  live/src/port/score-port.js:57 (DESCEND)
-- Rule: A word the compiler accepts is in keywords.js; a part's modes are `part.modes`.
-- Exception: AC_PARAMS is a literal list held only to the reference (check:reference), not to keywords.js; AC_MODE_VALUES offers shot / loop / gate — the sample modes alone — while parts declare white0…, noise, both, periodic…; TRACK_KIND_OF_PART maps a part kind to a completion kind with tone and noise both 'psg'; DESCEND lists which forms hold a body, again by hand.
-- Evidence: completion-names.js:1-4 (the gate is to reference.js); the FM words are already derived (line 33) — the model for the rest.
-- Proposal: After the language survey's word table exists: derive AC_PARAMS from it as AC_FM_PARAMS is, AC_MODE_VALUES from the union of parts' modes (or the track's part at the cursor), and export the body forms once from lang/score-text.js for score-port's walk.
+- Where: live/src/editor/completion-names.js (AC_MODE_VALUES, AC_FORMS); live/src/editor/completion-sources.js (TRACK_KIND_OF_PART); live/src/port/score-port.js (DESCEND)
+- Rule: A word the compiler accepts is in the word table; a part's modes are `part.modes`.
+- Exception: AC_PARAMS is derived from ir/words.js now. AC_MODE_VALUES offers shot / loop / gate — the sample modes alone — while parts declare white0…, noise, both, periodic…; TRACK_KIND_OF_PART maps a part kind to a completion kind with tone and noise both 'psg'; DESCEND lists which forms hold a body by hand.
+- Evidence: check:reference holds every offered name to a reference entry, so offering the parts' modes needs entries (and their translations) for each.
+- Proposal: AC_MODE_VALUES from the track's part at the cursor (a change of what the completion offers: the user checks it in the page); the body forms exported once from lang/score-text.js for score-port's walk.
 
 ### outputs 29 — VGM stream facts for two chips are in the exporter [chip]
 

@@ -3,7 +3,7 @@
 // a per-note length, an octave or velocity shift) and a MIDI note's name.
 
 import { FRAME_HZ_NTSC, PPQN, ticksToFrames as ticksAsFrames, framesToTicks as framesAsTicks } from "../../ir/timing.js";
-import { pitchToMidi } from "../../ir/pitch.js";
+import { pitchToMidi, NOTE_NAMES } from "../../ir/pitch.js";
 import { pushDiag, atomValue, nodeSrc, describeNodeToken } from "./diag.js";
 import { evalLengthValue, isEvalHead, evalScalarValue, lookupBound } from "../mmlisp-eval.js";
 
@@ -341,7 +341,7 @@ export function parseRangeToken(value) {
 
 // Inverse of pitchToMidi for `(note <midi>)` (§7.3): MIDI → { note name, octave }
 // with sharps spelled `+`, matching the literal note grammar. C4 = 60.
-const MIDI_NOTE_NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
+const MIDI_NOTE_NAMES = NOTE_NAMES;
 export function midiToNoteParts(midi) {
   return {
     name: MIDI_NOTE_NAMES[((midi % 12) + 12) % 12],

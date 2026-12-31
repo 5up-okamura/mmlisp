@@ -19,6 +19,7 @@ import { targetProfile } from "../machine/targets.js";
 import { LOOP_COUNT_MAX } from "../ir/ranges.js";
 import { PPQN } from "../ir/timing.js";
 
+import { NOTE_NAMES } from "../ir/pitch.js";
 export { PPQN };
 // A rhythm sound's ring time (rhythm-rom.js RHYTHM_SOUNDS) as the :gate its layer's hits hold the line for.
 export const ringGate = (s, bpm) => `:gate ${Math.max(1, Math.round((s.ringMs / 1000) * ((bpm ?? 120) / 60) * PPQN))}t`;
@@ -26,7 +27,6 @@ export const ringGate = (s, bpm) => `:gate ${Math.max(1, Math.round((s.ringMs / 
 export const RATE = 44100;
 const WHOLE = PPQN * 4;
 
-const NOTE_NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
 
 /** A MIDI note's octave in MMLisp terms (`:oct 4` holds MIDI 60). */
 export const octOf = (midi) => Math.floor(midi / 12) - 1;

@@ -11,6 +11,7 @@
 // supported subset is skipped and reported in `warnings`.
 // ---------------------------------------------------------------------------
 
+import { NOTE_STEP } from "../ir/pitch.js";
 import { decodeMucomPcmBank } from "../audio/mucom-pcm.js";
 import { encodeWav } from "../audio/wav-encode.js";
 import { VEL_DB_PER_STEP } from "../ir/levels.js";
@@ -1101,7 +1102,7 @@ const ACC = (acc) => (acc > 0 ? "+" : acc < 0 ? "-" : "");
 // author wrote it; transposed it is respelled with sharps, and a shift that
 // crosses an octave wraps the note in `>`/`<` so the running octave is left
 // untouched (the compiler shifts the note, never the octave).
-const SEMI = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+const SEMI = NOTE_STEP;
 function shiftedNote(letter, acc, shift) {
   if (!shift) return { name: `${letter}${ACC(acc)}`, dOct: 0 };
   const n = SEMI[letter] + acc + shift;

@@ -23,6 +23,7 @@
 import { renderModel, RATE } from "../machine/chips/fm-model.js";
 import { FM_CARRIER_OPS as CARRIERS } from "../machine/chips/opn-regs.js";
 
+import { NOTE_NAMES } from "../ir/pitch.js";
 export { RATE };
 // computed on the signal decimated by 2 (≈26.6 kHz): FFT 1024, hop 512 ≈ 19 ms
 const N = 1024, HOP = 512, BANDS = 48, F_LO = 60, F_HI = 12000, SR = RATE / 2;
@@ -439,7 +440,7 @@ export function patchToDef(patch, name, pitch, fileName, key = false) {
   let id = String(name).toLowerCase().replace(/\.[^.]*$/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "voice";
   // a name the score would read as a note or a length (`a`, `c4`, `8`) gets a prefix
   if (/^\d/.test(id) || /^[a-g][+-]?\d*$/.test(id) || /^[ov][+-]?\d*$/.test(id)) id = `fm-${id}`;
-  const NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
+  const NAMES = NOTE_NAMES;
   const note = `${NAMES[((pitch.midi % 12) + 12) % 12]}${Math.floor(pitch.midi / 12) - 1}`;
   const op = (o, k) => `  :ar${k} ${o.ar} :dr${k} ${o.dr} :sr${k} ${o.sr} :rr${k} ${o.rr ?? 7} :sl${k} ${o.sl} :tl${k} ${o.tl} :ks${k} ${o.ks} :ml${k} ${o.ml} :dt${k} 0`;
   const head = key

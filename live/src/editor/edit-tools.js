@@ -6,6 +6,8 @@
 // editor.
 
 import { parse } from "../lang/mmlisp-parser.js";
+import { NOTE_NAMES, NOTE_STEP } from "../ir/pitch.js";
+import { WHOLE_TICKS } from "../lang/compile/length.js";
 import { compileMMLisp } from "../lang/mmlisp2ir.js";
 import { canonicalTarget } from "../lang/compile/keywords.js";
 import { CURVE_NAMES, LOOP_CURVE_NAMES, macroCurveSteps } from "../lang/compile/curves.js";
@@ -146,15 +148,14 @@ export function loopLengths(ir) {
 // token that wrote it (src) — so matching never re-implements the compiler;
 // the edits rewrite those tokens in place.
 
-const WHOLE = 384; // ticks in a whole note (PPQN 96)
-const STEP = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+const WHOLE = WHOLE_TICKS;
+const STEP = NOTE_STEP;
 
 // MIDI number of a pitch name with or without an octave ("e+5", "b-", "c").
 function pitchMidi(name, octave = 4) {
-  const m = /^([a-g])([+\-#]*)(-?\d+)?$/i.exec(String(name).trim());
+  const m = /^([a-g])([+-]?)(-?\d+)?$/i.exec(String(name).trim());
   if (!m) return null;
-  let n = STEP[m[1].toLowerCase()];
-  for (const ch of m[2]) n += ch === "-" ? -1 : 1;
+  const n = STEP[m[1].toLowerCase()] + (m[2] === "+" ? 1 : m[2] === "-" ? -1 : 0);
   const oct = m[3] != null ? Number(m[3]) : octave;
   return n + (oct + 1) * 12;
 }
@@ -185,7 +186,7 @@ function lengthSuffix(ticks) {
 
 // A note token split into its pitch part and its length suffix: "d4." → d / 4.
 function splitToken(tok) {
-  const m = /^([a-g][+\-#]*|_)(.*)$/i.exec(tok);
+  const m = /^([a-g][+-]?|_)(.*)$/i.exec(tok);
   return m ? { head: m[1], suffix: m[2] } : null;
 }
 
@@ -466,7 +467,7 @@ function mergeOctaveShifts(text, slots) {
 
 // A pitch spelled as a note token in an octave context: its name (sharps,
 // or flats when `flats`) wrapped in the > / < it needs, restored after.
-const SHARP = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
+const SHARP = NOTE_NAMES;
 const FLAT = ["c", "d-", "d", "e-", "e", "f", "g-", "g", "a-", "a", "b-", "b"];
 function spellAt(midi, ctxOct, suffix, flats = false) {
   const name = (flats ? FLAT : SHARP)[((midi % 12) + 12) % 12];
