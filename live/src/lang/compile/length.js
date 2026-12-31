@@ -2,7 +2,7 @@
 // length token, a gate, a step; the note stream's tokens (a note, a rest,
 // a per-note length, an octave or velocity shift) and a MIDI note's name.
 
-import { FRAME_HZ_NTSC, PPQN } from "../../ir/timing.js";
+import { FRAME_HZ_NTSC, PPQN, ticksToFrames as ticksAsFrames, framesToTicks as framesAsTicks } from "../../ir/timing.js";
 import { pitchToMidi } from "../../ir/pitch.js";
 import { pushDiag, atomValue, nodeSrc, describeNodeToken } from "./diag.js";
 import { evalLengthValue, isEvalHead, evalScalarValue, lookupBound } from "../mmlisp-eval.js";
@@ -35,7 +35,7 @@ export function setCompileFrameHz(hz) {
 // duration.
 export function framesToTicks(frames, bpm) {
   if (frames === 0) return 0; // 0f = hold, mirroring plain 0
-  return Math.max(1, Math.round((frames * bpm * PPQN) / (compileFrameHz * 60)));
+  return framesAsTicks(frames, bpm, compileFrameHz);
 }
 
 function msToTicks(ms, bpm) {
@@ -72,7 +72,7 @@ export function lengthTokenSeconds(token, bpm = 120) {
 // clock this compile targets.
 export function ticksToFrames(ticks, bpm) {
   if (!ticks) return ticks;
-  return Math.max(1, Math.round((ticks * compileFrameHz * 60) / (bpm * PPQN)));
+  return ticksAsFrames(ticks, bpm, compileFrameHz);
 }
 
 // Resolve a macro spec's `:len`/`:wait` to the macro's clock at the note's

@@ -151,6 +151,23 @@ export function expandLoops(events) {
   return expand(events, 0).events;
 }
 
+/** A tick length as frames at `bpm` on a `frameHz` clock: at least one. */
+export function ticksToFrames(ticks, bpm, frameHz) {
+  return Math.max(1, Math.round((Number(ticks) * frameHz * 60) / (bpm * PPQN)));
+}
+/** A frame count as ticks at `bpm` on a `frameHz` clock: at least one. */
+export function framesToTicks(frames, bpm, frameHz) {
+  return Math.max(1, Math.round((Number(frames) * bpm * PPQN) / (frameHz * 60)));
+}
+/**
+ * A tempo sweep's length in frames: its ticks at the average tempo — the
+ * driver interpolates the tick increment linearly, so the average keeps the
+ * sweep's musical length.
+ */
+export function tempoSweepFrames(len, from, to, frameHz) {
+  return ticksToFrames(len, Math.max(1, (from + to) / 2), frameHz);
+}
+
 // The tempo over a run of events, as the driver's clock moves (mmlispseq.c):
 // points { tick, bpm }, each holding to the next — a set at its tick, a
 // sweep a point a frame, a set ending a sweep under way; at one tick the last
@@ -171,7 +188,7 @@ export function tempoMap(allEvents, frameHz = FRAME_HZ_NTSC, forced = () => fals
     const { from, to, len, curve = "linear", params } = e.args ?? {};
     if (!(from > 0) || !(to > 0) || !(len > 0)) continue;
     // The length as frames at the average tempo, as the driver counts it.
-    const frames = Math.max(1, Math.round((len * 60 * frameHz) / (((from + to) / 2) * PPQN)));
+    const frames = tempoSweepFrames(len, from, to, frameHz);
     let t = e.tick;
     for (let i = 0; i < frames && t < e.tick + len; i++) {
       const bpm = from + (to - from) * sampleCurveUnit(curve, frames <= 1 ? 1 : i / (frames - 1), params);

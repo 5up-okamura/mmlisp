@@ -923,14 +923,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: The cited lines. score-port.js and import-vgm.js each define BLOB_MAX = 32512 with a comment pointing at export-mmb.js.
 - Proposal: Export the bank's usable size and a blob's maximum from pcm-model.js, one `finishBank(bytes, {multibank})` used by export and audition, and parsePcmBank for every read.
 
-### driver 20 — Timer A, tick/frame conversions and the tempo-sweep length are second copies [copy]
-
-- Where: live/src/driver/export-mmb.js:308-318, :536-543, :1271-1286, :1314-1318;  live/src/machine/chips/opn-fm.js:82;  live/src/lang/compile/length.js:73-76;  live/src/ir/timing.js:21, :173-174;  live/src/driver/mmb.js:15
-- Rule: One place a formula.
-- Exception: hzToTimerA is 'the same formula as chips/opn-fm.js timerAOf' with a different floor (52 Hz against 1). ticksToFrames is length.js's with a literal 96; mmb.js declares its own PPQN beside timing.js's. 'Frames at the average tempo' for a tempo sweep is here and in tempoMap. A slot-fed :len baked to its init is written in bakeDyn and again in the PARAM_SWEEP case, under two codes (W_MMB_DYN_BAKED, W_MMB_DYN_SWEEP_BAKED).
-- Evidence: The cited lines; the exporter's own comment names timerAOf.
-- Proposal: Import timerAOf from the md target's part, PPQN and a `ticksToFrames(ticks, bpm, frameHz)` from ir/timing.js (with a `tempoSweepFrames` both users call), and one bake of a slot-fed length with one code.
-
 ### driver 22 — pcm-banked-model.js re-declares pcm-model.js's arithmetic [copy]
 
 - Where: live/src/driver/pcm-banked-model.js:1-5, :54;  live/src/driver/pcm-model.js:25, :38-40, :50

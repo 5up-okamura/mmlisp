@@ -363,7 +363,7 @@ curves, and glide portamento). Args = `target` + the curve-spec fields (§6.2):
 | `loop`       | bool    | —     | yes | True for loop waveforms (`sin`/`triangle`/`square`/`saw`/`ramp`/`noise`/`pink`/`perlin`/`brown`) or `:mode loop`; `:mode shot` clears it. |
 | `waitTicks` / `waitFrames` / `waitKeyOff` | int / int / bool | ticks / frames | no | Pre-delay before the curve. **A macro curve's only**: a PARAM_SWEEP has none — see §11. |
 | `params`     | object  | —     | no  | Curve shape params (§6.4).                                        |
-| `dyn`        | object  | —     | no  | `{ from?, to?, rate?, len? }` slot refs; `from`/`to`/`rate` resolved at sweep start. **`from`/`to` are slot-fed in MMB too** (PARAM_SWEEP flags bit1/bit2, read live at dispatch — opcodes.md §6); `len` is read at sweep start by the player, by the slot's `:unit`; on MMB `len` bakes to the slot's init (`W_MMB_DYN_SWEEP_BAKED`). |
+| `dyn`        | object  | —     | no  | `{ from?, to?, rate?, len? }` slot refs; `from`/`to`/`rate` resolved at sweep start. **`from`/`to` are slot-fed in MMB too** (PARAM_SWEEP flags bit1/bit2, read live at dispatch — opcodes.md §6); `len` is read at sweep start by the player, by the slot's `:unit`; on MMB `len` bakes to the slot's init (`W_MMB_DYN_BAKED`). |
 | `bounded`    | bool    | —     | no  | Glide only: the sweep lasts `frames` then stops (never extended to the next automation event); the next `PARAM_SET`/`PARAM_SWEEP` on its target still ends it sooner. |
 
 ```json

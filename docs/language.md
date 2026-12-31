@@ -1288,7 +1288,7 @@ On the MMB driver, an **inline sweep's `:from`/`:to`** are fully slot-fed:
 the driver reads the slot when the sweep dispatches (PARAM_SWEEP flags, so a
 game-controlled `def-val` moves the swell target in real time). Slot-fed
 **macro-curve** params and a sweep's `:len` are not read live — those bake to
-the slot's init on MMB (`W_MMB_DYN_BAKED` / `W_MMB_DYN_SWEEP_BAKED`), matching
+the slot's init on MMB (`W_MMB_DYN_BAKED`), matching
 the live player while the slot stays at its init.
 
 ---

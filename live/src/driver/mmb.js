@@ -9,11 +9,10 @@
 // Frozen spec: docs/mmb.md (container), docs/opcodes.md (opcode/target/curve
 // freeze), docs/ir.md (event vocabulary). Ids and layouts here match those
 // documents verbatim, and drv/68k/mmlispseq.c carries the same ids.
-import { FRAME_HZ_NTSC } from "../ir/timing.js";
+import { FRAME_HZ_NTSC, PPQN } from "../ir/timing.js";
 import { sampleCurveUnit } from "../ir/curves.js";
 
 // Ticks per quarter note — the musical grid every tick count is in.
-const PPQN = 96;
 
 // ── File header (mmb.md §4) ───────────────────────────────────────────────
 export const MAGIC = [0x4d, 0x4d, 0x42, 0x30]; // "MMB0"

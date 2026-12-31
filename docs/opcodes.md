@@ -265,7 +265,7 @@ Notes:
   reserved 0. From/to are in target units, i16 regardless
   of target width (NOTE_PITCH cents need it; narrow targets just don't use the
   range). A `:len` slot is not slot-fed: it bakes to the slot's init
-  (`W_MMB_DYN_SWEEP_BAKED`); `:rate` has no field here.
+  (`W_MMB_DYN_BAKED`); `:rate` has no field here.
 - **PARAM_ADD** adds its delta to the current value, clamped at the write
   (NOTE_PITCH to its 16 bits of cents). A delta past the operand's width is
   written as several adds, which land where the one would.

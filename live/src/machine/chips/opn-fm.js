@@ -4,7 +4,7 @@
 import { words } from "./parts.js";
 import { fmWords } from "../../ir/fm-words.js";
 import { OP_ADDR_OFFSET, encodeB0, encodeB4, encode30, encode60, encode80 } from "./opn-regs.js";
-import { fnumBlockOf, noteCents } from "../../ir/pitch.js";
+import { fnumBlockOf, noteCents, timerAOf } from "../../ir/pitch.js";
 
 export const opnFm = {
   name: "fm",
@@ -79,7 +79,7 @@ export function opnFmEncoder(fnumRate, clock) {
     // $27: CH3's mode (bit 6 FM3 special, bit 7 CSM) and the timers' control.
     mode: (reg27) => [[0, 0x27, reg27]],
     // Timer A's value for a rate: hz = clock / (144 · (1024 − TA)).
-    timerAOf: (hz) => Math.max(0, Math.min(1023, Math.round(1024 - clock / (144 * Math.max(1, Number(hz) || 1))))),
+    timerAOf: (hz) => timerAOf(hz, clock),
     timerA: (ta) => [[0, 0x24, (ta >> 2) & 0xff], [0, 0x25, ta & 0x03]],
     // CH3's operator `opIdx` (0-3) TL — under CSM its key (driver.md §9).
     ch3Tl: (opIdx, tl) => [[0, 0x40 + OP_ADDR_OFFSET[opIdx] + 2, tl]],

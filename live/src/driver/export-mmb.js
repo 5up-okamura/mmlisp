@@ -58,11 +58,11 @@ import {
   SWEEP_SLOTS,
   TABLE_ENTRIES,
 } from "./mmb.js";
-import { pitchToMidi, YM2612_MASTER_CLOCK } from "../ir/pitch.js";
+import { pitchToMidi, timerAOf } from "../ir/pitch.js";
 import { LOOP_COUNT_MAX } from "../ir/ranges.js";
 import { clampForTarget, isSongWord, wordOf, macroArgKey, macroArgTarget } from "../ir/words.js";
 import { sampleCurveUnit } from "../ir/curves.js";
-import { FRAME_HZ_NTSC, FRAME_HZ_PAL, PPQN, songTempo, tempoMap } from "../ir/timing.js";
+import { FRAME_HZ_NTSC, FRAME_HZ_PAL, PPQN, songTempo, tempoMap, ticksToFrames, framesToTicks, tempoSweepFrames } from "../ir/timing.js";
 import { VEL_FINE, VEL_FINE_MAX } from "../ir/levels.js";
 
 // The PCM point targets (:loop-* and :pcm-*), and the largest byte offset one
@@ -280,18 +280,6 @@ class Writer {
   align2() {
     if (this.bytes.length % 2) this.bytes.push(0);
   }
-}
-
-function ticksToFrames(ticks, bpm, frameHz) {
-  // frames = ticks × secsPerTick × frameHz = ticks × frameHz × 60 / (bpm × 96)
-  return Math.max(1, Math.round((Number(ticks) * frameHz * 60) / (bpm * 96)));
-}
-
-// Timer A period from Hz (same formula as chips/opn-fm.js timerAOf).
-function hzToTimerA(hz) {
-  const safeHz = Math.max(52, Math.min(53270, Number(hz) || 52));
-  const ta = Math.round(1024 - YM2612_MASTER_CLOCK / (144 * safeHz));
-  return Math.max(0, Math.min(1023, ta));
 }
 
 function midiNote(pitch) {
@@ -569,6 +557,11 @@ export function encodeMmb(ir, opts = {}) {
   // there. A `:len` slot counts in its own `:unit`, put on the macro's clock at
   // the score's opening tempo.
   const valsByName = new Map((ir.metadata?.vals ?? []).map((v) => [v.name, v]));
+  // A slot-fed length baked: the slot's init, at least one, in its :unit.
+  const slotLen = (name) => {
+    const v = valsByName.get(name);
+    return { n: Math.max(1, Number(v?.init ?? 1)), inTicks: v?.unit === "tick" };
+  };
   const bakeDyn = (o, tick, label) => {
     if (!o?.dyn) return o;
     const d = o.dyn;
@@ -579,11 +572,10 @@ export function encodeMmb(ir, opts = {}) {
     if (d.to != null) out.to = init(d.to);
     if (d.rate != null) out.params = { ...(o.params ?? {}), rate: init(d.rate) };
     if (d.len != null) {
-      const n = Math.max(1, init(d.len));
-      const inTicks = valsByName.get(d.len)?.unit === "tick";
+      const { n, inTicks } = slotLen(d.len);
       const bpm = bpmAt(0);
       out.frames = tick
-        ? (inTicks ? n : Math.max(1, Math.round((n * bpm * 96) / (frameHz * 60))))
+        ? (inTicks ? n : framesToTicks(n, bpm, frameHz))
         : (inTicks ? ticksToFrames(n, bpm, frameHz) : n);
       out.lenFrames = !tick;
     }
@@ -1348,16 +1340,12 @@ export function encodeMmb(ir, opts = {}) {
           // :rate has no field in PARAM_SWEEP, slot-fed or not.
           let lenSrc = a;
           if (a.dyn?.len != null) {
-            const v = valsByName.get(a.dyn.len);
-            lenSrc = { frames: Math.max(1, Number(v?.init ?? 1)), lenFrames: v?.unit !== "tick" };
+            const { n, inTicks } = slotLen(a.dyn.len);
+            lenSrc = { frames: n, lenFrames: !inTicks };
           }
           if (a.dyn?.rate != null || a.dyn?.len != null) {
-            diag(
-              "warning",
-              "W_MMB_DYN_SWEEP_BAKED",
-              `dynamic sweep :len baked to the slot's init (:from/:to are slot-fed)`,
-              label,
-            );
+            diag("warning", "W_MMB_DYN_BAKED",
+              "a sweep's slot-fed :len is baked to the slot's init on MMB (its :from/:to are read live)", label);
           }
           const frames = lenSrc.lenFrames
             ? Math.max(1, Math.round(Number(lenSrc.frames ?? 1)))
@@ -1389,11 +1377,7 @@ export function encodeMmb(ir, opts = {}) {
           syncClock(ev.tick);
           const from = Number(a.from ?? 120);
           const to = Number(a.to ?? from);
-          // Convert the tick length to frames at the average tempo — the driver
-          // interpolates the increment linearly, so the average preserves the
-          // sweep's musical length.
-          const avg = Math.max(1, (from + to) / 2);
-          const frames = ticksToFrames(a.len ?? 1, avg, frameHz);
+          const frames = tempoSweepFrames(a.len ?? 1, from, to, frameHz);
           stream.u8(OPCODE.TEMPO_SWEEP);
           stream.u16(bpmToTickIncrement(from, frameHz));
           stream.u16(bpmToTickIncrement(to, frameHz));
@@ -1418,11 +1402,11 @@ export function encodeMmb(ir, opts = {}) {
             stream.u8(a.run ? 6 : 2); // flags: gate form, bit2 = run
           } else if (a.hz !== undefined) {
             stream.u8(0); // flags: const form
-            stream.u16(hzToTimerA(a.hz));
+            stream.u16(timerAOf(a.hz));
           } else {
             stream.u8(1); // flags: swept form
-            stream.u16(hzToTimerA(a.from));
-            stream.u16(hzToTimerA(a.to));
+            stream.u16(timerAOf(a.from));
+            stream.u16(timerAOf(a.to));
             stream.u16(sweepFrames(ticksToFrames(a.len ?? 1, trackBpmAt(ev.tick ?? 0), frameHz)));
             stream.u8(sweepCurve(a, label));
           }
