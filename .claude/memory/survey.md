@@ -795,14 +795,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: The lines above. levels.js:413 already has a shared default.
 - Proposal: Decide the default and the range just once in `_playNote`, and keep an adapter's `vel` only where it truly differs, such as the fm3 operators.
 
-### player 22 — The conversion of a level to the ladder's steps is scattered (two linear branches) [copy]
-
-- Where: live/src/player/ir-player.js:2978-2985(_composePsgAtt's `level.scale === "linear"`); ir-player-samples.js:54-64(rhythmAtt, pcm8Gain, adpcmLevel), 663(the DMC's levelGain)
-- Rule: A level is converted to the part's ladder (chips/parts.js `level`) by ir/levels.js.
-- Exception: For a linear ladder, the player side writes `round(levelGain × (steps-1))` in 2 places (the SCC upside down, ADPCM-B as is).
-- Evidence: 2982-2983 and samples.js:62-64 are the same expression.
-- Proposal: ir/levels.js's levelSteps takes scale linear. The player side's 2 expressions go away. A cleanup that does not change the output.
-
 ### player 23 — Copies of the write loop and of the sample's pitch ratio [copy]
 
 - Where: `for (const [p, a, d] of writes) this._write(p, a, d, t)`: ir-player-levels.js:27, ir-player.js:430, 2701-2702, 3302-3303, ir-player-samples.js:361, 374, 380, 387, 406, 411, 427, 450, 454, 559, 639, 782, 786 and more; `entry.rate * 2 ** ((midi - 60) / 12)`: samples.js:321, 433-434, 485, 506, 565, 646

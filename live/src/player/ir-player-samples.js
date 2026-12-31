@@ -64,7 +64,7 @@ function pcm8Gain({ vel, vol, master }) {
 }
 
 function adpcmLevel(level, { vel, vol, master }) {
-  return Math.round((level.steps - 1) * levelGain({ vel, faders: [vol, master] }));
+  return level.steps - 1 - levelSteps(level, { vel, faders: [vol, master] });
 }
 
 // A chip's ROM rhythm (the YM2608's, the OPLL's): its sounds dumped.

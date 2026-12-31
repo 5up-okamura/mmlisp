@@ -98,8 +98,13 @@ export function levelOffset(level, { vel = 15, faders = [], k = VEL_K_UNITY }) {
   return sumLevelOffsetsK(velSteps(velFine(vel), step), k, ...faders.map((f) => faderSteps(f, step)));
 }
 
-/** levelOffset on top of `base` (an FM operator's voiced TL), as the register: 0 loud .. steps − 1. */
+/**
+ * levelOffset on top of `base` (an FM operator's voiced TL), as the register:
+ * 0 loud .. steps − 1. A linear ladder's (`level.scale: "linear"`) is the
+ * gain on its steps, counted the same way down from the top.
+ */
 export function levelSteps(level, { base = 0, ...terms }) {
+  if (level.scale === "linear") return level.steps - 1 - Math.round(levelGain(terms) * (level.steps - 1));
   return Math.max(0, Math.min(level.steps - 1, Math.round(base) + levelOffset(level, terms)));
 }
 

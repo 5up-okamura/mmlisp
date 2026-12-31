@@ -18,7 +18,7 @@
 import { settleWrites } from "../machine/chips/settle.js";
 import { toSlotValue, snapNote, WAVE, squareWave, waveData, waveEval, waveSlots, waveSteps } from "../ir/ranges.js";
 import { midiToHz, pitchToMidi } from "../ir/pitch.js";
-import { velK, velKRole, VEL_K_AUTO, levelSteps, levelGain, VOL_UNITY } from "../ir/levels.js";
+import { velK, velKRole, VEL_K_AUTO, levelSteps, VOL_UNITY } from "../ir/levels.js";
 import { isSongWord } from "../ir/words.js";
 import { buildChannelRegState, fmCarrierOpsForAlg } from "../machine/chips/opn-regs.js";
 import { PCM_VOICES } from "../driver/slot-builder.js";
@@ -2977,8 +2977,6 @@ export class IRPlayer {
     master = this._handMaster() ?? master;
     const level = this._psgLevel[psgCh];
     if (!level || vol <= 0 || master <= 0) return this._psgOff(psgCh); // no such lane here: silent
-    if (level.scale === "linear") // a linear volume (the SCC's), upside down
-      return level.steps - 1 - Math.round(levelGain({ vel, faders: [vol, master] }) * (level.steps - 1));
     return levelSteps(level, { vel, faders: [vol, master] });
   }
 
