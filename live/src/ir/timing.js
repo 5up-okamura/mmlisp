@@ -350,3 +350,25 @@ export function macroFrames(spec) {
 // Ticks a track takes to play once through, to its end or to where it goes
 // round. (The MCP's mmlisp_check summary, Tools > Lessons' sameLength.)
 export const playedTicks = (events) => trackFlow(events).endTick;
+
+// A song rendered once to a file (WAV, stems, the GM render): a one-shot to
+// its end; a looping one its intro and first pass as played, the loop twice
+// more and a fade over the last `fadeSec` — { totalSec, fadeStartSec (null
+// for a one-shot), tile(events) }: `tile` the events ({ sec, … }) with the
+// loop's body twice more, cut where the fade ends. A chip's register writes
+// are absolute, so its body written again is the loop again.
+export const LOOP_FADE_SEC = 4;
+export function renderSpan(loopStartSec, endSec, fadeSec = LOOP_FADE_SEC) {
+  if (loopStartSec == null) return { totalSec: endSec, fadeStartSec: null, tile: (events) => events.slice() };
+  const P = endSec - loopStartSec, totalSec = endSec + P + fadeSec;
+  return {
+    totalSec,
+    fadeStartSec: endSec + P,
+    tile(events) {
+      const body = events.filter((e) => e.sec >= loopStartSec && e.sec < endSec);
+      const out = events.slice();
+      for (let k = 1; k <= 2; k++) for (const e of body) if (e.sec + k * P < totalSec) out.push({ ...e, sec: e.sec + k * P });
+      return out;
+    },
+  };
+}

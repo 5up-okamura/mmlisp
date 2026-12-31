@@ -886,14 +886,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: Code. Touches targets.md 'No kind-adapter registry' — that ruling is about a part's resolution (wave steps, pan), not the bank; flag it to the user as adjacent before acting.
 - Proposal: The bake returns one object with what a host does with it — `load(player, synth)` and `vgm(capture)` (data block / stream) — defined beside each bake (adpcm-b.js, msm6258.js, the mmb bank), so the exports call bank.load / bank.vgm with no key tests.
 
-### outputs 12 — The loop tiling and fade of the WAV are written three times [copy]
-
-- Where: live/src/export/export-wav.js:53-77 (buildTimeline), 177-186 (tileEvents, wavEndSec), 210-218 (applyFade);  live/src/render/gm-render.js:66-76, 101, 121-124
-- Rule: A looping song's WAV is intro + loop twice + a fade (4 s).
-- Exception: buildTimeline tiles the writes; tileEvents tiles PCM8 events 'as buildTimeline tiles its writes'; gm-render states the same length and fade again with its own defaults (48000, 4).
-- Evidence: export-wav.js:175-176 comment; gm-render.js header 'Its length is the WAV export's'.
-- Proposal: One `wavSpan(loopStartSec, endSec, fadeSec)` -> { totalSec, fadeStartSec, tile(events) } and one applyFade in export-wav.js, used by buildTimeline, the PCM8 path and gm-render.
-
 ### outputs 13 — The synth contract is the Mega Drive's; every other synth stubs it [history]
 
 - Where: live/src/synth/synth-pc88.js:113-116, synth-x68k.js:107-110, synth-msx.js:186-189, synth-pce.js:229-232, synth-gb.js:331-334, synth-midi.js:27-32 (and synth-fc.js);  live/src/export/export-wav.js:80-99, 149-160;  live/worklet.js:102-104, 186-196, 401-405, 505-510

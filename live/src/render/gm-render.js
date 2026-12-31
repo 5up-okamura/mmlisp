@@ -11,7 +11,8 @@
 // Mute and solo are the player's (a stem's strip soloed).
 // ---------------------------------------------------------------------------
 
-import { tempoClock } from "../ir/timing.js";
+import { tempoClock, renderSpan, LOOP_FADE_SEC } from "../ir/timing.js";
+import { fadeOut } from "../audio/wav-encode.js";
 import { midiPlan } from "../midi/midi-plan.js";
 import { MidiOutRun } from "../midi/midi-output.js";
 import { planVoices, GM_REVERB_DEFAULT } from "../midi/gm-output.js";
@@ -26,7 +27,7 @@ const TAIL_FLOOR = 1e-4; // −80 dB: where the release ends
  * The stereo float buffers of `player`'s score on `bank` (a SoundFont's
  * bytes, kept for the render), as renderWavSamples returns them.
  */
-export async function renderGmSamples(player, { bank, reverb = GM_REVERB_DEFAULT, sampleRate = 48000, fadeSec = 4, onProgress = null } = {}) {
+export async function renderGmSamples(player, { bank, reverb = GM_REVERB_DEFAULT, sampleRate = 48000, fadeSec = LOOP_FADE_SEC, onProgress = null } = {}) {
   const ir = player.loadedIr();
   if (!ir) throw new Error("No IR loaded");
   const plan = midiPlan(ir);
@@ -66,7 +67,7 @@ export async function renderGmSamples(player, { bank, reverb = GM_REVERB_DEFAULT
   });
   run.setPlan(plan, ir);
 
-  const songSec = looping ? endSec + P + fadeSec : endSec;
+  const { totalSec: songSec, fadeStartSec } = renderSpan(loopSec, endSec, fadeSec);
   const total = Math.max(1, Math.ceil((songSec + (looping ? 0 : TAIL_MAX_SEC)) * sampleRate));
   const L = new Float32Array(total), R = new Float32Array(total);
   const songEnd = Math.round(songSec * sampleRate);
@@ -87,10 +88,7 @@ export async function renderGmSamples(player, { bank, reverb = GM_REVERB_DEFAULT
     if (onProgress && at % (QUANTUM * 512) === 0) { onProgress(at / total); await new Promise((r) => setTimeout(r, 0)); }
   }
   gm.close();
-  if (looping) {
-    const from = Math.round((endSec + P) * sampleRate);
-    for (let i = from; i < total; i++) { const g = 1 - (i - from) / (total - from); L[i] *= g; R[i] *= g; }
-  }
+  if (looping) fadeOut(L, R, Math.round(fadeStartSec * sampleRate), total);
   onProgress?.(1);
   const out = end < total ? { L: L.slice(0, end), R: R.slice(0, end) } : { L, R };
   return { ...out, sampleRate, pcmCount: 0, durationSec: out.L.length / sampleRate };

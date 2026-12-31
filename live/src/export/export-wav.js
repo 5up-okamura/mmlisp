@@ -31,13 +31,13 @@ import { renderPcm8, decodePcm8 } from "../machine/chips/msm6258.js";
 import { renderPcmDac, configurePcmRate } from "./export-vgm.js";
 import { RHYTHM_BIT } from "../machine/chips/ym2608.js";
 import { ROM_SOUND_SEC } from "../machine/chips/rhythm-rom.js";
-import { encodeWav } from "../audio/wav-encode.js";
+import { encodeWav, fadeOut } from "../audio/wav-encode.js";
+import { renderSpan, LOOP_FADE_SEC } from "../ir/timing.js";
 
 /** Why a target whose sound is a MIDI output's (`:target midi`) renders no WAV without a SoundFont. */
 export const noSound = (target) => `the ${target.system} (:target ${target.name}) has no sound of its own: a WAV of it needs a SoundFont (opts.gmBank); File > Export > MIDI… writes it, and MMLisp > MIDI > Output plays it`;
 
 const DEFAULT_SAMPLE_RATE = 48000; // match live AudioContext (and the LPF coeff)
-const DEFAULT_FADE_SEC = 4;
 
 /**
  * Build the finite render timeline from a captured register log.
@@ -49,31 +49,13 @@ const DEFAULT_FADE_SEC = 4;
  *             psgWrites:Array<{frame:number,data:number}>,
  *             totalFrames:number, fadeStartFrame:number|null }}
  */
-function buildTimeline(capture, sampleRate, fadeSec = DEFAULT_FADE_SEC) {
+function buildTimeline(capture, sampleRate, fadeSec = LOOP_FADE_SEC) {
   const { writes, loopStartSec, endSec } = capture;
-  const looping = loopStartSec != null;
-  const P = looping ? endSec - loopStartSec : 0;
-
-  const totalSec = looping ? endSec + P + fadeSec : endSec;
-  const fadeStartSec = looping ? endSec + P : null;
+  // intro + body1 is the captured log as-is; the loop body tiled twice more
+  // (timing.js renderSpan).
+  const { totalSec, fadeStartSec, tile } = renderSpan(loopStartSec, endSec, fadeSec);
   const totalFrames = Math.max(1, Math.round(totalSec * sampleRate));
-
-  // intro + body1 is the captured log as-is. Tile the loop body twice more
-  // (+P = body2, +2P = body3); register writes are absolute state-sets, so
-  // re-emitting the body's writes reproduces the loop with no chip reset.
-  const events = writes.slice();
-  if (looping) {
-    const body = writes.filter(
-      (w) => w.sec >= loopStartSec && w.sec < endSec,
-    );
-    for (let k = 1; k <= 2; k++) {
-      for (const w of body) {
-        const sec = w.sec + k * P;
-        if (sec >= totalSec) continue; // body3 is cut where the fade ends
-        events.push({ ...w, sec });
-      }
-    }
-  }
+  const events = tile(writes);
 
   // Map to output frames, keep a stable order (by frame, then capture order).
   const fmWrites = [];
@@ -171,19 +153,6 @@ async function renderSamples(
 // When a pc88 one-shot's last sounds end: an ADPCM-B shot plays its range
 // out, a rhythm hit its ROM sound — both past their key-on write. 0 when the
 // target has neither.
-// A capture's events tiled as buildTimeline tiles its writes: intro and the
-// first body as captured, then the body twice more, cut where the fade ends.
-function tileEvents(events, capture, fadeSec) {
-  const { loopStartSec, endSec } = capture;
-  if (loopStartSec == null) return events;
-  const P = endSec - loopStartSec, total = endSec + P + fadeSec;
-  const body = events.filter((e) => e.sec >= loopStartSec && e.sec < endSec);
-  const out = events.slice();
-  for (let k = 1; k <= 2; k++) for (const e of body) if (e.sec + k * P < total) out.push({ ...e, sec: e.sec + k * P });
-  return out.sort((a, b) => a.sec - b.sec);
-}
-const wavEndSec = ({ loopStartSec, endSec }, fadeSec) => (loopStartSec == null ? endSec : endSec + (endSec - loopStartSec) + fadeSec);
-
 function pc88TailSec(capture, target) {
   const chip = target?.chipFor?.("rhythm") ?? target?.chipFor?.("adpcm-b");
   if (!chip?.rhythm && !chip?.adpcm) return 0;
@@ -203,17 +172,6 @@ function pc88TailSec(capture, target) {
     }
   }
   return tail;
-}
-
-/** Linear gain ramp 1->0 across [fadeStartFrame, totalFrames). In place. */
-function applyFade(L, R, fadeStartFrame, totalFrames) {
-  const fadeLen = totalFrames - fadeStartFrame;
-  if (fadeLen <= 0) return;
-  for (let i = fadeStartFrame; i < totalFrames; i++) {
-    const g = 1 - (i - fadeStartFrame) / fadeLen;
-    L[i] *= g;
-    R[i] *= g;
-  }
 }
 
 /**
@@ -249,7 +207,7 @@ export async function renderWavSamples(player, opts = {}) {
   const why = notYet(target, "play"); // a register log with no core to play it
   if (why) throw new Error(why);
   const sampleRate = opts.sampleRate ?? DEFAULT_SAMPLE_RATE;
-  const fadeSec = opts.fadeSec ?? DEFAULT_FADE_SEC;
+  const fadeSec = opts.fadeSec ?? LOOP_FADE_SEC;
   // A sound that is a MIDI output's (`:target midi`): rendered on a GM
   // SoundFont, its bytes `opts.gmBank` (gm-render.js, loaded only for it).
   if (target?.sound === "midi") {
@@ -278,8 +236,9 @@ export async function renderWavSamples(player, opts = {}) {
   if (pcm8 && capture.pcm8Events?.length) {
     const once = renderPcm8(capture.pcm8Events, pcm8, { endSec: capture.endSec });
     if (capture.loopStartSec == null) capture.endSec = Math.max(capture.endSec, once.startSec + (2 * once.bytes.length) / once.rateHz);
-    const events = tileEvents(capture.pcm8Events, capture, fadeSec);
-    const s = renderPcm8(events, pcm8, { endSec: wavEndSec(capture, fadeSec) });
+    const span = renderSpan(capture.loopStartSec, capture.endSec, fadeSec);
+    const events = span.tile(capture.pcm8Events).sort((a, b) => a.sec - b.sec);
+    const s = renderPcm8(events, pcm8, { endSec: span.totalSec });
     synth.pcm8 = new Pcm8Stream(decodePcm8(s.bytes), s.startSec);
   }
   const dac = opts.pcm?.bank ? renderPcmDac(capture, opts.pcm) : null;
@@ -299,7 +258,7 @@ export async function renderWavSamples(player, opts = {}) {
     opts.onProgress ?? null,
   );
   if (tl.fadeStartFrame != null) {
-    applyFade(L, R, tl.fadeStartFrame, tl.totalFrames);
+    fadeOut(L, R, tl.fadeStartFrame, tl.totalFrames);
   }
   // Skipped: the PCM events of a score whose samples did not load (with the
   // bank, a muted track's are its notes' offs, which play nothing anyway).

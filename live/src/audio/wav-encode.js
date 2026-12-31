@@ -42,3 +42,14 @@ export function encodeWav(L, R, sampleRate) {
   }
   return buf;
 }
+
+/** A linear gain ramp 1 → 0 over frames [from, to) of a stereo pair, in place. */
+export function fadeOut(L, R, from, to) {
+  const len = to - from;
+  if (len <= 0) return;
+  for (let i = from; i < to; i++) {
+    const g = 1 - (i - from) / len;
+    L[i] *= g;
+    R[i] *= g;
+  }
+}
