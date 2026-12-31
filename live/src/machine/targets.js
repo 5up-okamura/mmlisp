@@ -26,7 +26,7 @@ import gb from "./targets/gb.js";
 import midi from "./targets/midi.js";
 import { opllRomVoices } from "./chips/ym2413.js";
 
-const SCOPE_BASE = { fm: 0, tone: 6, noise: 6, sample: 10, wave: 10, midi: 0 };
+import { SCOPE_BASE } from "./chips/parts.js";
 
 function profile(def) {
   // A register write names its chip by the worklet's port (chips/ `vgm.ports`:

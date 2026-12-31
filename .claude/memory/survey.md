@@ -910,13 +910,12 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: Code against its own comment. pcm.md must be read before moving PCM (CLAUDE.md); not the 'Playback in the worklet: not now' ruling, which is about the sequencer.
 - Proposal: Move the md PCM engine and DAC claim into synth-md (`synth.event(msg)` for pcm-ev / pcm-set-bank), PCM8's into synth-x68k the same way, and let the worklet forward a message its synth takes — then the claim is true. A no-change move; confirm against pcm.md and the pcm A/B gate first.
 
-### outputs 16 — The scope's lane layout is the Mega Drive's, repeated as numbers in each synth [copy]
+### outputs 16 — A synth's tap → lane map is numbers in the synth [copy]
 
-- Where: live/src/synth/synth-msx.js:42-43, 60;  synth-pce.js:41;  synth-fc.js:104, 119;  synth-gb.js:43;  synth-pc88.js:48;  scope-pitch.js:57 (`lane = 6`);  comments in machine/chips/vrc6.js:51, mmc5.js:41, sunsoft-5b.js:28, n163.js:46
-- Rule: A channel's lane is machine/targets.js toneLaneOf (tone 0, noise 3, wave 4 + voice, or the part's toneLane), drawn after the FM lanes.
-- Exception: 'FM at 0-5, tone lanes from 6' is written as PSG_LANE = 6, WAVE_LANE = 10, SCC_LANE = 10, SCOPE_OF = [6, 7, 10, 9], OPLL_LANE = [… 15, 16, 17] in the synths and as running totals in four chip comments ('after the VRC6's lanes: 12, 13').
-- Evidence: scope-pitch.js:3-4 cites 'targets.js scopeLane', which does not exist (toneLaneOf does).
-- Proposal: One `scopeLaneOf(c)` in machine/targets.js (FM voice, or FM_LANES + toneLaneOf) and the synths read their lanes from their target's channel table; the constants go. Synth internals were read at interface depth only — check each synth's taps before proposing the edit.
+- Where: live/src/synth/synth-msx.js (OPLL_LANE = [… 15, 16, 17]);  synth-pc88.js (TAP_LANE);  comments in machine/chips/vrc6.js, mmc5.js, sunsoft-5b.js, n163.js ('after the VRC6's lanes: 12, 13')
+- Rule: A channel's lane is machine/targets.js scopeLane (its kind's first lane, chips/parts.js SCOPE_BASE, + its voice, or the channel table's `scope`).
+- Exception: The kinds' first lanes are SCOPE_BASE's in every synth now. Left: where a synth's tap index is not a channel's voice (the OPLL's rhythm lanes, the YM2608's taps, the Famicom's expansion chips), the map is a literal array beside the channel table's `scope` values that say the same.
+- Proposal: Have those synths read the lanes from their target's channel table. A synth imports chips/, not targets.js (the worklet's weight): the table would have to reach it another way — check each synth's taps first.
 
 ### outputs 21 — FDS <-> PC Engine LFO: a pair by name [chip]
 

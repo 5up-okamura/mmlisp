@@ -26,6 +26,7 @@
 
 import { lr35902 } from "../machine/chips/lr35902.js";
 import { pitchLatches, gbPitch } from "./scope-pitch.js";
+import { SCOPE_BASE } from "../machine/chips/parts.js";
 
 const CLOCK = lr35902.clock;
 const CLOCKS_PER_SAMPLE = 32;
@@ -40,7 +41,7 @@ const MASTER_OUTPUT_GAIN = 0.12;
 const SCOPE_SCALE = 0.3;
 
 export const SCOPE_LANES = 11;
-const SCOPE_OF = [6, 7, 10, 9]; // the channels' lanes: pulses, wave, noise
+const SCOPE_OF = [SCOPE_BASE.tone, SCOPE_BASE.tone + 1, SCOPE_BASE.wave, SCOPE_BASE.noise + 3]; // the channels' lanes: pulses, wave, noise
 const DUTY = [0x80, 0x81, 0xe1, 0x7e]; // each step a bit, SameBoy's table
 const WAVE_SHIFT = [4, 0, 1, 2]; // NR32's code as a right shift
 const CHANNELS = 4;

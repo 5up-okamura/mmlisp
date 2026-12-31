@@ -25,6 +25,7 @@ import { ay8910 } from "../machine/chips/ay8910.js";
 import { k051649, WAVE_LEN, sccWaveRam } from "../machine/chips/k051649.js";
 import { ym2413, OPLL_PORT, OPLL_ROM_BYTES, opllHoldBus } from "../machine/chips/ym2413.js";
 import { pitchLatches, ssgPitch, sccPitch, opllPitch } from "./scope-pitch.js";
+import { SCOPE_BASE } from "../machine/chips/parts.js";
 
 export const AY8910_NATIVE_SAMPLE_RATE = ay8910.clock / 32;
 export const YM2413_NATIVE_SAMPLE_RATE = ym2413.clock / 72;
@@ -39,8 +40,8 @@ const MAX_RENDER = 4096; // the adapters' cap on one a8_render() / ol_render()
 const MASTER_OUTPUT_GAIN = 0.5;
 
 export const SCOPE_LANES = 18;
-const PSG_LANE = 6; // the page's first PSG lane
-const SCC_LANE = 10; // the page's first wave lane
+const PSG_LANE = SCOPE_BASE.tone; // the page's first PSG lane
+const SCC_LANE = SCOPE_BASE.wave; // the page's first wave lane
 const SCC_CHANNELS = 5;
 const CHANNELS = 3 + SCC_CHANNELS; // the PSG's three, then the SCC's five
 const SCC_PORT = 3;

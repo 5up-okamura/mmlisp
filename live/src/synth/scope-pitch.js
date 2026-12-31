@@ -10,6 +10,7 @@
 // ---------------------------------------------------------------------------
 
 import { kcToHz } from "../machine/chips/ym2151.js";
+import { SCOPE_BASE } from "../machine/chips/parts.js";
 
 /** Several chips' latches as one. */
 export function pitchLatches(...latches) {
@@ -57,7 +58,7 @@ export function opmPitch() {
  * The SSG's (YM2608, AY-3-8910, the 5B's) 12-bit tone periods, $00-$05, on
  * `port`, onto the scope's lanes from `lane`; a tone is `clock` / 16 / period.
  */
-export function ssgPitch(clock, port = 0, lane = 6) {
+export function ssgPitch(clock, port = 0, lane = SCOPE_BASE.tone) {
   const period = new Uint16Array(3);
   return {
     write(p0, addr, data, freq) {

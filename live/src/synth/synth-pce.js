@@ -23,6 +23,7 @@
 
 import { huc6280, WAVE_LEN, CHANNELS } from "../machine/chips/huc6280.js";
 import { pitchLatches, pcePitch } from "./scope-pitch.js";
+import { SCOPE_BASE } from "../machine/chips/parts.js";
 
 const CLOCK = huc6280.clock;
 const CLOCKS_PER_SAMPLE = 32;
@@ -38,7 +39,7 @@ const MASTER_OUTPUT_GAIN = 0.5;
 const SCOPE_SCALE = 0.3;
 
 export const SCOPE_LANES = 16;
-const WAVE_LANE = 10; // the page's first wave lane
+const WAVE_LANE = SCOPE_BASE.wave; // the page's first wave lane
 
 // The 4-bit main and channel balances as 5-bit attenuations (MAME's
 // scale_tab), and the 32-step level table: 1.5 dB a step, the last silent.

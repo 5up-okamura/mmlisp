@@ -87,6 +87,7 @@ import { vrc7 } from "../machine/chips/vrc7.js";
 import { VRC7_ROM_BYTES, opllHoldBus } from "../machine/chips/ym2413.js";
 import { pitchLatches, fcPitch, vrc6Pitch, fdsPitch, mmc5Pitch, ssgPitch, opllPitch, n163Pitch } from "./scope-pitch.js";
 import { fdsRegister } from "../machine/chips/fds.js";
+import { SCOPE_BASE } from "../machine/chips/parts.js";
 
 const CLOCK = rp2a03.clock;
 const CLOCKS_PER_SAMPLE = 32;
@@ -101,7 +102,7 @@ const MASTER_OUTPUT_GAIN = 1.6;
 const SCOPE_SCALE = 0.6;
 
 export const SCOPE_LANES = 28;
-const PSG_LANE = 6; // the page's first PSG lane
+const PSG_LANE = SCOPE_BASE.tone; // the page's first PSG lane
 // Pulse 1, pulse 2, the triangle, the noise, the DMC, the VRC6's pulses and
 // saw, the FDS, the MMC5's pulses, the 5B's three, the N163's eight.
 const CHANNELS = 22;

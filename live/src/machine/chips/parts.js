@@ -120,6 +120,11 @@
 // ---------------------------------------------------------------------------
 
 /** A `has(word)` test over IR targets: names and/or RegExps. */
+// The oscilloscope's lanes (targets.js scopeLane, the synths' taps): a part's
+// channels from its kind's first lane — FM channel n at n, the PSG's channel
+// n at 6 + n, sample voice n or wave channel n at 10 + n.
+export const SCOPE_BASE = { fm: 0, tone: 6, noise: 6, sample: 10, wave: 10, midi: 0 };
+
 // A `sample` part's `:mode`: how a note's sample plays, chosen when the score
 // compiles (the compiler's state, not a write) — its symbols, each one's
 // number its index — and what a track is told for any other.
