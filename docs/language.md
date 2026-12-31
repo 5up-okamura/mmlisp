@@ -1367,8 +1367,8 @@ about 36 register writes, and the driver's wire takes them a few per
 millisecond; sent with the note, they would delay that note and every other
 channel's note in the same frame. So on `md` the compiler moves a voice
 written before a note into the silence before it,
-together with the channel's own `:vel`, `:vol`, `:pan` and `:pitch` written
-there (`:lfo-rate` and `:master` stay with the note):
+together with the channel's own `:vel`, `:vol`, `:pan`, `:pitch`, `:semi`
+and `:snap` written there (`:lfo-rate` and `:master` stay with the note):
 
 - after a rest, the voice goes in the last four PAL frames (about 80 ms) of
   it. A voice written before the rest, `stab _ c`, goes there too, and so

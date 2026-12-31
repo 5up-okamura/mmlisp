@@ -50,7 +50,7 @@ import { FM_VOICE_WORDS, FM_VEL_SENS_WORDS } from "../ir/fm-words.js";
 // A voice: what a `def-fm` compiles to. Its presence is what moves a gap.
 export const VOICE_TARGETS = new Set(FM_VOICE_WORDS);
 // What moves with a voice: the channel's own settings written before the note
-// (`:vel`, `:vol`, `:pan`, `:pitch`, `:snap`), which would otherwise rewrite
+// (`:vel`, `:vol`, `:pan`, `:pitch`, `:semi`, `:snap`), which would otherwise rewrite
 // the new voice's levels and pitch in the note's frame. A `:vel` alone moves
 // nothing. LFO rate, master and tempo are the whole chip's and stay with the
 // note.

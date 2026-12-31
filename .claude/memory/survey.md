@@ -343,12 +343,10 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 
 ### lang-values 5 — voice-hoist MOVE_TARGETS: the channel's own words listed by hand [copy]
 
-- Where: live/src/lang/voice-hoist.js:63-64
-- Rule: A word is the channel's or the song's (parts.js songWords).
-- Exception: VEL VOL PAN NOTE_PITCH NOTE_SEMI SNAP FM_VEL1-4 are listed here as 'the channel's own', a fifth place a word's facts live (language.md §9 lists :vel :vol :pan :pitch only — :semi and :snap move too).
-- Evidence: voice-hoist.js:56-64; live-app.md 'A word's facts are in four places'.
-- Proposal: Fold into the word table planned in step 3 (a 'moves with a voice' column, or derive: the part's words minus songWords).
-- Check: language.md:1281 lists :vel :vol :pan :pitch; the code also moves :semi, :snap and FM_VEL1-4.
+- Where: live/src/lang/voice-hoist.js (MOVE_TARGETS)
+- Rule: A word's facts are the word table's (ir/words.js).
+- Exception: VEL VOL PAN NOTE_PITCH NOTE_SEMI SNAP are listed in the hoist as 'what moves with a voice'. They cannot be derived: they are the portable core (no part claims them), and the core also holds words that do not move (KEYON, LFO_SYNC, DUTY). The voice's own words and FM_VEL1-4 now come from ir/fm-words.js; language.md §9 names all six.
+- Proposal: A column in ir/words.js ('written before a note, it would rewrite the new voice's level or pitch') that the hoist reads — which words carry it is the owner's.
 
 ### lang-values 6 — voice-hoist: where nothing moves [driver-load]
 
