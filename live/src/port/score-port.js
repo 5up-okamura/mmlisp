@@ -44,7 +44,9 @@ import { opllRomVoices, romVoicesAs4op, opllWordsAs4op } from "../machine/chips/
 import * as fcApu from "../machine/chips/rp2a03.js";
 import * as gbApu from "../machine/chips/lr35902.js";
 import * as pcePsg from "../machine/chips/huc6280.js";
-import { shapeOf, wave32, envelopeOf, WAVETABLE_SET, fdsAsPce, pceAsFds, pceFmsOf, fdsFreqAsPce, pceFreqAsFds, fdsCounter } from "./wave-port.js";
+import { shapeOf, wave32, envelopeOf, WAVETABLE_SET, fdsAsPce, pceAsFds, pceFmsOf, fdsFreqAsPce, pceFreqAsFds } from "./wave-port.js";
+import { fdsCounter } from "../machine/chips/fds.js";
+import { SN_NOISE_CLOCK, SN_WHITE_HZ as WHITE_HZ, nearestWhite } from "../machine/chips/sn76489.js";
 import { pitchToMidi } from "../ir/pitch.js";
 import { trackFlow } from "../ir/timing.js";
 import { blobFitFrames } from "../driver/pcm-model.js";
@@ -61,16 +63,11 @@ const isPartSongWord = (w) => isSongWord(w) && partsWithWord(w).length > 0;
 const DESCEND = new Set(["x", "t", "macro", "let", "if", "for", "echo", "delay"]);
 // A snippet reading's marks in the text until its name is known (Porter.snippetIn).
 const SNIPPET_REF = "\u0000", SNIPPET_AT = "\u0001", SNIPPET_SELF = "\u0002";
-// The SN76489's white noises (Hz) and the rates (125 kHz / n, the OPM's and
-// the SSG's alike) that come nearest them, as the VGM import reads them.
-const WHITE_HZ = [13983, 6991, 3496];
+// The rates (125 kHz / n, the OPM's and the SSG's alike) that come nearest
+// the SN76489's white noises (chips/sn76489.js), as the VGM import reads them.
 const RATE_OF_WHITE = { white0: 9, white1: 18, white2: 31 };
 const NOISE_CLOCK = 125000;
-// The SN76489's `:noise-rate` is tone 3's period, which its noise shifts at
-// in white3 / periodic3: the clock / 16 over it (white0's 13,983 Hz at 16).
-const SN_NOISE_CLOCK = 3579545 / 16;
 const toneRate = (tp) => !!tp.chipForKind?.("noise")?.noiseRateIsTone;
-const nearestWhite = (hz) => WHITE_HZ.reduce((b, w, i) => (Math.abs(Math.log(w / hz)) < Math.abs(Math.log(WHITE_HZ[b] / hz)) ? i : b), 0);
 const nearestLfoRate = (hz) => 1 + OPN_LFO_HZ.reduce((b, w, i) => (Math.abs(Math.log(w / hz)) < Math.abs(Math.log(OPN_LFO_HZ[b] / hz)) ? i : b), 0);
 
 // How a noise's rate is written: the SN76489's `:mode whiteN` / `periodicN`,

@@ -108,3 +108,10 @@ function settlePsg(writes) {
   if (regs.has(r)) put(r, regs.get(r));
   return out;
 }
+
+// The noise's shift rate: the clock / 16 over a period — tone 3's in white3 /
+// periodic3, and 16, 32, 64 in white0-2 (13,983, 6,991 and 3,496 Hz).
+export const SN_NOISE_CLOCK = sn76489.clock / 16;
+export const SN_WHITE_HZ = [16, 32, 64].map((n) => Math.round(SN_NOISE_CLOCK / n));
+/** The white noise (0-2) nearest `hz`. */
+export const nearestWhite = (hz) => SN_WHITE_HZ.reduce((b, w, i) => (Math.abs(Math.log(w / hz)) < Math.abs(Math.log(SN_WHITE_HZ[b] / hz)) ? i : b), 0);

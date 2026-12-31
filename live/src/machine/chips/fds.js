@@ -38,6 +38,16 @@ export const fdsRegister = (addr) => (addr === 0x3f ? 0x4023 : addr >= 0x40 ? 0x
 // 3-bit codes for them ($4088).
 export const FDS_MOD_STEPS = { 0: 0, 1: 1, 2: 2, 4: 3, reset: 4, "-4": 5, "-2": 6, "-1": 7 };
 export const FDS_MOD_LEN = 32;
+/** The modulation's counter over a pass of `table` (32 entries: 0 ±1 ±2 ±4 reset), each entry twice: 7 bits, signed. */
+export function fdsCounter(table) {
+  const out = [];
+  let c = 0;
+  for (const e of table) for (let k = 0; k < 2; k++) {
+    c = e === "reset" ? 0 : (((c + Number(e)) & 0x7f) << 25) >> 25;
+    out.push(c);
+  }
+  return out;
+}
 
 export const fdsWave = {
   name: "fds",

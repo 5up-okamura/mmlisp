@@ -80,6 +80,7 @@ import { emitSong, emitStructured, qstr, barEnds, RATE, PPQN,
   assignBends, PITCH_NONE, destsFor, onBoard, standInsLoud, standInOn, standInsImported, loudDefs } from "./import-song.js";
 import { targetProfile, PORT_TARGETS } from "../machine/targets.js";
 import { envCycle } from "../machine/chips/ssg.js";
+import { nearestWhite } from "../machine/chips/sn76489.js";
 import { rhythmRom, RHYTHM_SOUNDS, RHYTHM_KIT } from "../machine/chips/rhythm-rom.js";
 import { PCM8_OVER_CARRIER } from "../machine/chips/msm6258.js";
 import { ringGate } from "./import-song.js";
@@ -97,11 +98,9 @@ import { snChip, opllChip, opnChip, opmChip, oplChip, ayChip, sccChip, pceChip, 
 import { FM_CARRIER_SLOTS as CARRIERS } from "../machine/chips/opn-regs.js";
 
 const STAND_IN = { psg: "wave-square", noise: "wave-square", opl: "wave-sine", opll: "wave-saw" };
-// The SN76489's white noises (Hz on the Mega Drive) and the noise rates
-// that come nearest them where a noise is a rate (125 kHz / rate).
-const WHITE_HZ = [13983, 6991, 3496];
+// The noise rates that come nearest the SN76489's white noises
+// (chips/sn76489.js) where a noise is a rate (125 kHz / rate).
 const NOISE_RATE_OF = { white0: 9, white1: 18, white2: 31 };
-const nearestWhite = (hz) => WHITE_HZ.reduce((b, w, i) => (Math.abs(Math.log(w / hz)) < Math.abs(Math.log(WHITE_HZ[b] / hz)) ? i : b), 0);
 
 /** gzip (.vgz) → bytes */
 async function gunzip(u8) {

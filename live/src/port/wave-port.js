@@ -19,8 +19,9 @@
 
 import { egStep } from "../machine/chips/fm-model.js";
 import { FM_CARRIER_OPS as CARRIERS } from "../machine/chips/opn-regs.js";
-import { midiToFnumBlock } from "../ir/pitch.js";
-import { FDS_MOD_STEPS } from "../machine/chips/fds.js";
+import { midiToFnumBlock, YM2612_MASTER_CLOCK } from "../ir/pitch.js";
+import { fds, FDS_MOD_STEPS, fdsCounter } from "../machine/chips/fds.js";
+import { huc6280 } from "../machine/chips/huc6280.js";
 import { lineItems } from "../import/import-shapes.js";
 
 export const WAVETABLE_SET = "presets/wavetable/set.mmlisp";
@@ -83,7 +84,7 @@ export const wave32 = (steps) => (steps.length === 64 ? steps.filter((_, i) => i
 // ── A voice's envelope, as a macro ───────────────────────────────────────
 
 const FRAME_HZ = 60;
-const EG_HZ = 7670454 / 144 / 3; // the YM2612's EG ticks a second
+const EG_HZ = YM2612_MASTER_CLOCK / 144 / 3; // the YM2612's EG ticks a second
 const DB_PER_UNIT = 96 / 1024; // the EG's attenuation, 10 bits over 96 dB
 const VEL_DB = 2; // a :vel step (language.md §6)
 const KEY_FRAMES = 120; // how long a note is followed while held (2 s)
@@ -165,8 +166,8 @@ export function envelopeOf(words, midi = 72) {
 
 // ── The FDS's modulation ↔ the PC Engine's LFO ───────────────────────────
 
-const FDS_CLOCK = 1789773;
-const PCE_CLOCK = 3579545;
+const FDS_CLOCK = fds.clock;
+const PCE_CLOCK = huc6280.clock;
 /** The FDS modulation's passes a second at :lfo-freq n (a pass: its table's 32 entries, each twice). */
 export const fdsModHz = (n) => (n * FDS_CLOCK) / (64 * 16 * 4096);
 const fdsModFreqOf = (hz) => Math.max(1, Math.min(4095, Math.round((hz * 64 * 16 * 4096) / FDS_CLOCK)));
@@ -179,17 +180,6 @@ const midiOfHz = (hz) => Math.round(69 + 12 * Math.log2(hz / 440));
 const pcePeriod = (hz) => PCE_CLOCK / 32 / hz;
 const FMS_STEPS = [0, 16, 64, 256];
 const STEP_VALUE = Object.fromEntries(Object.entries(FDS_MOD_STEPS).filter(([k]) => k !== "reset").map(([k]) => [k, Number(k)]));
-
-/** The FDS's counter over a pass of `table` (32 entries: 0 ±1 ±2 ±4 reset), each entry twice. */
-export function fdsCounter(table) {
-  const out = [];
-  let c = 0;
-  for (const e of table) for (let k = 0; k < 2; k++) {
-    c = e === "reset" ? 0 : (((c + Number(e)) & 0x7f) << 25) >> 25;
-    out.push(c);
-  }
-  return out;
-}
 
 /**
  * The FDS's modulation as the PC Engine's LFO. `table` (the :lfo-wave), `n`

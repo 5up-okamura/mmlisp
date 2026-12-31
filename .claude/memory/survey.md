@@ -1083,13 +1083,13 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: targets.md 'Machine conversion rulings' (pool order is the user's; the mix never plays quieter than the song); the task's instruction to keep them.
 - Proposal: Keep as they are. Only note: SAMPLE_GAIN_DB / SQUARE_FOR_FM_VEL are keyed by machine name where the reason is a part's ('its DAC is weak') — leave unless the parts gain a level property for another reason.
 
-### outputs 23 — The SN76489's and the SSG's noise facts and clocks in score-port and wave-port [copy]
+### outputs 23 — The noise rate's 125 kHz is typed in score-port and the VGM import [copy]
 
-- Where: live/src/port/score-port.js:62-67 (WHITE_HZ, RATE_OF_WHITE, NOISE_CLOCK 125000, SN_NOISE_CLOCK 3579545 / 16), 77;  live/src/port/wave-port.js:86 (EG_HZ = 7670454 / 144 / 3), 168-169 (FDS_CLOCK, PCE_CLOCK), 184-193 (fdsCounter)
-- Rule: A chip's clock and derived rates are its chip file's (`clock` on sn76489.js:48, fds.js:28/100, huc6280.js; YM2612_MASTER_CLOCK in ir/pitch.js).
-- Exception: The clocks are typed again as numbers; the SN's three white-noise rates and the FDS's modulation counter (chip behaviour) are computed in port/.
-- Evidence: Code; score-port.js:60-61 'as the VGM import reads them' — a further copy in import-vgm (not read here).
-- Proposal: Export `whiteHz` from sn76489.js, the noise clock from ssg.js, `modCounter` from fds.js, and read `chip.clock`; the port and the VGM import share them.
+- Where: live/src/port/score-port.js (NOISE_CLOCK = 125000, RATE_OF_WHITE); live/src/import/import-vgm.js (NOISE_RATE_OF, "125 kHz / rate")
+- Rule: A chip's clock and derived rates are its chip file's.
+- Exception: "125 kHz / n, the OPM's and the SSG's alike" is one nominal number for several chips on several clocks (the pc88's SSG divides 3.9936 MHz / 2 by 16: 124.8 kHz; the MSX's 1.79 MHz by 16: 111.9 kHz), and the white-to-rate table { white0: 9, white1: 18, white2: 31 } is written in both files.
+- Evidence: The SN76489's rates, the FDS's counter and the three clocks are their chips' now (batch 7); this one is not one chip's fact.
+- Proposal: Decide whether a conversion's noise rate is the nominal 125 kHz or the destination chip's own clock (a change of what a conversion writes on the MSX); then one owner for the table.
 
 ### outputs 24 — The note-stream token grammar has four writers [copy]
 
