@@ -939,14 +939,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: The cited lines. score-port.js and import-vgm.js each define BLOB_MAX = 32512 with a comment pointing at export-mmb.js.
 - Proposal: Export the bank's usable size and a blob's maximum from pcm-model.js, one `finishBank(bytes, {multibank})` used by export and audition, and parsePcmBank for every read.
 
-### driver 19 — encodeMmb does two jobs; the preview runs a whole encode to get a bank [history]
-
-- Where: live/src/driver/export-mmb.js:372-1663, :397-431, :1519-1566;  live/src/render/sample-bank.js:84
-- Rule: One function per job: the sample bank (plan, bake, pack) and the event stream.
-- Exception: The bank is planned inside encodeMmb's closure, so bakeSampleBank calls `encodeMmb(ir, {samples, dedup:false}) // the bank only` and throws the stream and diagnostics away. An over-size bank re-enters encodeMmb whole with an internal option (`multibankAuto`).
-- Evidence: The cited lines. The only coupling is `bankPlan.idFor` (stream → bank ids) and `rateHz`; the builder is already a module function (createSampleBankBuilder).
-- Proposal: Split along that seam: `planMmbBank(ir, samples, opts)` returns {plan, sampleBank, multibank, rateHz}, which encodeMmb takes and the preview and audition call directly. No output changes; check-snapshot --dump holds it. The stream half could then lose its closure-wide state a case at a time.
-
 ### driver 20 — Timer A, tick/frame conversions and the tempo-sweep length are second copies [copy]
 
 - Where: live/src/driver/export-mmb.js:308-318, :536-543, :1271-1286, :1314-1318;  live/src/machine/chips/opn-fm.js:82;  live/src/lang/compile/length.js:73-76;  live/src/ir/timing.js:21, :173-174;  live/src/driver/mmb.js:15
