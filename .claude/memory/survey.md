@@ -1122,6 +1122,7 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Exception: Three implementations off target.voiceKey, each with its own handling of kits, claims and optional chips; the melodic kinds listed twice.
 - Evidence: snippet-port.js:1-3 and 37 cite new-score.js as the model they repeat.
 - Proposal: `target.writableHeads(kind, { kit })` and MELODIC_KINDS in machine/targets.js; the three call it.
+- Measured (batch 7): MELODIC_KINDS is machine/targets.js's now. The channel lists are not copies: snippet-port's `candidates` drops a head whose voice any earlier head names, score-port's `channelsOf` only one the same part names earlier. They agree on fm / tone / wave on every machine and part on noise (pc88, x68k, msx: `noise`; pce: noise5 noise6; fc: 5b-noise) and on sample (pce: pcm1-pcm6) — a snippet's noise or sample track finds no channel there where a conversion's does. Which is the rule is the user's decision; then one `target.writableHeads(kind, { kit })`.
 
 ### outputs 26 — The Mega Drive's blob limit and engine-image choice are repeated [driver-load]
 

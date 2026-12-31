@@ -31,7 +31,7 @@
 // ---------------------------------------------------------------------------
 
 import { parse } from "../lang/mmlisp-parser.js";
-import { TARGETS, DEFAULT_TARGET, partsWithWord, configuredTarget, PORT_TARGETS } from "../machine/targets.js";
+import { TARGETS, DEFAULT_TARGET, MELODIC_KINDS, partsWithWord, configuredTarget, PORT_TARGETS } from "../machine/targets.js";
 import { RHYTHM_KIT } from "../machine/chips/rhythm-rom.js";
 import { noteRangeOf } from "../machine/note-ranges.js";
 import { isList, lineStarts, nodeSpan, pruneUnnamedDefs } from "../lang/score-text.js";
@@ -87,8 +87,6 @@ const midiOfNote = (v, oct) => {
   return 12 * (oct + 1) + SEMI[name[0]] + (name[1] === "+" ? 1 : name[1] === "-" ? -1 : 0);
 };
 
-// The melodic kinds: a track of one goes onto a channel of any (wave-port.js).
-const MELODIC_KINDS = ["fm", "tone", "wave"];
 // The kinds whose channel is a timbre of its own — FM, a wave, a sample —
 // a row of one keeps a channel of its kind before the others (planRows).
 const TIMBRE_KINDS = ["fm", "wave", "sample"];
@@ -836,7 +834,7 @@ function planRows(s, from, to, loopOf = () => null) {
     const kind = kindOf(from, k);
     if (to.partOf(k)?.kind === kind && !to.partOf(k).kit && to.channelNames.includes(k) && !channelsOf(to, kind).includes(k)) return [k, "drop"]; // fm3-1 … as they are
     if (isRate(from, k)) return ["drop"];
-    if (["fm", "tone", "wave"].includes(kind)) return [...channelsOf(to, "fm"), ...channelsOf(to, "wave").filter((h) => !reserved.includes(h)), ...channelsOf(to, "tone"), "drop"];
+    if (MELODIC_KINDS.includes(kind)) return [...channelsOf(to, "fm"), ...channelsOf(to, "wave").filter((h) => !reserved.includes(h)), ...channelsOf(to, "tone"), "drop"];
     if (kind === "noise") return [...channelsOf(to, "noise"), "drop"];
     if (drumNoise && kind === "sample") return [...channelsOf(to, "noise"), "drop"];
     return [...channelsOf(to, "sample"), ...(rolesHere(s.heads.get(k)) ? channelsOf(to, "sample", { kit: true }) : []), "drop"];

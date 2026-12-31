@@ -12,11 +12,10 @@
 // snippet's mode says so (PORT_MODE). Noise and sample tracks keep their kind
 // either way: a drum is a drum.
 import { parse } from "../lang/mmlisp-parser.js";
-import { TARGETS } from "../machine/targets.js";
+import { TARGETS, MELODIC_KINDS } from "../machine/targets.js";
 import { channelForms } from "../lang/score-text.js";
 
 const SOURCE = TARGETS.md;
-const MELODIC = ["fm", "tone", "wave"];
 
 // The snippets whose kind of sound is the point. Everything else shows the
 // language and plays on any melodic channel. Listed, not guessed.
@@ -97,7 +96,7 @@ export function portSnippet(text, targetName, mode = "any", fmVoices = new Set()
     // A channel that is another way of playing one (fm3-1 … fm3-csm: FM3's
     // operators, CSM) is that machine's; it ports only where it exists.
     if (isAlias(SOURCE, h)) return { error: `${h} is the ${SOURCE.system}'s own` };
-    const kinds = mode === "any" && MELODIC.includes(kind) ? [kind, ...MELODIC.filter((k) => k !== kind)] : [kind];
+    const kinds = mode === "any" && MELODIC_KINDS.includes(kind) ? [kind, ...MELODIC_KINDS.filter((k) => k !== kind)] : [kind];
     const free = kinds.flatMap((k) => candidates(target, k)).find((c) => !taken.has(c));
     if (!free) return { error: `${target.system} has no channel for ${h}` };
     map[h] = free;
