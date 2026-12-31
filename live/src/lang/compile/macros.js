@@ -5,7 +5,7 @@
 import { sampleCurveUnit } from "../../ir/curves.js";
 import { VEL_FINE } from "../../ir/levels.js";
 import { clampForTarget } from "../../ir/words.js";
-import { readConstNumber, slotRef, curveParamToken, requireCurveFrom, makeEvalCtx, macroStepFramesForEval } from "./curves.js";
+import { readConstNumber, slotRef, curveParamToken, requireCurveFrom, makeEvalCtx, macroStepFramesForEval, mapSpecValues } from "./curves.js";
 import { pushDiag, atomValue, nodeSrc, describeNodeToken, parseNumberLike } from "./diag.js";
 import { takesMacro, isPitchWord, pcmRejectsPitch, keywordOf, pcmTakesMacro, macroOps, isFractional, symbolsOf } from "./keywords.js";
 import { parseStepToken, isFrameToken, parseLengthToken } from "./length.js";
@@ -69,42 +69,16 @@ export function velMacroPeak(spec) {
   return 0;
 }
 
-// Apply fn to every scalar value a macro spec carries (step values / curve
-// from&to / stage from&to), preserving nulls. Shared by scale and add.
-function mapMacroValues(spec, fn) {
-  if (!spec) return spec;
-  const s = (v) => (v === null || v === undefined ? v : fn(v));
-  if (spec.type === "steps") {
-    return { ...spec, steps: (spec.steps || []).map(s) };
-  }
-  if (spec.type === "curve") {
-    return { ...spec, from: s(spec.from ?? 0), to: s(spec.to ?? 0) };
-  }
-  if (spec.type === "stages") {
-    return {
-      ...spec,
-      stages: (spec.stages || []).map((st) =>
-        st && st.from !== undefined
-          ? { ...st, from: s(st.from), to: s(st.to ?? 0) }
-          : st?.fromNow // a release from where the level is: its end alone
-            ? { ...st, to: s(st.to ?? 0) }
-            : st,
-      ),
-    };
-  }
-  return spec;
-}
-
 // Scale a macro spec's values by `factor`, clamped to `target`'s range (kept
 // float, quantized at playback), preserving type, markers, and per-macro step.
 // Shared by the `*` multiplicative modifier (factor = the note's static base)
 // and :delay echoes (factor = the echo's vel ratio).
 export function scaleMacroValues(spec, factor, target) {
-  return mapMacroValues(spec, (v) => clampForTarget(target, v * factor));
+  return mapSpecValues(spec, (v) => clampForTarget(target, v * factor));
 }
 
 export function addMacroValues(spec, offset, target) {
-  return mapMacroValues(spec, (v) => clampForTarget(target, v + offset));
+  return mapSpecValues(spec, (v) => clampForTarget(target, v + offset));
 }
 
 // Target group: a [] vector of macro keywords in target position, e.g.
@@ -208,7 +182,7 @@ function applyModVel(args, ops) {
   for (const { op, value } of ops) {
     const next = op === "+" ? v + value : op === "*" ? v * value : value;
     if (macro)
-      macro = mapMacroValues(macro, (x) =>
+      macro = mapSpecValues(macro, (x) =>
         clampForTarget("VEL", op === "*" ? x * value : x + (op === "+" ? value : value - v)));
     v = clampForTarget("VEL", next);
   }

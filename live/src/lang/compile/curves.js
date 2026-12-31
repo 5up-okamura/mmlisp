@@ -644,32 +644,29 @@ export function parseCurveSpec(
   return spec;
 }
 
-// Build the context the compile-time evaluator needs (mmlisp-eval.js): the
-// diagnostic sink, and callbacks that keep curve internals inside this module —
-// `parseCurve` (a curve head → symbolic signal) and `mapMacroValues` (affine
-// value-axis fold). Curve names are the set the evaluator dispatches signals on.
-// Affine value-axis fold for the evaluator's symbolic signals. Unlike
-// `mapMacroValues` (which keys on `spec.type`), a parseCurveSpec output is
-// *type-less* (`{curve, from, to, …}`), so detect the shape by its fields. The
-// curve branch mirrors mapMacroValues exactly (`from ?? 0`, `to ?? 0`) so a
-// folded curve is byte-identical to the equivalent shifted literal.
-function foldCurveValues(spec, fn) {
-  if (Array.isArray(spec.steps)) {
-    return { ...spec, steps: spec.steps.map((v) => (v == null ? v : fn(v))) };
-  }
-  if (Array.isArray(spec.stages)) {
+// `fn` on every value a curve spec carries — a vector's steps, a curve's
+// from and to, an envelope's stages' — nulls kept: the affine value-axis fold
+// of the evaluator's signals and of a macro's `+` / `*`. A macro's spec names
+// its kind (`type`); a parseCurveSpec output is type-less, told by its fields.
+export function mapSpecValues(spec, fn) {
+  if (!spec) return spec;
+  const s = (v) => (v === null || v === undefined ? v : fn(v));
+  const kind = spec.type ?? (Array.isArray(spec.steps) ? "steps" : Array.isArray(spec.stages) ? "stages" : "curve");
+  if (kind === "steps") return { ...spec, steps: (spec.steps || []).map(s) };
+  if (kind === "curve") return { ...spec, from: s(spec.from ?? 0), to: s(spec.to ?? 0) };
+  if (kind === "stages") {
     return {
       ...spec,
-      stages: spec.stages.map((st) =>
+      stages: (spec.stages || []).map((st) =>
         st && st.from !== undefined
-          ? { ...st, from: fn(st.from), to: fn(st.to ?? 0) }
+          ? { ...st, from: s(st.from), to: s(st.to ?? 0) }
           : st?.fromNow // a release from where the level is: its end alone
-            ? { ...st, to: fn(st.to ?? 0) }
+            ? { ...st, to: s(st.to ?? 0) }
             : st,
       ),
     };
   }
-  return { ...spec, from: fn(spec.from ?? 0), to: fn(spec.to ?? 0) };
+  return spec;
 }
 
 // The compile's `noise` draw streams (mmlisp-eval drawNoise): a score always
@@ -740,6 +737,11 @@ function seedOf(head, params) {
   params[SEED_DEFAULT] = true;
   return true;
 }
+
+// Build the context the compile-time evaluator needs (mmlisp-eval.js): the
+// diagnostic sink, and callbacks that keep curve internals inside this module —
+// `parseCurve` (a curve head → symbolic signal) and `mapSpecValues` (affine
+// value-axis fold). Curve names are the set the evaluator dispatches signals on.
 export function makeEvalCtx(diagnostics, trackName, src, typedDefs = null, stepFrames = 1) {
   return {
     pushDiag,
@@ -752,7 +754,7 @@ export function makeEvalCtx(diagnostics, trackName, src, typedDefs = null, stepF
     src,
     curveNames: CURVE_NAMES,
     parseCurve: (n, env) => parseCurveSpec(n, diagnostics, nodeSrc(n), trackName, false, null, env),
-    foldSignal: foldCurveValues,
+    foldSignal: mapSpecValues,
     isNoteStreamToken,
     // A voice or a sample (the samples ride on the voice map, set once the
     // defs are merged); snippet names are caught at expansion (expandNode).
