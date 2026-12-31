@@ -84,6 +84,8 @@ Not read or only grepped: macros.js 140-540 (spec forms, stages, scaled macros),
 - Exception: `:gate-ratio 1.5` is E_GATE_INVALID, `:shuffle 120` E_SHUFFLE_INVALID, `:seed -1` E_PARAM_VALUE. (`:oct` is lang-forms 15's; `:tempo 0` has no tempo to hold it at.)
 - Not checked: whether holding `:gate-ratio` at 1 harms anything (none seen); why `:seed` refuses a negative; `:shuffle` held at 99 would change the rhythm unsaid.
 - Proposal: hold `:gate-ratio` as `:vel` is, if nothing reads the error; decide `:shuffle` and `:seed` each on its reason.
+- Measured (batch 10): two rulings meet here. 'Out of range: warn, hold, play — never unsaid' (2026-12-15) and language.md §5.1 as ruled 2026-12-14 (`:vel 20`, `:tempo 900` held unsaid). Warning on `:gate-ratio 1.5` alone makes a third behaviour and needs a new code; a `:seed` is a name, not a size, and has no nearest. Which rule a note's own number follows is the owner's.
+
 
 ### lang-words M9 — :wave [a b] is refused where :voice [a b] switches waves note by note [unclear]
 
@@ -646,6 +648,8 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Exception: The master's recompose walks the lanes by `_psgSounding` where VOICE_KINDS.psg.level asks `_psgKeyed` — two tests of "this lane sounds"; stop keys every FM channel off without the CSM test `silence` makes. (The FM half of the recompose and the mute's loop are the routes' now.)
 - Evidence: The two predicates differ on a lane a level silenced; whether they may be one is not measured.
 - Proposal: Measure the two predicates on every machine; where equal, `_lvWrite(site, when, "master")` over every voice and `_silence` in stop.
+- Measured (batch 10): the two predicates are different facts, not two tests of one — `_psgSounding` is 'the last attenuation written is not silence', `_psgKeyed` 'the note is still keyed'. The master recomposes sounding lanes (as the driver re-applies it), `:vol` asks both, VOICE_KINDS.psg.level keyed alone. One rule changes a releasing lane's and a level-silenced lane's answer to a master move: which is the rule needs the driver's behaviour held beside it.
+
 
 ### player 25 — _fmNoteSilent does not look at the panel's MASTER [unclear]
 
@@ -939,6 +943,8 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Exception: The twelve names and the semitone map are ir/pitch.js's now (NOTE_NAMES, NOTE_STEP), and the Logical Editor no longer takes `#`. Left: edit-tools reads a length itself (it takes `1/3` and stacked dots; whether parseLengthToken reads every form it does is not measured), and value-fields and score-port each carry a regex of the note token.
 - Evidence: length.js is the grammar.
 - Proposal: Export a `noteToken(str)` → { name, suffix } from length.js and have the three read it; replace lengthTicks with parseLengthToken once the forms are held equal in check:editor-parts.
+- Measured (batch 10): lengthTicks is not parseLengthToken — 117 of 209 probe tokens differ. The editor reads stacked dots (`4..`) and returns unrounded ticks and null for what it cannot read; the compiler does not read `4..`, returns the inherited length for what it cannot read, and reads `f` / `ms` at the tempo. Replacing one by the other changes what the Logical Editor takes: which forms the editor reads is the owner's.
+
 
 ### outputs 25 — 'Which channels can a track be written on' is derived three times [copy]
 
@@ -964,3 +970,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Exception: The rate field is 60 on a PAL score. The two chips' stream facts (the MSM6258's stream setup, the YM2612's DAC block and commands) are their chip files' `vgm` now, and no ADPCM block type is assumed.
 - Evidence: VGM's rate field is 50 for a PAL song.
 - Proposal: Write the score's frame rate there. The encoder does not have it: renderVgm takes a player, which holds no frameHz, and only a Mega Drive PCM score's `pcm.frameHz` reaches it — it needs a way in (the capture, or meta). Every `@pal` snapshot's VGM changes by that field.
+- Measured (batch 10): the preview steps its frames at 60 Hz on a PAL score too (the player holds no frameHz: `/ 60` throughout ir-player.js), so the VGM it logs is a 60 Hz file and the header's 60 says what the file is. A 50 there would disagree with the writes. What a PAL score's preview and VGM should be is the question, not the field — the owner's.
+
+
