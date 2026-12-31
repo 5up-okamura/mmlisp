@@ -907,14 +907,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: Over drv/tests (149 scores) the clip fires on one event: m4-delay-prio.mmlisp fm1, a delay tap against a :prio layer. git 27db8e31 (2026-09-18) added it as a fix.
 - Proposal: One owner in layers.js: resolve the tap-against-layer overlap there so the IR never overlaps. The exporter keeps W_MMB_TICK_REGRESSION as the guard. The gap-to-REST synthesis (:790-804) stays — it is the stated contract with flattenPriorityLayers (layers.js:312-315).
 
-### driver 13 — A PCM note's key-off condition is derived twice [copy]
-
-- Where: live/src/driver/export-mmb.js:1399-1409;  live/src/lang/compile/notes.js:719-731
-- Rule: The compiler decides whether a PCM note has a key-off and emits PCM_NOTE_OFF; the exporter writes it.
-- Exception: The exporter re-derives the condition (`mode loop | gate | any macro key`, gate < length) to end the note's dur at the gate, with a different key set (all MACRO_ARG_KEYS against PCM_MACRO_ARG_KEYS).
-- Evidence: The two predicates side by side; the exporter's comment says 'the compiler emits it then'. The sets agree on md today because PCM takes no pitch macros there.
-- Proposal: Read it from the stream: a PCM note's dur ends at its own PCM_NOTE_OFF event when one sits inside it. The FM/PSG note closes by the driver's gate countdown and the PCM one by an explicit opcode — that is the driver's shape, left alone.
-
 ### driver 14 — VOICE_SET hoist and repeat elision [driver-load]
 
 - Where: live/src/driver/export-mmb.js:109-271;  docs/driver.md §10.1, §10.2

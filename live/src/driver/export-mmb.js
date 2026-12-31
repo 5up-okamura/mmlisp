@@ -1438,16 +1438,18 @@ export function encodeMmb(ir, opts = {}) {
           // Bit 7: the note loops (`:mode loop`). The entry already carries
           // the pitch; the low bits only name it.
           stream.u8((midiNote(a.pitch) & 0x7f) | (a.mode === "loop" ? 0x80 : 0));
-          // A loop note's release, a gate note's cut — and a shot's key-off,
-          // when its macros listen for one (the compiler emits it then) — is
-          // a PCM_NOTE_OFF (a gate note's a PCM_NOTE_CUT) at its gate. A gate
-          // shorter than the note has to END the note's dur there, or the off
-          // waits for the note's end; the rest of the length becomes the REST
-          // the next event's syncClock writes.
-          // (its level's macros are what listen at a key-off: compile/notes.js pushPcmNote)
-          const keysOff = a.mode === "loop" || a.mode === "gate" || ["keyon", "velMacro", "vol"].some((k) => a[k]);
-          const gated = keysOff && a.gate > 0 && a.gate < (a.length ?? 0);
-          const dur = gated ? a.gate : a.length ?? 0;
+          // The note's key-off — a loop's release, a gate note's cut, a
+          // shot's where its macros listen for one — is the compiler's to
+          // write (compile/notes.js pushPcmNote): a PCM_NOTE_OFF event (a gate
+          // note's goes out as PCM_NOTE_CUT). One inside the note has to END
+          // the note's dur there, or the off waits for the note's end; the
+          // rest of the length becomes the REST the next event's syncClock
+          // writes.
+          let off = null;
+          for (let j = i + 1; j < events.length && !TIMED.has(events[j].cmd) && !off; j++)
+            if (events[j].cmd === "PCM_NOTE_OFF") off = events[j];
+          const length = a.length ?? 0;
+          const dur = off && off.tick > ev.tick && off.tick < ev.tick + length ? off.tick - ev.tick : length;
           stream.raw(encodeDuration(dur));
           clock += dur;
           break;
