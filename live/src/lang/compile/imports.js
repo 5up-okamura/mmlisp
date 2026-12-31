@@ -1,8 +1,8 @@
 // Paths and imports: POSIX paths a score's :file and (import …) resolve
 // by, an import's file found and its defs merged or overlaid.
 
-import { collectDefs } from "./defs.js";
-import { atomValue, pushDiag, markFile } from "./diag.js";
+import { collectDefs, importSpecOf } from "./defs.js";
+import { pushDiag, markFile } from "./diag.js";
 import { parse } from "../mmlisp-parser.js";
 
 export function normalizePathSeparators(path) {
@@ -80,11 +80,8 @@ export function collectImports(src) {
   const parsed = parse(src);
   const paths = [];
   for (const root of parsed) {
-    if (root.kind !== "list" || root.items.length < 2) continue;
-    if (atomValue(root.items[0]) !== "import") continue;
-    const pathNode = root.items[1];
-    if (pathNode?.kind === "string" && typeof pathNode.value === "string")
-      paths.push(pathNode.value);
+    const spec = importSpecOf(root);
+    if (spec != null) paths.push(spec);
   }
   return paths;
 }
@@ -199,22 +196,8 @@ export function overlayDefs(base, own, originPath) {
 }
 
 function emptyImportBundle() {
-  return {
-    defs: new Map(),
-    paramDefs: new Map(),
-    typedDefs: new Map(),
-    sampleDefs: new Map(),
-    waveDefs: new Map(),
-    seDefs: new Map(),
-    origin: {
-      defs: new Map(),
-      paramDefs: new Map(),
-      typedDefs: new Map(),
-      sampleDefs: new Map(),
-      waveDefs: new Map(),
-      seDefs: new Map(),
-    },
-  };
+  const maps = () => Object.fromEntries(IMPORT_DEF_KINDS.map((kind) => [kind, new Map()]));
+  return { ...maps(), origin: maps() };
 }
 
 // Warn (once per file) about content in an imported file that import ignores:

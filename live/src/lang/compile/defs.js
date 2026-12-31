@@ -211,6 +211,14 @@ export function parseSampleDef(bodyItems, base, diagnostics, src) {
   return sample;
 }
 
+// A top-level form's import path: the string of `(import "path" …)`; null
+// where an import's path is not a string, undefined where the form is none.
+export function importSpecOf(root) {
+  if (root.kind !== "list" || root.items.length < 2 || atomValue(root.items[0]) !== "import") return undefined;
+  const pathNode = root.items[1];
+  return pathNode?.kind === "string" && typeof pathNode.value === "string" ? pathNode.value : null;
+}
+
 export function collectDefs(roots, diagnostics) {
   const defs = new Map();
   const paramDefs = new Map(); // (def (name param…) body…) parametric snippets
@@ -239,8 +247,7 @@ export function collectDefs(roots, diagnostics) {
     // before compileMMLisp; here we only record it. Only the string-literal form
     // is an import; anything else keeps flowing to the unknown-form checks.
     if (head === "import") {
-      const pathNode = root.items[1];
-      if (pathNode?.kind !== "string" || typeof pathNode.value !== "string") {
+      if (importSpecOf(root) == null) {
         pushDiag(
           diagnostics,
           "error",
@@ -267,7 +274,7 @@ export function collectDefs(roots, diagnostics) {
               : `import takes :fx [...] and :over after its path, not ${describeNodeToken(opts[k])}`,
             nodeSrc(opts[k]), null);
       }
-      imports.push({ path: pathNode.value, src: nodeSrc(root), fxNode, over });
+      imports.push({ path: importSpecOf(root), src: nodeSrc(root), fxNode, over });
       continue;
     }
 

@@ -529,20 +529,19 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 
 ### lang-values 39 — Imports leave out def-val, def-score, def-mod and tracks [convenience ✗]
 
-- Where: live/src/lang/compile/imports.js:67-71, 220-266 (W_IMPORT_IGNORED ×4)
+- Where: live/src/lang/compile/imports.js (IMPORT_DEF_KINDS, W_IMPORT_IGNORED ×4)
 - Rule: `import` folds another file's defs.
 - Exception: Four def-like forms are not folded (def-se and sections are).
-- Evidence: imports.js:68-70 and language.md §9.2: a slot's index is the host-visible layout (the game writes by index); settings and modifiers are the score's own.
-- Proposal: Keep def-val (host ABI). def-mod's exclusion is a choice, not a mechanism — owner's call. Tidy: collectImports (imports.js:79-90) and collectDefs (defs.js:230-249) each recognise `(import "…")`; emptyImportBundle spells IMPORT_DEF_KINDS out twice more.
-- Check: The behaviour holds; the purpose is not run-time load. language.md:1388-1392 gives it: a slot's index is the host-visible layout, settings and modifiers are the score's own, tracks are songs. These are design choices with stated reasons. The two tidy points (two readers of `(import …)`, IMPORT_DEF_KINDS spelled out again) hold.
+- Evidence: language.md §9.2: a slot's index is the host-visible layout (the game writes by index); settings and modifiers are the score's own; tracks are songs.
+- Proposal: Keep def-val (host ABI). def-mod's exclusion is a choice, not a mechanism — owner's call.
 
 ### lang-values 40 — Import path: string only, and a second lookup from the root [convenience]
 
-- Where: live/src/lang/compile/defs.js:232-241 (E_IMPORT_PATH);  imports.js:113-118, 273-278 (importKeyOf)
+- Where: live/src/lang/compile/defs.js (importSpecOf, E_IMPORT_PATH);  imports.js (importKeyOf)
 - Rule: A path is relative to the file that writes it.
 - Exception: Not found there, it is read from the root, and the file then 'is' where it was found. A bare atom path is an error though `(def-pcm k :file a.wav)` takes one (probe clean).
 - Evidence: language.md §9.2 'so a served score's presets/tr909/set.mmlisp works from any folder'.
-- Proposal: Keep the root fallback (it is what makes the presets importable). One reader for 'a path' (string, for both import and :file) is the tidy.
+- Proposal: Keep the root fallback (it is what makes the presets importable). Whether an import takes a bare atom as `:file` does (or `:file` a string only) is the owner's.
 
 ### lang-values 41 — `let` may not shadow a def, a voice, a sample or a wave [unclear]
 
