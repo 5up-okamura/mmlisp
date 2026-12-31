@@ -536,14 +536,11 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: One rule for all three (clamp, or say) — the owner picks which; today a composer cannot guess which def complains.
 - Check: Documented at language.md:3190-3193. There is a fourth behaviour in the same def: `(def-fm v :vel1 2)` is E_VOICE_VALUE. For `:tl1 300` and `:alg 9` I confirmed only that the compile is clean, not where they are clamped.
 
-### lang-values 32 — def-pcm values are raw tokens [unbuilt]
+### lang-values 32 — def-pcm's points are raw tokens [unbuilt]
 
-- Where: live/src/lang/compile/defs.js:119-164 (parseSampleDef), 64-77 (:fx params, a number regex)
-- Rule: Every number that resolves at compile time takes an expression, a let/def constant (§7.1) — def-fm values do (voices.js:315-317).
-- Exception: `:rate (* 2 8000)` → W_SAMPLE_KEY_INVALID 'not a list; the default is kept' (probe); :offset / :frames / :fx numbers likewise; a trailing key with no value is dropped unsaid (`:file "a.wav" :rate` compiles clean) where def-fm says E_VOICE_VALUE and a curve E_CURVE_PARAM_UNKNOWN.
-- Evidence: Probes 'def-pcm expr rate', 'def-pcm trailing key'.
-- Proposal: Read def-pcm's numbers through readConstNumber and its lengths through the length reader, as def-fm and def-val do; a key without a value is an error.
-- Check: Also `:fx [(gain (+ 1 2))]` is E_SAMPLE_FX_PARAM (probe).
+- Where: live/src/lang/compile/defs.js (parseSampleDef: :pcm-start … :loop-len kept as tokens)
+- Rule: Every number that resolves at compile time takes an expression, a let/def constant (§7.1).
+- Exception: A def-pcm's numbers and its :fx's take one (2026-12-31); its points do not — the same finding as lang-forms 24, done there.
 
 ### lang-values 33 — Def names: duplicates silent [copy ✗]
 

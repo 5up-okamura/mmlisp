@@ -539,6 +539,11 @@ async function main() {
       expected: ["E_SE_PART", "E_SE_PART", "E_SE_PART", "E_SE_PART", "E_SE_PART"],
     },
     {
+      label: "a def-pcm's numbers take an expression, its :fx's too; a key with no value is said",
+      src: "(def-pcm k :file \"k.wav\" :rate (* 2 8000) :frames (+ 100 20) :fx [(gain (+ 1 2))]) (def-pcm j :file \"j.wav\" :rate) (pcm1 :voice k c)",
+      expected: ["E_PARAM_VALUE", "W_SAMPLE_BASE_UNKNOWN", "W_SAMPLE_BASE_UNKNOWN"],
+    },
+    {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +
         "c (echo 2 :pan left) (delay 2 :tl1+ 3 :time 16) c)",

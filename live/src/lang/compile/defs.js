@@ -3,7 +3,7 @@
 
 import { SAMPLE_EFFECTS } from "../../audio/sample-fx.js";
 import { CURVE_NAMES, LOOP_CURVE_NAMES, readConstNumber } from "./curves.js";
-import { pushDiag, nodeSrc, describeNodeToken, atomValue, parseIntLike } from "./diag.js";
+import { pushDiag, nodeSrc, describeNodeToken, atomValue } from "./diag.js";
 import { isReservedName } from "./keywords.js";
 import { lengthTokenSeconds, parseRangeToken, rejectNoteName } from "./length.js";
 import { isReservedHead } from "../mmlisp-eval.js";
@@ -71,7 +71,8 @@ export function resolveSampleEffects(node, bpm, diagnostics, src) {
       } else if (p.kind === "curve") {
         v = CURVE_NAMES.has(tok) && !LOOP_CURVE_NAMES.has(tok) ? tok : null;
       } else {
-        const n = typeof tok === "string" && /^[+-]?(\d+\.?\d*|\.\d+)$/.test(tok) ? Number(tok) : null;
+        const n = readConstNumber(at, null, diagnostics, "global", nodeSrc(at));
+        if (n === undefined) { ok = false; continue; } // the evaluator has said why
         v = n !== null && (p.kind !== "int" || Number.isInteger(n)) ? n : null;
         if (v !== null && ((p.min != null && v < p.min) || (p.max != null && v > p.max))) v = null;
       }
@@ -116,8 +117,14 @@ export function parseSampleDef(bodyItems, base, diagnostics, src) {
     fx: [],
   };
 
-  for (let ki = 0; ki + 1 < bodyItems.length; ki += 2) {
+  for (let ki = 0; ki < bodyItems.length; ki += 2) {
     const key = atomValue(bodyItems[ki]);
+    if (ki + 1 >= bodyItems.length) {
+      // A key with nothing after it would otherwise drop out silently.
+      pushDiag(diagnostics, "error", "E_PARAM_VALUE", `def-pcm ${key ?? describeNodeToken(bodyItems[ki])} has no value`,
+        nodeSrc(bodyItems[ki]) ?? src, null);
+      break;
+    }
     const rawVal = atomValue(bodyItems[ki + 1]);
     if (key === ":fx") {
       // Resolved with the range points, once the score's opening tempo is known
@@ -128,9 +135,12 @@ export function parseSampleDef(bodyItems, base, diagnostics, src) {
     if (key === ":file") {
       sample.file = rawVal;
     } else if (key === ":rate" || key === ":offset" || key === ":frames") {
-      // Whole numbers: a rate in Hz, a frame position and a frame count. One
-      // that does not read leaves the key at its default — say so.
-      const n = parseIntLike(rawVal);
+      // Whole numbers: a rate in Hz, a frame position and a frame count — a
+      // number, a name or an expression (§7.1). One that does not read leaves
+      // the key at its default — say so.
+      const r = readConstNumber(bodyItems[ki + 1], null, diagnostics, "global", nodeSrc(bodyItems[ki + 1]) ?? src);
+      if (r === undefined) continue; // the evaluator has said why
+      const n = Number.isInteger(r) ? r : null;
       if (n !== null && key === ":rate" && n <= 0)
         pushDiag(diagnostics, "warning", "W_SAMPLE_KEY_INVALID",
           `def-pcm :rate takes a rate in Hz above 0, not ${n}; the file's own rate is kept`,

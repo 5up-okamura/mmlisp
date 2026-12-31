@@ -2572,9 +2572,11 @@ under the effect left it.
 | `:loop-start` / `:loop-end` / `:loop-len` | The loop a held `loop` note repeats, inside the range |
 | `:fx`     | The processing chain, `[(effect …) …]` — see *Effects* below   |
 
-`:rate`, `:offset` and `:frames` are whole numbers; one that does not read
-(`8k`, `1.5`) keeps the key's default, with `W_SAMPLE_KEY_INVALID` — as does a
-`:rate` of 0 or below.
+`:rate`, `:offset` and `:frames` are whole numbers — written, or an
+expression (`:rate (* 2 8000)`, §7.1), as an effect's numbers are; one that
+does not read (`8k`, `1.5`) keeps the key's default, with
+`W_SAMPLE_KEY_INVALID` — as does a `:rate` of 0 or below. A key with no value
+after it is `E_PARAM_VALUE`.
 
 All conversion is compile-time: stereo is downmixed `(L+R)/2`, the `:fx`
 chain runs, and the data becomes raw 8-bit signed PCM.
