@@ -42,7 +42,8 @@ const compile = (src, opts = {}) => {
 // compile worker's 'midi': voices kept, no hoist).
 const both = (src, vals) => {
   const ir = compile(src);
-  return { ir, plan: midiPlan(compile(src, { voiceStamps: true, voiceHoist: false }), { vals }) };
+  // A plan is data: Live makes it in the compile worker and posts it to the page.
+  return { ir, plan: structuredClone(midiPlan(compile(src, { voiceStamps: true, voiceHoist: false }), { vals })) };
 };
 const isOn = (b) => (b[0] & 0xf0) === 0x90 && b[2] > 0;
 const isOff = (b) => (b[0] & 0xf0) === 0x80 || ((b[0] & 0xf0) === 0x90 && b[2] === 0);

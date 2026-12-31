@@ -635,8 +635,9 @@ export const meta = (type, data) => [0xff, type, ...vlq(data.length), ...data];
  *        place of their inits (the sliders' while Live plays)
  * @returns {{ ppqn, loopStart: number|null, endTick, notes: string[],
  *             conductor: Array, tracks: Array<{ name, trackIndex, channel, port,
- *             drums, bendRange, events, notes }>, secAt, tickAt }}
- *          `secAt(tick)` / `tickAt(sec)` the song's tempo map (ir/timing.js)
+ *             drums, bendRange, events, notes }>, tempo: Array }}
+ *          `tempo` the song's tempo map as its points (ir/timing.js
+ *          tempoClock makes its clock): data, as a plan crosses a worker
  */
 export function midiPlan(ir, { vals: given = {} } = {}) {
 
@@ -796,5 +797,5 @@ export function midiPlan(ir, { vals: given = {} } = {}) {
     note(`no GM program for ${names.slice(0, 6).join(", ")}${names.length > 6 ? ` and ${names.length - 6} more` : ""}: its channel's sound is the player's`);
   }
 
-  return { ppqn: PPQN, loopStart, endTick, notes: [...said], conductor, tracks: tracksOut, secAt: tempo.secAt, tickAt: tempo.tickAt };
+  return { ppqn: PPQN, loopStart, endTick, notes: [...said], conductor, tracks: tracksOut, tempo: tempo.points };
 }

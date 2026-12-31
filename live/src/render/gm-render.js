@@ -11,6 +11,7 @@
 // Mute and solo are the player's (a stem's strip soloed).
 // ---------------------------------------------------------------------------
 
+import { tempoClock } from "../ir/timing.js";
 import { midiPlan } from "../midi/midi-plan.js";
 import { MidiOutRun } from "../midi/midi-output.js";
 import { planVoices, GM_REVERB_DEFAULT } from "../midi/gm-output.js";
@@ -29,7 +30,7 @@ export async function renderGmSamples(player, { bank, reverb = GM_REVERB_DEFAULT
   const ir = player.loadedIr();
   if (!ir) throw new Error("No IR loaded");
   const plan = midiPlan(ir);
-  const { secAt, tickAt } = plan; // the score's tempo map (ir/timing.js)
+  const { secAt, tickAt } = tempoClock(plan.tempo); // the score's tempo map
   const looping = plan.loopStart != null;
   const endSec = secAt(plan.endTick);
   const loopSec = looping ? secAt(plan.loopStart) : null;

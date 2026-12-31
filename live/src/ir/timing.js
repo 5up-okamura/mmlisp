@@ -216,30 +216,28 @@ export function tempoMap(allEvents, frameHz = FRAME_HZ_NTSC, forced = () => fals
     const next = merged[i + 1];
     if (next) sec += ((next.tick - merged[i].tick) * 60) / (merged[i].bpm * PPQN);
   }
-  const segAtTick = (tick) => {
-    let lo = 0, hi = merged.length - 1;
+  return tempoClock(merged);
+}
+
+// A tempo map's clock from its points ({ tick, bpm, sec }, in order): the
+// tempo at a tick, a tick's time and a time's tick. The points are data — a
+// plan carries them across a worker (midi-plan.js) — the clock is made here.
+export function tempoClock(points) {
+  const segAt = (key, v) => {
+    let lo = 0, hi = points.length - 1;
     while (lo < hi) {
       const mid = (lo + hi + 1) >> 1;
-      if (merged[mid].tick <= tick) lo = mid;
+      if (points[mid][key] <= v) lo = mid;
       else hi = mid - 1;
     }
-    return merged[lo];
-  };
-  const segAtSec = (s) => {
-    let lo = 0, hi = merged.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (merged[mid].sec <= s) lo = mid;
-      else hi = mid - 1;
-    }
-    return merged[lo];
+    return points[lo];
   };
   return {
-    points: merged,
-    opening: merged[0].bpm,
-    bpmAt: (tick) => segAtTick(Math.max(0, tick)).bpm,
-    secAt: (tick) => { const p = segAtTick(tick); return p.sec + ((tick - p.tick) * 60) / (p.bpm * PPQN); },
-    tickAt: (s) => { const p = segAtSec(s); return p.tick + ((s - p.sec) * p.bpm * PPQN) / 60; },
+    points,
+    opening: points[0].bpm,
+    bpmAt: (tick) => segAt("tick", Math.max(0, tick)).bpm,
+    secAt: (tick) => { const p = segAt("tick", tick); return p.sec + ((tick - p.tick) * 60) / (p.bpm * PPQN); },
+    tickAt: (s) => { const p = segAt("sec", s); return p.tick + ((s - p.sec) * p.bpm * PPQN) / 60; },
   };
 }
 
