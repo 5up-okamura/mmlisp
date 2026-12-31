@@ -820,13 +820,12 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: ym2413.js:107-120 voiceWords reads the same bits as import-mgs.js:747-750 (b0: AM/VIB/EG/KSR/ML; b2: KSL/TL; b3: KSL/WS/FB; b4-7: AR/DR, SL/RR). fmDefText's header says it is the family's layout. CLAUDE.md lists ir/fm-words.js as 'the FM words: a channel's and an operator's, their register fields'.
 - Proposal: One owner: fmDefText (move it down to ir/ or machine/chips beside fm-words so import/ and port/ may import it; editor is above neither). Importers build a Map of words → values; import-mgs calls opllVoiceDef2op(name, d); tracker's opllVoice builds the 8 bytes or the word map. Output text changes in spacing/order only — check by compiling both and comparing IR.
 
-### import 12 — Register byte → words decoders, one per importer; machine/ has only the encoders [copy]
+### import 12 — A mucom `y` to an operator's DR row does not write its AM bit [unclear]
 
-- Where: import-mucom.js:2319-2343 (opRegTokens, rawRegTokens: OPN), 2851-2890 (parseVoiceDat);  import-mdx.js:465-485 (regWords: OPM, with DT_WORD and OP_OF_SLOT), 130-145;  vgm-chips.js:48-70 (opnChip voice), 131-170 (opmChip);  import-tracker.js:264-280 (fmOpWords);  import-mgs.js y handling (~820-840);  import-fm-voices.js (five format parsers). DT sign: import-fm-voices.js:70, import-mucom.js:2481, import-mdx.js:463 against machine/chips/opn-regs.js:144 (detuneFromReg)
-- Rule: A chip's register layout is its chip module's (machine/chips/opn-regs.js encode30/60/80/B0/B4, ym2151.js:118-130, ym2413.js voiceBytes/voiceWords; field names in ir/fm-words.js FM_OP_REGS).
-- Exception: The inverse (a register write → the words it sets) is written out as a switch in each importer that meets a `y` command or a register log; slot order [1,3,2,4] is restated in three of them; the 3-bit DT → signed conversion exists four times.
-- Evidence: opn-regs.js exports encoders and detuneFromReg only; ym2413.js is the one chip with both directions (voiceBytes / voiceWords) and the one whose reader the importers do share.
-- Proposal: One owner per chip beside its encoders: `opnRegWords(reg, val)` in opn-regs.js and `opmRegWords` in ym2151.js returning [[word, value]…]; mucom's and MDX's `y`, the tracker's 11xx-1Dxx and the VGM chips' voice() read through them; dtFromReg / DT_WORD / the local copy go to detuneFromReg.
+- Where: import-mucom.js (yWords, beside OP_ROW); machine/chips/opn-regs.js opnOpWords.
+- Rule: A register write is the words it sets (opn-regs.js opnOpWords / opnRegWords, ym2151.js opmRegWords — the encoders' inverses).
+- Exception: $60-$6F holds AM (bit 7) and DR; mucom's `yDR,op,v` and a raw `y` there are read as `:drN` alone, so a voice with :am 1 keeps it where the chip's write would clear it.
+- Measured (batch 8): mucom's and MDX's `y` and the three DT sign conversions read through the chips' decoders now, 89 files byte-identical. Writing the AM bit too adds `:amN 0` to 3 of 30 songs (bare12's `yDR,1,4`, stk013, stk027). Whether mucom88 writes the raw byte there needs its A/B (tools/scripts/ab-mucom88.mjs): the user's call. Not decoders of registers, so left as they are: the tracker's effect codes (fmOpWords), vgm-chips' voice() (a chip's whole state as a voice record), import-fm-voices' file parsers.
 
 ### import 13 — The tracker importer uses none of the shared shape writers [history]
 

@@ -13,7 +13,7 @@
 // the one $0F (noiseReg).
 import { NO_WORDS, words } from "./parts.js";
 import { fmWords } from "../../ir/fm-words.js";
-import { encode30, encode80, panSide } from "./opn-regs.js";
+import { encode30, encode80, panSide, OP_OF_SLOT, detuneFromReg } from "./opn-regs.js";
 
 const CLOCK = 4000000; // the X68000's
 // The KC table is the chip's at 3.579545 MHz, where KC $4A is A4 = 440 Hz;
@@ -91,6 +91,23 @@ export const opmHoldBus = {
     return list;
   },
 };
+
+/** A write to channel `ch`'s registers as the words it sets, [word, value] pairs (opn-regs.js opnRegWords' OPM twin), or null. */
+export function opmRegWords(reg, val, ch) {
+  if (reg >= 0x40 && (reg & 7) === ch) {
+    const n = OP_OF_SLOT[(reg >> 3) & 3];
+    switch (reg & 0xe0) {
+      case 0x40: return [[`dt${n}`, detuneFromReg(val >> 4)], [`ml${n}`, val & 15]];
+      case 0x60: return [[`tl${n}`, val & 127]];
+      case 0x80: return [[`ks${n}`, val >> 6], [`ar${n}`, val & 31]];
+      case 0xa0: return [[`am${n}`, val >> 7], [`dr${n}`, val & 31]];
+      case 0xc0: return [[`dt2-${n}`, val >> 6], [`sr${n}`, val & 31]];
+      case 0xe0: return [[`sl${n}`, val >> 4], [`rr${n}`, val & 15]];
+    }
+  }
+  if (reg === 0x20 + ch) return [["fb", (val >> 3) & 7], ["alg", val & 7]];
+  return null;
+}
 
 export const ym2151 = {
   chip: "ym2151",

@@ -55,11 +55,11 @@
 // ---------------------------------------------------------------------------
 
 import { emitSong, emitStructured, barEnds, qstr, PPQN, lenToken, withPre, dropIdleNones, noteName, octOf, GLIDE_NONE } from "./import-song.js";
-import { defTable, sjis, hoistMacros } from "./import-shapes.js";
+import { defTable, sjis, hoistMacros, wordsText } from "./import-shapes.js";
 import { fmVoiceDef } from "./import-fm-voices.js";
 import { decodeOki } from "../audio/pcm-decode.js";
 import { timerBHz } from "../ir/pitch.js";
-import { ym2151, opmFm } from "../machine/chips/ym2151.js";
+import { ym2151, opmFm, opmRegWords } from "../machine/chips/ym2151.js";
 import { VEL_DB_PER_STEP, gainDb } from "../ir/levels.js";
 import { encodeWav } from "../audio/wav-encode.js";
 
@@ -466,26 +466,6 @@ function volLfoCurve({ form, clock: P, depth }, tick, ran = 0) {
   return null;
 }
 
-const OP_OF_SLOT = [1, 3, 2, 4]; // register order M1 M2 C1 C2 → op1-op4
-const DT_WORD = [0, 1, 2, 3, 0, -1, -2, -3];
-
-// A `y` on the track's own channel as words, or null.
-function regWords(reg, val, ch) {
-  if (reg >= 0x40 && (reg & 7) === ch) {
-    const n = OP_OF_SLOT[(reg >> 3) & 3];
-    switch (reg & 0xe0) {
-      case 0x40: return `:dt${n} ${DT_WORD[(val >> 4) & 7]} :ml${n} ${val & 15}`;
-      case 0x60: return `:tl${n} ${val & 127}`;
-      case 0x80: return `:ks${n} ${val >> 6} :ar${n} ${val & 31}`;
-      case 0xa0: return `:am${n} ${val >> 7} :dr${n} ${val & 31}`;
-      case 0xc0: return `:dt2-${n} ${val >> 6} :sr${n} ${val & 31}`;
-      case 0xe0: return `:sl${n} ${val >> 4} :rr${n} ${val & 15}`;
-    }
-  }
-  if (reg === 0x20 + ch) return `:fb ${(val >> 3) & 7} :alg ${val & 7}`;
-  return null;
-}
-
 /**
  * @param options { pdx?: Uint8Array, structure?: boolean, fileName? }
  */
@@ -599,7 +579,7 @@ export function mdxToMmlisp(mdx, options = {}, a = analyzeMdx(mdx)) {
         const name = voiceName(st.voice, st.pmsAms);
         if (name) state.push(name);
         for (const r of st.regs) {
-          const w = regWords(r.reg, r.val, tr.index);
+          const w = wordsText(opmRegWords(r.reg, r.val, tr.index));
           if (w) state.push(w);
           else skip(`y$${r.reg.toString(16)} (a register outside the track's channel)`);
         }

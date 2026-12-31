@@ -146,6 +146,31 @@ export function detuneFromReg(reg) {
   return r & 4 ? -(r & 3) : r;
 }
 
+// The encoders' inverse, for a reader of register writes (an import's `y`):
+// the operator at each of a row's four slots (offsets 0, 4, 8, 12), and a
+// write as the words it sets, [word, value] pairs — null where it sets none.
+export const OP_OF_SLOT = [1, 3, 2, 4];
+/** An operator row's byte (`row` 0x30 .. 0x90) on operator `n` (1-4). */
+export function opnOpWords(row, n, val) {
+  const v = val & 0xff;
+  switch (row) {
+    case 0x30: return [[`dt${n}`, detuneFromReg(v >> 4)], [`ml${n}`, v & 15]];
+    case 0x40: return [[`tl${n}`, v & 127]];
+    case 0x50: return [[`ks${n}`, v >> 6], [`ar${n}`, v & 31]];
+    case 0x60: return [[`am${n}`, v >> 7], [`dr${n}`, v & 31]];
+    case 0x70: return [[`sr${n}`, v & 31]];
+    case 0x80: return [[`sl${n}`, v >> 4], [`rr${n}`, v & 15]];
+    case 0x90: return [[`ssg${n}`, v & 15]];
+    default: return null;
+  }
+}
+/** Any register of a channel: its operator rows, and $B0's feedback and algorithm. */
+export function opnRegWords(reg, val) {
+  if (reg >= 0x30 && reg < 0xa0) return opnOpWords(reg & 0xf0, OP_OF_SLOT[(reg >> 2) & 3], val);
+  if ((reg & 0xfc) === 0xb0) return [["fb", (val >> 3) & 7], ["alg", val & 7]];
+  return null;
+}
+
 // Encode 0x80 (SL/RR) for an operator
 export function encode80(op) {
   return ((op.sl & 0x0f) << 4) | (op.rr & 0x0f);

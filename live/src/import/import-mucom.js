@@ -15,9 +15,9 @@ import { NOTE_STEP, timerBHz } from "../ir/pitch.js";
 import { decodeMucomPcmBank } from "../audio/mucom-pcm.js";
 import { encodeWav } from "../audio/wav-encode.js";
 import { VEL_DB_PER_STEP, VOL_STEP_DB, VOL_UNITY, gainDb, velOfDb } from "../ir/levels.js";
-import { fmCarrierOpsForAlg, FM_CARRIER_NUMS } from "../machine/chips/opn-regs.js";
+import { fmCarrierOpsForAlg, FM_CARRIER_NUMS, OP_OF_SLOT, opnOpWords, opnRegWords, detuneFromReg } from "../machine/chips/opn-regs.js";
 import { PPQN, qstr, noteName, gcd, lenToken, LEN_RUN } from "./import-song.js";
-import { lineItems, ssgLevelVol } from "./import-shapes.js";
+import { lineItems, ssgLevelVol, wordsText } from "./import-shapes.js";
 import { ym2608 } from "../machine/chips/ym2608.js";
 import { envCycle, ssgTone } from "../machine/chips/ssg.js";
 import { pruneUnnamedDefs } from "../lang/score-text.js";
@@ -1820,7 +1820,7 @@ function renderOps(ops, ctx, out, depth = 0) {
         // A carrier's TL is rewritten by the next note's volume (STVOL), so a
         // y to it does not last; :tlN would. Dropped.
         const tlOp = op.t === "opReg" ? (op.name === "TL" ? op.op : null)
-          : (op.reg & 0xf0) === 0x40 ? [1, 3, 2, 4][(op.reg >> 2) & 3] : null;
+          : (op.reg & 0xf0) === 0x40 ? OP_OF_SLOT[(op.reg >> 2) & 3] : null;
         if (tlOp != null && ctx.voiceAlg != null && FM_CARRIER_NUMS[ctx.voiceAlg].includes(tlOp)) break;
         const toks = op.t === "opReg" ? opRegTokens(op.name, op.op, op.val) : rawRegTokens(op.reg, op.val);
         if (toks) out.push(toks);
@@ -2301,35 +2301,15 @@ function flushSlur(ctx, out) {
   if (ctx.pendingSlur) { out.push("~"); ctx.pendingSlur = false; }
 }
 
-// The parameters behind one operator register byte (yNN,op,value). `op` is
+// A `y` as the words it sets. yNN,op,value names an operator register row and
 // the MMLisp operator number: muc88.asm SETREG maps op 2 and 3 to their slot
-// offsets, so yTL,2 is the same operator as :tl2.
-function opRegTokens(name, opn, val) {
-  if (opn < 1 || opn > 4) return null;
-  const v = val & 0xff;
-  switch (name) {
-    case "DM": return `:dt${opn} ${dtFromReg((v >> 4) & 7)} :ml${opn} ${v & 15}`;
-    case "TL": return `:tl${opn} ${v & 127}`;
-    case "KA": return `:ks${opn} ${v >> 6} :ar${opn} ${v & 31}`;
-    case "DR": return `:dr${opn} ${v & 31}`;
-    case "SR": return `:sr${opn} ${v & 31}`;
-    case "SL": return `:sl${opn} ${v >> 4} :rr${opn} ${v & 15}`;
-    case "SE": return `:ssg${opn} ${v & 15}`;
-    default: return null;
-  }
-}
-
-// A raw y<reg>,<value>: the operator registers 0x30-0x9F (slot offsets 0, 4,
-// 8, 12 are operators 1, 3, 2, 4) and FB/AL at 0xB0.
-function rawRegTokens(reg, val) {
-  if (reg >= 0x30 && reg < 0xa0) {
-    const names = { 0x30: "DM", 0x40: "TL", 0x50: "KA", 0x60: "DR", 0x70: "SR", 0x80: "SL", 0x90: "SE" };
-    const opn = [1, 3, 2, 4][(reg >> 2) & 3];
-    return opRegTokens(names[reg & 0xf0], opn, val);
-  }
-  if ((reg & 0xfc) === 0xb0) return `:fb ${(val >> 3) & 7} :alg ${val & 7}`;
-  return null;
-}
+// offsets, so yTL,2 is the same operator as :tl2. A raw y<reg>,<value> is the
+// register itself (chips/opn-regs.js).
+const OP_ROW = { DM: 0x30, TL: 0x40, KA: 0x50, DR: 0x60, SR: 0x70, SL: 0x80, SE: 0x90 };
+// (The DR row's AM bit is not written: a `y` there has always been read as its DR alone.)
+const yWords = (pairs) => wordsText(pairs?.filter(([w]) => !w.startsWith("am")));
+const opRegTokens = (name, opn, val) => (opn < 1 || opn > 4 ? null : yWords(opnOpWords(OP_ROW[name], opn, val)));
+const rawRegTokens = (reg, val) => yWords(opnRegWords(reg, val));
 
 // Ticks of a length token as lengthToken writes it.
 const tokenTicks = (tok) => (tok == null ? null : parseLengthToken(tok, null));
@@ -2453,12 +2433,6 @@ function sanitizeSampleName(name, index) {
     .replace(/^-+|-+$/g, "");
   if (!base) return `pcm${index}`;
   return /^[0-9]/.test(base) ? `pcm-${base}` : base;
-}
-
-// The .dat bank stores DT as the raw 3-bit register field; the language
-// spells it signed (-3..+3).
-function dtFromReg(r) {
-  return r & 4 ? -(r & 3) : r & 3;
 }
 
 // mucom never plays a voice's carrier levels: its volume writes every carrier
@@ -2846,7 +2820,7 @@ function parseVoiceDat(bytes) {
       ops.push({
         ar: ksar[p] & 0x1f, dr: amdr[p] & 0x1f, sr: sr[p] & 0x1f, rr: slrr[p] & 0x0f,
         sl: (slrr[p] >> 4) & 0x0f, tl: tl[p] & 0x7f, ks: (ksar[p] >> 6) & 0x03,
-        ml: dtml[p] & 0x0f, dt: dtFromReg((dtml[p] >> 4) & 0x07),
+        ml: dtml[p] & 0x0f, dt: detuneFromReg(dtml[p] >> 4),
       });
     }
     // Names are Shift-JIS single bytes: ASCII, or half-width katakana

@@ -4,7 +4,7 @@
 // UI glue (file pickers, editor insertion) stays in app.js, so this module
 // is unit-testable from node.
 
-import { fmCarrierOpsForAlg } from "../machine/chips/opn-regs.js";
+import { fmCarrierOpsForAlg, detuneFromReg } from "../machine/chips/opn-regs.js";
 import { opnFm } from "../machine/chips/opn-fm.js";
 
 function readDmpU8(bytes, cursor) {
@@ -65,11 +65,7 @@ function clampDmpValue(v, min, max) {
 }
 
 // The parsers hand DT on as the raw 3-bit register field (0-3 = 0,+1,+2,+3 /
-// 4-7 = -0,-1,-2,-3); the language spells it signed.
-function detuneFromReg(v) {
-  const r = (Number(v) | 0) & 0x07;
-  return r & 4 ? -(r & 3) : r & 3;
-}
+// 4-7 = -0,-1,-2,-3); the language spells it signed (opn-regs.js detuneFromReg).
 
 // DMP, TFI, VGI and FUI store DT as Furnace (and DefleMask, TFM/VGM Music
 // Maker) keep it: 0-6 centred on 3 = none, which Furnace's own loaders read

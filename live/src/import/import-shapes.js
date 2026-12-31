@@ -62,6 +62,9 @@ export function numberedDefs(prefix) {
 /** A name as a def's: lower case, every run of other characters one `-`. */
 export const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
+/** A chip's [word, value] pairs (opnRegWords, opmRegWords) as the score writes them, or null. */
+export const wordsText = (pairs) => (pairs ? pairs.map(([w, v]) => `:${w} ${v}`).join(" ") : null);
+
 /** Text in Shift-JIS, as an X68000's or an MSX's file holds it. */
 export const sjis = (u8) => { try { return new TextDecoder("shift-jis").decode(u8); } catch { return String.fromCharCode(...u8); } };
 
