@@ -198,15 +198,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: Code.
 - Proposal: Make one switchVoice(name) and look it up by part.kind. Take the decision from the same function too.
 
-### lang-forms 28 — v± and o± are a copy of how :vel+ and :oct+ are written [copy]
-
-- Where: live/src/lang/compile/track.js:710-725 (its pairs: :226-241, :359-381)
-- Rule: The short forms stay (ruling). Their meaning is :vel+ n / :oct+ n.
-- Exception: They are a separate branch, and v± does not go through VEL_FINE's rounding or warnEnvLevel.
-- Evidence: language-open.md "The short forms > < o±N v±N stay".
-- Proposal: Keep the form, and have its content just pass `[:vel+ n]` / `[:oct+ n]` to the body compile.
-- Check: v± is an integer, so VEL_FINE's rounding does no real harm. The only difference is that it does not go through warnEnvLevel.
-
 ### lang-forms 30 — A glide uses the same sweep slot as :pitch [driver-load]
 
 - Where: live/src/lang/compile/notes.js:545-626

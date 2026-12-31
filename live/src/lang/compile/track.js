@@ -771,19 +771,14 @@ export function compileChannelBody(
         continue;
       }
 
-      // Octave and velocity shifts: > < o± v±
-      if (val === ">" || val === "<" || isOctShiftAtom(val)) {
+      // Octave and velocity shifts: > < o±N v±N — the short forms of
+      // `:oct+ N` / `:vel+ N`, compiled as those are.
+      if (val === ">" || val === "<" || isOctShiftAtom(val) || isVelShiftAtom(val)) {
         const delta = val === ">" ? 1 : val === "<" ? -1
           : (val[1] === "+" ? 1 : -1) * (val.length > 2 ? parseInt(val.slice(2), 10) : 1);
-        writeNumber(trackState, "oct", "+", delta);
-        setOctave(trackState, trackState.defaultOct + delta, say(nodeSrc(node)));
-        i++;
-        continue;
-      }
-      if (isVelShiftAtom(val)) {
-        const delta = (val[1] === "+" ? 1 : -1) * (val.length > 2 ? parseInt(val.slice(2), 10) : 1);
-        writeNumber(trackState, "vel", "+", delta);
-        trackState.defaultVel = Math.max(0, Math.min(15, trackState.defaultVel + delta));
+        const as = (value) => ({ ...node, value });
+        compileChannelBody([as(isVelShiftAtom(val) ? ":vel+" : ":oct+"), as(String(delta))],
+          trackState, events, diagnostics, trackName, typedDefs, loopCounter, vals, evalEnv);
         i++;
         continue;
       }
