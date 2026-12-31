@@ -90,6 +90,7 @@ export const pceNoise = {
   songWords: SONG_WORDS,
   hints: { NOISE_MODE: "its rate is the note, c2 to g4" },
   noteOfHz: noiseNoteOfHz,
+  pitched: true,
   toneLane: NOISE_LANE,
   sharePrio: 1,
 };

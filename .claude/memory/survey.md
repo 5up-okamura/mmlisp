@@ -755,14 +755,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: The comment is "A held DDA note (:len 0) with no next note: how long its sample is written". The bytes are generated lazily by `bytes.upTo`, so the reason is not capacity. No mention of 30 seconds was found in language.md (grep). `_chipPcmNext`'s `_step` is not endless, so lifting the limit may leave the run never ending.
 - Proposal: Check whether making `_chipPcmNext`'s work endless removes the need for the limit. If it is not needed, follow the rule (until closed). If it is needed, write it in language.md §19.
 
-### player 16 — The noise lane test relies on the lane number and the encoder's shape [chip]
-
-- Where: live/src/player/ir-player.js:2782-2785(_isNoiseLane), 3027-3028
-- Rule: Whether a lane has pitch is said by the part (parts.js's `rateNote`, kind).
-- Exception: `psgCh === 3` looks at the lane number directly, and a tone chip's own noise is told from a wave chip's noise (pitched) by "does the encoder have a queue".
-- Evidence: The three kinds of noise (SN / SSG unpitched, 2A03 / GB where the note is the rate, HuC6280 pitched) are facts of the chips. The test's clues, the number 3 (targets.js TONE_LANE_BASE) and `l.queue`, are coincidences.
-- Proposal: Keep the fact. Have the part hold `pitched` (or the kind of noise), and `_isNoiseLane` read it.
-
 ### player 17 — SN76489-only handling is in the core (dispatch order, the default 9, the mode's clamp) [chip]
 
 - Where: live/src/player/ir-player.js:1376-1384, 1390(leads); 3229-3230 and ir-player-words.js:132(`?? 9`); ir-player.js:2633-2636(NOISE_MODE to 0..7)
@@ -794,14 +786,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Exception: Each adapter makes `v.vel`, and some voices clamp it and some do not.
 - Evidence: The lines above. levels.js:413 already has a shared default.
 - Proposal: Decide the default and the range just once in `_playNote`, and keep an adapter's `vel` only where it truly differs, such as the fm3 operators.
-
-### player 24 — _psgSetPitch picks the pitch rule by whether the encoder has a method [chip]
-
-- Where: live/src/player/ir-player.js:3004-3012
-- Rule: Pitch → period is decided by the chip's encoder (FM is `_fmEnc.pitch(ch, midi)`).
-- Exception: For tone, the player picks `e.pitchPeriod ? e.pitchPeriod(midi) : e.period(hz)`, and computes the same snapped pitch two ways, as hz and as midi (3005-3006).
-- Evidence: The comment at 3007: "A chip the driver plays has its rule (pitchPeriod); the rest, the pitch's own". The driver's integer rule is the SN76489's.
-- Proposal: The encoder's `tone(ch, midi, when)` holds its own rule (the same shape as FM). The player's branch and the double computation go away. A cleanup that does not change the output.
 
 ### player 25 — _fmNoteSilent does not look at the panel's MASTER [unclear]
 

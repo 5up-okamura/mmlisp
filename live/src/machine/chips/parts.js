@@ -52,6 +52,8 @@
 //             :vol says so (W_TARGET) and only 0 silences
 //   rateNote  true: a noise whose note picks its rate (the 2A03's), pitched
 //             as a tone lane is, on the PSG's noise lane
+//   pitched   true: a noise that is a wave channel turned to noise (the
+//             PC Engine's): its note a pitch, played as a tone lane's
 //   noteOfHz  (hz) → the note of the noise rate nearest it, for a noise an
 //             import read in Hz (a rateNote part's; the HuC6280's too)
 //   loopIsRange true: a sample part whose loop is a note's whole range (the

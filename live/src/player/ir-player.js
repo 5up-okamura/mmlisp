@@ -2773,12 +2773,12 @@ export class IRPlayer {
     }
     return encode(enc);
   }
-  // A noise lane the PSG core plays as one (its mode, no pitch): the PSG's,
-  // lane 3, or a tone chip's beside it (the 5B's, chips/sunsoft-5b.js) — not
-  // a wave chip's channel turned to noise (the PC Engine's), pitched as a tone.
+  // A noise lane the PSG core plays as one (its mode, no pitch): a noise
+  // part's — the PSG's, a tone chip's beside it (the 5B's) — but one its part
+  // says is pitched as a tone (chips/parts.js `pitched`: the PC Engine's).
   _isNoiseLane(psgCh) {
-    const l = this._toneEnc[psgCh];
-    return psgCh === 3 || (l?.part?.kind === "noise" && !!l.queue);
+    const part = this._toneEnc[psgCh]?.part;
+    return part?.kind === "noise" && !part.pitched;
   }
   // A cartridge's start: its encoder's for the score where it lays the chip
   // out by it (`start`, the N163's), else the chip's.
@@ -2998,10 +2998,10 @@ export class IRPlayer {
   // Set tone period for a PSG tone channel (ch 0-2): the note through the
   // channel's `:snap` mask, the cents on top (as _writeFmNote).
   _psgSetPitch(psgCh, note, cents, when) {
-    const hz = midiToHz(snapNote(note, this._psgSnap[psgCh] ?? 0) + cents / 100);
     const midi = snapNote(note, this._psgSnap[psgCh] ?? 0) + cents / 100;
-    // A chip the driver plays has its rule (pitchPeriod); the rest, the pitch's own.
-    this._psgWrites(this._lane(psgCh, (e, ch) => e.tone(ch, e.pitchPeriod ? e.pitchPeriod(midi) : e.period(hz), when)), when);
+    const hz = midiToHz(midi);
+    // The period is the encoder's rule (chips/: period(hz, midi)).
+    this._psgWrites(this._lane(psgCh, (e, ch) => e.tone(ch, e.period(hz, midi), when)), when);
     // `:env-rate note`: the envelope's period on this lane's pitch.
     this._psgHz[psgCh] = hz;
     if (this._envFollow === psgCh) this._writeEnvPeriod(hz, this._envBy(psgCh), when);

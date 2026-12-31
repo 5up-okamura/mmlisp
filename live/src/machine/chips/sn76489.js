@@ -53,14 +53,12 @@ export const sn76489 = {
   settle: settlePsg,
   // The IR player's PSG: stateless, so the chip is its own encoder.
   psgEncoder() { return this; },
-  // A (fractional) MIDI note's period by the driver's rule (driver.md §8,
-  // ir/pitch.js psgPeriodOf): the IR preview plays the driver's periods.
-  pitchPeriod(midi) {
+  // A pitch's period — every tone encoder's period(hz, midi), the pitch
+  // given both ways. This chip is the driver's, so it goes by the note: the
+  // driver's integer rule (driver.md §8, ir/pitch.js psgPeriodOf), and the
+  // IR preview plays the driver's periods.
+  period(_hz, midi) {
     return psgPeriodOf(...noteCents(midi), this.clock);
-  },
-  // The tone counter divides the clock by 32 per period step; 1..1023.
-  period(hz) {
-    return Math.max(1, Math.min(1023, Math.round(this.clock / (32 * hz))));
   },
   // Attenuation 0 (loud) .. 15 (silent): latch | ch | r=1 | att.
   att(ch, att) {
