@@ -5,7 +5,7 @@
 import { sampleCurveUnit } from "../../ir/curves.js";
 import { VEL_FINE } from "../../ir/levels.js";
 import { clampForTarget } from "../../ir/words.js";
-import { readConstNumber, curveParamToken, requireCurveFrom, makeEvalCtx, macroStepFramesForEval } from "./curves.js";
+import { readConstNumber, slotRef, curveParamToken, requireCurveFrom, makeEvalCtx, macroStepFramesForEval } from "./curves.js";
 import { pushDiag, atomValue, nodeSrc, describeNodeToken, parseNumberLike } from "./diag.js";
 import { takesMacro, isPitchWord, pcmRejectsPitch, keywordOf, pcmTakesMacro, macroOps, isFractional, symbolsOf } from "./keywords.js";
 import { parseStepToken, isFrameToken, parseLengthToken } from "./length.js";
@@ -522,10 +522,8 @@ export function parseMacroSpec(
     return evalValue(n, env ?? makeEnv(null), {
       ...makeEvalCtx(diagnostics, trackName, nodeSrc(n), null, macroStepFramesForEval(step)),
       vectors: true, // `(+ 12 maj7)`: a step a value, as a written [ … ]
-      // A slot's name, in its FROM_VAL form; an unknown one degrades the
-      // scaled macro to a plain one at export.
       macro: true,
-      resolveSlot: (raw) => (raw === "$time" ? "$time" : raw.slice(1)),
+      resolveSlot: (raw) => slotRef(raw, diagnostics, trackName, nodeSrc(n)), // a slot's name, in its FROM_VAL form
     });
   }
 

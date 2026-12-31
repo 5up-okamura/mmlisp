@@ -490,6 +490,12 @@ async function main() {
       expected: ["W_CURVE_PARAM_CLAMPED", "W_CURVE_PARAM_CLAMPED"],
     },
     {
+      label: "an undeclared $name is said wherever it is written: a word, a curve's end, a macro's curve and its depth",
+      src: "(def-val d 3 0..10) (fm1 :tl1 $nope :tl2 (linear :from 0 :to $nope :len 4) (macro :tl3 (sin :from 0 :to $nope :len 8f)) " +
+        "(macro :tl4 (* (sin :from 0 :to 10 :len 8f) $nope)) :tl1 (linear :from 0 :to $d :len 4) (macro :tl2 (* (sin :from 0 :to 10 :len 8f) $time)) c)",
+      expected: ["E_VAL_UNDEFINED", "E_VAL_UNDEFINED", "E_VAL_UNDEFINED", "E_VAL_UNDEFINED"],
+    },
+    {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +
         "c (echo 2 :pan left) (delay 2 :tl1+ 3 :time 16) c)",

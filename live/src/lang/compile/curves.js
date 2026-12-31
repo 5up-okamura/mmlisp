@@ -182,7 +182,7 @@ export function curveParamToken(node, env, kind, key, head, dynOk, diagnostics, 
     if (exprHasValRef(node)) return runtime();
     const ctx = {
       ...makeEvalCtx(diagnostics ?? [], trackName, src),
-      resolveSlot: (raw) => raw.slice(1), // a let name bound to a `$` expression
+      resolveSlot: (raw) => slotRef(raw, diagnostics, trackName, src), // a let name bound to a `$` expression
     };
     if (kind === "length") {
       const lv = evalLengthValue(node, env, ctx);
@@ -253,8 +253,7 @@ export function parseCurveSpec(
   // it at note-on — a `:len` by the slot's def-val :unit.
   const dyn = {};
   let hasDyn = false;
-  const dynSrc = (v) =>
-    typeof v === "string" && v.startsWith("$") ? v.slice(1) : null;
+  const dynSrc = (v) => slotRef(v, diagnostics, trackName, src ?? nodeSrc(node));
 
   const COMMON_PARAM_KEYS = new Set([":phase", ":rate", ":wait"]);
   const LOOP_WAVE_PARAM_KEYS = new Set([":duty", ":skew"]);
@@ -700,6 +699,24 @@ export function resetDrawStreams(seed = null) {
   drawStreams = new Map();
   scoreSeed = seed;
   seeds = trackSeeds("score");
+}
+
+// The score's def-vals, for every place a `$name` is written (a word's value,
+// a curve's param, a macro's depth): one reader, slotRef.
+let scoreVals = null;
+export function enterScoreVals(vals) {
+  scoreVals = vals;
+}
+// A `$name` as the slot it names (`$time` the built-in clock), an undeclared
+// one said. Null when `raw` is not a `$` reference.
+export function slotRef(raw, diagnostics, trackName, src) {
+  if (typeof raw !== "string" || !raw.startsWith("$")) return null;
+  const name = raw.slice(1);
+  if (name === "time") return "$time";
+  if (!scoreVals?.has(name) && diagnostics)
+    pushDiag(diagnostics, "error", "E_VAL_UNDEFINED",
+      `undefined value: ${raw} (declare with (def-val ${name} …))`, src, trackName);
+  return name; // keep the IR well-formed; a player reads a missing slot as 0
 }
 // A track's body compiles from here: its seeds are the ones curves take.
 export function enterTrackSeeds(trackState, track) {

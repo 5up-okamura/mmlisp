@@ -15,7 +15,7 @@ import { opllRomVoices } from "../machine/chips/ym2413.js";
 import { parse } from "./mmlisp-parser.js";
 import { WAVE } from "../ir/ranges.js";
 import { expandLoops, songTempo, FRAME_HZ_NTSC, FRAME_HZ_PAL } from "../ir/timing.js";
-import { resetDrawStreams, enterScoreSeeds, buildTempoSweep, parseCurveSpec, readConstNumber } from "./compile/curves.js";
+import { resetDrawStreams, enterScoreVals, enterScoreSeeds, buildTempoSweep, parseCurveSpec, readConstNumber } from "./compile/curves.js";
 import { collectDefs, resolveSampleExtends, parseSampleDef, resolveSampleEffects, SE_FORBIDDEN_TARGETS } from "./compile/defs.js";
 import { nodeSrc, atomValue, parseNumberLike, pushDiag } from "./compile/diag.js";
 import { expandRoots, refuseDefCycles } from "./compile/expand.js";
@@ -123,6 +123,7 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
   // The score's seed (def-score :seed), before anything draws: the voices,
   // the waves and the tracks (curves.js).
   resetDrawStreams(fileMeta.seed);
+  enterScoreVals(vals);
   // Fold imported defs in *under* this file's own — imports are
   // overridable defaults (local wins); two imports defining the same name is
   // E_IMPORT_CONFLICT. def-val slots and tracks are not imported (defs only).

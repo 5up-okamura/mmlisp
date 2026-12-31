@@ -500,15 +500,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: Fold into the rule 'a number is a one-step signal', or keep and say why in the doc.
 - Check: language.md:815-817 states it without a reason.
 
-### lang-values 17 — An undefined `$name` is caught only on an inline word [unbuilt]
-
-- Where: live/src/lang/compile/params.js:66-79 (resolveValRef → E_VAL_UNDEFINED) vs macros.js:514, curves.js:176,247-248 (resolveSlot: raw.slice(1), no check)
-- Rule: An undefined `$name` raises E_VAL_UNDEFINED (§8).
-- Exception: Probes compile clean: `(macro :tl1 (* (sin …) $nope))`, `(macro :tl1 (sin :from 0 :to $nope :len 8f))`, `:tl1 (linear :from 0 :to $nope :len 4)`. macros.js:511 comment: 'an unknown one degrades the scaled macro to a plain one at export'.
-- Evidence: Probes on HEAD.
-- Proposal: One owner: every `$` goes through resolveValRef (pass `vals` into parseCurveSpec / parseMacroSpec's ctx).
-- Check: All three probes compile clean; inline `:tl1 $nope` is E_VAL_UNDEFINED. `(* sig $time)` as a macro depth also compiles clean.
-
 ### lang-values 19 — `noise` is the one curve that is also a number [convenience]
 
 - Where: live/src/lang/mmlisp-eval.js:378 (isDraw), 86-87, 403-404, 481, 509, 765, 822, 898

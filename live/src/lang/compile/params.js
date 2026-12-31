@@ -2,7 +2,7 @@
 // expression), a set, a :snap, a :vel sensitivity, an LFO table, a PCM
 // point.
 
-import { parseCurveSpec, makeEvalCtx, compileTimeScalar } from "./curves.js";
+import { parseCurveSpec, makeEvalCtx, compileTimeScalar, slotRef } from "./curves.js";
 import { pushDiag, atomValue, parseNumberLike, nodeSrc } from "./diag.js";
 import { targetDiag, canonicalTarget, symbolsOf, isFractional, opSuffix, keywordOf } from "./keywords.js";
 import { wordOf } from "../../ir/words.js";
@@ -119,7 +119,7 @@ export function writePcmPoint(target, keyword, op, valueNode, trackState, push, 
   const rawVal = atomValue(valueNode);
   if (readsSlot(valueNode, env)) {
     if (!op && rawVal?.startsWith("$"))
-      push("PARAM_FROM_VAL", { target, src: resolveValRef(rawVal, vals, diagnostics, trackName, src) });
+      push("PARAM_FROM_VAL", { target, src: slotRef(rawVal, diagnostics, trackName, src) });
     else
       pushDiag(diagnostics, "error", "E_PARAM_VALUE",
         `${keyword} takes a $slot as the point itself, in milliseconds (${opSuffix(keyword).stem} $x): ` +
@@ -140,25 +140,6 @@ export function writePcmPoint(target, keyword, op, valueNode, trackState, push, 
   push("PARAM_SET", op ? { target, now: { keyword, op, by: v } } : { target, value: v });
 }
 
-// Resolve a `$name` value/operand to a source id: "$time" (built-in) or a
-// declared slot name. Diagnoses unknown names. Returns null if `raw` is not a
-// `$` reference.
-function resolveValRef(raw, vals, diagnostics, trackName, src) {
-  if (typeof raw !== "string" || !raw.startsWith("$")) return null;
-  const name = raw.slice(1);
-  if (name === "time") return "$time";
-  if (vals?.has(name)) return name;
-  pushDiag(
-    diagnostics,
-    "error",
-    "E_VAL_UNDEFINED",
-    `undefined value: ${raw} (declare with (def-val ${name} …))`,
-    src,
-    trackName,
-  );
-  return name; // keep the IR well-formed; player treats a missing slot as 0
-}
-
 // The eval ctx of a value position that lowers a `$` reference: the evaluator
 // keeps it symbolic as a param-opcode chain (mmlisp-eval.js Runtime), `$<param>`
 // naming `target` reads the parameter itself, and a `$name` resolves (and is
@@ -169,7 +150,7 @@ export function valueCtx(target, vals, diagnostics, trackName, src, typedDefs = 
     i16: wordOf(target)?.i16 ? wordOf(target).kw : null, // the word, where a slot's value is a signed 16-bit one
     isSelf: (name) => target != null && (canonicalTarget(":" + name) === target ||
       (vals?.has(name) && `VAL${vals.get(name).slot}` === target)),
-    resolveSlot: (raw) => resolveValRef(raw, vals, diagnostics, trackName, src),
+    resolveSlot: (raw) => slotRef(raw, diagnostics, trackName, src),
   };
 }
 
