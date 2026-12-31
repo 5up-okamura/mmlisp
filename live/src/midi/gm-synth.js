@@ -9,6 +9,7 @@
 // clear (a seek, a stop) drops what is not yet due.
 // ---------------------------------------------------------------------------
 
+import { GM_DRUM_CHANNEL } from "../machine/chips/gm-names.js";
 import { SoundBankLoader, SpessaSynthProcessor, SpessaLog } from "../../vendor/spessasynth.js";
 
 SpessaLog.setLogLevel(false, false, false);
@@ -94,7 +95,7 @@ export class GmSynth {
    * trigger and the piano roll's trace.
    */
   freqs() {
-    return this.keys.map((k, ch) => (k && ch !== 9 ? 440 * 2 ** ((k - 69 + (this.range[ch] * this.wheel[ch]) / 8192) / 12) : 0));
+    return this.keys.map((k, ch) => (k && ch !== GM_DRUM_CHANNEL ? 440 * 2 ** ((k - 69 + (this.range[ch] * this.wheel[ch]) / 8192) / 12) : 0));
   }
 
   /** What is not yet due, dropped. */

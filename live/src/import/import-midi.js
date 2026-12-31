@@ -43,7 +43,7 @@ import { PPQN, RATE, barEnds, emitSong, emitStructured, withPre, dropIdleNones, 
 import { DEFAULT_TARGET, targetProfile } from "../machine/targets.js";
 import { assignEnvelopes } from "./import-shapes.js";
 import { RHYTHM_KIT } from "../machine/chips/rhythm-rom.js";
-import { GM_PROGRAMS, GM_KIT_ROLES } from "../machine/chips/gm-names.js";
+import { GM_PROGRAMS, GM_KIT_ROLES, GM_DRUM_CHANNEL as DRUM_CH } from "../machine/chips/gm-names.js";
 
 // presets/gm, in program order (README.md), the MIDI export's table. The
 // bank's note offsets live on the voices themselves, as `:key` — a key is
@@ -60,7 +60,6 @@ const GM_DRUMS = {
   80: "triangle-mute", 81: "triangle",
   39: "snare", 40: "snare", 52: "crash2", 55: "crash", 70: "cabasa",
 };
-const DRUM_CH = 9;
 const DRUM_KEY = 60; // a PCM note at c4 plays the sample as recorded
 
 // A GM program on the PSG: its family's envelope (presets/envelopes), the

@@ -987,22 +987,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: Code.
 - Proposal: midiPlan returns `secAt` / `tickAt` (its tempoMap, cut at endTick) on the plan; planClock goes.
 
-### outputs 6 — GM level law and the drum channel written in three files [copy]
-
-- Where: live/src/midi/midi-plan.js:69, 86-92;  live/src/midi/midi-output.js:44, 262, 389, 396;  live/src/midi/gm-output.js:20;  live/src/midi/gm-synth.js:97
-- Rule: dB -> a 7-bit level is midi-plan's level7; the drum channel is DRUM_CH.
-- Exception: midi-output's cc7Of repeats level7 (its comment says so) and writes `10 ** (x / 40)` twice more; DRUM_CH = 9 is declared in midi-plan and gm-output and written as a bare 9 in midi-output and gm-synth. velDb / faderDb are dB forms of ir/levels.js velSteps / faderSteps at stepDb 1.
-- Evidence: midi-output.js:43 'as the plan writes it (midi-plan.js level7)'.
-- Proposal: Export level7, a `gain7(v, db)` and DRUM_CH from midi-plan.js (or chips/midi.js); express velDb / faderDb as velSteps(v, 1) / faderSteps(v, 1) so the 2 dB ladders stay ir/levels.js's.
-
-### outputs 7 — A MIDI drum track is told by its part's kind not being 'midi' [convenience]
-
-- Where: live/src/midi/midi-plan.js:694-697;  also 689 and export-vgm.js:356, export-wav.js:256 (`target.sound === "midi"`)
-- Rule: What a channel is comes from its part's declared property.
-- Exception: `drums = c?.part.kind !== "midi"` infers channel 10 from the part being anything else; the three `target.sound === "midi"` tests are a declared property and fine.
-- Evidence: chips/midi.js: midiDrums is kind 'sample' with no channel property; midiChannel's voice is its channel.
-- Proposal: Declare the channel on the part (`midiChannel: (voice) => voice` on midiChannel, `midiChannel: () => 9` on midiDrums) and read it; DRUM_CH then has its owner too.
-
 ### outputs 8 — The voice name 'init-fm' is special-cased by literal [convenience]
 
 - Where: live/src/midi/midi-plan.js:407
@@ -1131,14 +1115,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Exception: The number is typed as 32512 in the port and the VGM import with the same fit formula `(BLOB_MAX - 16) * hz / engineHz`; the single- or multi-bank image is chosen by the same ternary in three places.
 - Evidence: The limit itself is the driver's bank window (pcm.md, pcm-model.js:332) and stays; only its copies are in question. score-port.js:848-853 says it repeats import-vgm's cut.
 - Proposal: Keep the limit. Export it and one `fitFrames(hz, voices)` plus `engineImageFor(bank, voices, frameHz)` from driver/ (pcm-model.js or mmb.js); port/ and import/ are above driver/ and can import them.
-
-### outputs 27 — Level arithmetic by hand in score-port [copy]
-
-- Where: live/src/port/score-port.js:522
-- Rule: :vel and :vol as dB are ir/levels.js (VEL_DB_PER_STEP, VOL_STEP_DB, VOL_UNITY).
-- Exception: `(Math.min(31, vol) - 31) * VEL_DB_PER_STEP` uses the velocity's step and a literal 31 for the fader (both 2 dB today, so the value is right by coincidence).
-- Evidence: ir/levels.js:64-65.
-- Proposal: Use the same faderDb / velDb helper proposed for midi-plan (ir/levels.js at stepDb 1).
 
 ### outputs 28 — The completion's keyword and mode lists are hand-kept [copy]
 

@@ -52,7 +52,8 @@ import { snapNote } from "../ir/ranges.js";
 import { clampForTarget } from "../ir/words.js";
 import { trackFlow, tempoMap, PPQN, FRAME_HZ_NTSC } from "../ir/timing.js";
 import { sampleCurveUnit } from "../ir/curves.js";
-import { VEL_DB_PER_STEP, VOL_STEP_DB, VOL_UNITY } from "../ir/levels.js";
+import { VOL_UNITY, velDb, faderDb } from "../ir/levels.js";
+import { GM_DRUM_CHANNEL as DRUM_CH } from "../machine/chips/gm-names.js";
 import { compileMMLisp } from "../lang/mmlisp2ir.js";
 
 /**
@@ -67,7 +68,6 @@ export function compileForMidi(src, name, options = {}) {
 }
 
 export { PPQN };
-const DRUM_CH = 9;
 const BEND_RANGES = [2, 12, 24];
 // Tracks that loop are written out to a common length, the LCM of their loops;
 // past this many bars the longest loop's length stands (said in `notes`).
@@ -84,10 +84,11 @@ const STRUCTURE = new Set(["NOTE_ON", "PCM_NOTE_ON", "PCM_NOTE_OFF", "REST", "TI
 const PARAM_CMDS = new Set(["PARAM_SET", "PARAM_ADD", "PARAM_MUL", "PARAM_FROM_VAL", "PARAM_SWEEP", "PARAM_SWEEP_STOP"]);
 
 // ── Levels ─────────────────────────────────────────────────────────────
-const velDb = (v) => (Math.max(0, Math.min(15, v)) - 15) * VEL_DB_PER_STEP;
-export const faderDb = (v) => (v <= 0 ? -Infinity : (Math.min(VOL_UNITY, v) - VOL_UNITY) * VOL_STEP_DB);
+export { faderDb };
 // dB → a 7-bit level, as GM reads one: gain ∝ (value / 127)².
-const level7 = (db) => (db === -Infinity ? 0 : Math.max(0, Math.min(127, Math.round(127 * 10 ** (db / 40)))));
+export const level7 = (db) => (db === -Infinity ? 0 : Math.max(0, Math.min(127, Math.round(127 * 10 ** (db / 40)))));
+// A 7-bit level `v` moved by `db` on the same law (a note's velocity: 1 at least).
+export const gain7 = (v, db) => Math.max(1, Math.min(127, Math.round(v * 10 ** (db / 40))));
 // A key's velocity for a :vel 0–15 (never 0, which would be a key's off).
 export const velocity7 = (vel) => Math.max(1, level7(velDb(vel)));
 const pan7 = (p) => Math.max(0, Math.min(127, Math.round(p < 0 ? 64 + p * 64 : 64 + p * 63)));
@@ -734,8 +735,8 @@ export function midiPlan(ir, { vals: given = {} } = {}) {
     if (!hasNotes) return null;
     if (midiTarget) {
       const c = target.channels[songTracks[i].scoreChannel ?? songTracks[i].channel];
-      const drums = c?.part.kind !== "midi";
-      return { i, events, drums, port: 0, channel: drums ? DRUM_CH : c.voice };
+      const channel = c.part.midiChannel(c.voice);
+      return { i, events, drums: channel === DRUM_CH, port: 0, channel };
     }
     const drums = kit(events);
     const slot = drums ? null : melodic++;

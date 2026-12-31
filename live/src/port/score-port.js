@@ -49,7 +49,7 @@ import { pitchToMidi } from "../ir/pitch.js";
 import { trackFlow } from "../ir/timing.js";
 import { bankedEngineImage } from "../driver/engine-banked-images.js";
 import { PCM_BANK_DATA } from "../driver/pcm-model.js";
-import { VEL_DB_PER_STEP } from "../ir/levels.js";
+import { velDb, faderSteps } from "../ir/levels.js";
 import { isSongWord } from "../ir/words.js";
 import { waveformOf, carrierOctave, carrierMultiple, soundOf, FM_ROLE_SOUND, opnAs2op, ROLES, ROM_OF_WAVE, voiceTable, onOpll, romOn4op, romForRole, roleOf, opllDefAs4op, FM_ROLES_SET, OPLL_VIB_FMS, OPLL_AM_AMS, OPLL_LFO_RATE } from "./voice-port.js";
 
@@ -566,7 +566,7 @@ function planRows(s, from, to, loopOf = () => null) {
         if (e.cmd !== "NOTE_ON") continue;
         r.keys.push(pitchToMidi(e.args.pitch));
         r.lens.push(e.args.length ?? 0);
-        r.levels.push(((e.args.vel ?? 15) - 15) * VEL_DB_PER_STEP + (Math.min(31, vol) - 31) * VEL_DB_PER_STEP);
+        r.levels.push(velDb(e.args.vel ?? 15) - faderSteps(vol, 1)); // (dB; a fader at 0 on its ladder, not its mute)
       }
     }
     // `sounds`: the ticks its notes take (as written, a loop's body once) —

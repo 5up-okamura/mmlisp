@@ -8,6 +8,9 @@
 // ---------------------------------------------------------------------------
 
 /** The GM programs, in order: the gm preset set's voices (presets/gm). */
+// The channel a GM instrument plays its drum kit on: channel 10 (0-based 9).
+export const GM_DRUM_CHANNEL = 9;
+
 export const GM_PROGRAMS = [
   "gm-piano", "gm-piano-bright", "gm-piano-e-grand", "gm-honkytonk", "gm-ep1", "gm-ep2", "gm-harpsi", "gm-clav",
   "gm-celesta", "gm-glock", "gm-musicbox", "gm-vibes", "gm-marimba", "gm-xylo", "gm-tubular", "gm-dulcimer",

@@ -87,6 +87,11 @@ export function faderSteps(v, stepDb) {
   return ((VOL_UNITY - x) * VOL_STEP_DB) / stepDb;
 }
 
+// The same two ladders as dB: a velocity's (0 at vel 15) and a fader's (0 at
+// VOL_UNITY; -Infinity at 0, its hard mute).
+export const velDb = (vel) => -velSteps(vel, 1);
+export const faderDb = (v) => (v <= 0 ? -Infinity : -faderSteps(v, 1));
+
 /**
  * The one level composition (language.md §6), for a part whose `level` is a
  * dB ladder (chips/parts.js): vel scaled by `k` sixteenths, plus each fader,

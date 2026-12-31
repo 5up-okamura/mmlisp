@@ -14,10 +14,11 @@
 // quantum it falls in runs late.
 // ---------------------------------------------------------------------------
 
+import { GM_DRUM_CHANNEL as DRUM_CH } from "../machine/chips/gm-names.js";
+
 /** The bundled bank: FluidR3Mono GM (MIT), 22.5 MiB. */
 export const GM_BANK_URL = new URL("../../soundfonts/FluidR3Mono_GM.sf3", import.meta.url).href;
 const WORKLET_URL = new URL("./gm-worklet.js", import.meta.url).href;
-const DRUM_CH = 9;
 
 /**
  * The reverb's level when none is chosen (MMLisp > MIDI > GM Reverb, a

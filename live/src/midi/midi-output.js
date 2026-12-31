@@ -38,10 +38,9 @@
 // (tools: check:midi-out).
 // ---------------------------------------------------------------------------
 
-import { RPN_BEND, midiPlan, faderDb, velocity7, compileForMidi } from "./midi-plan.js";
+import { RPN_BEND, midiPlan, faderDb, velocity7, level7, gain7, compileForMidi } from "./midi-plan.js";
+import { GM_DRUM_CHANNEL } from "../machine/chips/gm-names.js";
 
-// CC7 for a level in dB, as the plan writes it (midi-plan.js level7).
-const cc7Of = (db) => (db === -Infinity ? 0 : Math.max(0, Math.min(127, Math.round(127 * 10 ** (db / 40)))));
 
 export const midiOutSupported = typeof navigator !== "undefined"
   && typeof navigator.requestMIDIAccess === "function";
@@ -237,7 +236,7 @@ export class MidiOutRun {
       const lv = this.levelOf?.(t.trackIndex) ?? null;
       const db = lv ? faderDb(lv.vol) + faderDb(lv.master) : 0;
       const delta = lv && t.drums ? db - faderDb(lv.scoreVol) - faderDb(lv.scoreMaster) : 0;
-      const cc7 = lv && !t.drums ? cc7Of(db) : null;
+      const cc7 = lv && !t.drums ? level7(db) : null;
       if (cc7 != null && st.cc7 !== cc7) this.send([0xb0 | t.channel, 7, cc7], this.perfAt(now));
       // The score's back: its CC7 as the plan last had it, which may have
       // gone out as the panel's.
@@ -259,7 +258,7 @@ export class MidiOutRun {
         let bytes = e.bytes;
         if (isOn(bytes)) {
           if (!audible) return;
-          if (delta) bytes = [bytes[0], bytes[1], Math.max(1, Math.min(127, Math.round(bytes[2] * 10 ** (delta / 40))))];
+          if (delta) bytes = [bytes[0], bytes[1], gain7(bytes[2], delta)];
           st.active.set(keyOf(bytes), { bytes, at, off: Infinity });
         } else if (isOff(e.bytes)) {
           const a = st.active.get(keyOf(e.bytes));
@@ -386,14 +385,14 @@ export class MidiOutRun {
   keyOn(ir, channel, note, vel, now, level = null, program = null) {
     const at = this.perfAt(now);
     const db = level ? faderDb(level.vol) + faderDb(level.master) : 0;
-    const drums = channel === 9;
+    const drums = channel === GM_DRUM_CHANNEL;
     if (!this.running) {
       for (const b of channelOpening(this.plans.get(ir), channel)) this.send(b, at);
-      if (level && !drums) this.send([0xb0 | channel, 7, cc7Of(db)], at);
+      if (level && !drums) this.send([0xb0 | channel, 7, level7(db)], at);
     }
     if (program != null && !drums) this.send([0xc0 | channel, program], at);
     const v = velocity7(vel ?? 15);
-    this.send([0x90 | channel, note, drums && level && !this.running ? Math.max(1, Math.round(v * 10 ** (db / 40))) : v], at);
+    this.send([0x90 | channel, note, drums && level && !this.running ? gain7(v, db) : v], at);
   }
 
   keyOff(channel, note, now) {

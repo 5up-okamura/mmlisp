@@ -4,7 +4,7 @@
 // (midi-plan.js) and, while Live plays, to a MIDI output (midi-output.js).
 // The IR player runs its clock and writes nothing (its `none` core).
 import { words } from "./parts.js";
-import { GM_KIT_ROLES, GM_PROGRAMS, NAMED_VOICES, programOf } from "./gm-names.js";
+import { GM_DRUM_CHANNEL, GM_KIT_ROLES, GM_PROGRAMS, NAMED_VOICES, programOf } from "./gm-names.js";
 
 // A channel's controllers, CC0–CC127 (`:cc74`), each a value 0–127 a write,
 // a macro or a sweep moves; its channel pressure; its program and bank, and
@@ -23,6 +23,8 @@ export const midiChannel = {
   name: "midi",
   label: "MIDI channel",
   kind: "midi",
+  // The MIDI channel a voice of the part plays on: its own.
+  midiChannel: (voice) => voice,
   // Velocity is the language's :vel, its 2 dB steps read as a GM level.
   level: { scale: "linear", steps: 128 },
   words: words(CC, "PRESSURE", "PROG", "BANK", "BEND_RANGE", "PAN"),
@@ -39,6 +41,8 @@ export const midiDrums = {
   name: "midi-drums",
   label: "MIDI drums",
   kind: "sample",
+  // Every track of the drums is channel 10.
+  midiChannel: () => GM_DRUM_CHANNEL,
   // Each hit's velocity; the track's faders go into it.
   level: { scale: "linear", steps: 128 },
   // No :pan: the eight tracks share channel 10 and its one CC10 (a GM kit
