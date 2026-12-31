@@ -916,14 +916,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: midi-plan.js:612 cites 'ir-player captureRegisterLog' as the rule it repeats.
 - Proposal: One `songLoop(tracks)` in ir/timing.js beside trackFlow returning { loopStartTick, periodTicks } and the one cap; the capture keeps only its measuring of the period in seconds. The cap's value (bars or seconds) is the user's to pick.
 
-### outputs 5 — The plan's tempo map is rebuilt from its own MIDI bytes [copy]
-
-- Where: live/src/render/gm-render.js:30-53 (planClock)
-- Rule: The tempo at a tick is ir/timing.js tempoMap; midiPlan already holds it (midi-plan.js:630).
-- Exception: midiPlan returns only the conductor's meta bytes, so gm-render decodes 0xFF 0x51 back into seconds-per-tick and rebuilds secAt / tickAt (microsecond-rounded).
-- Evidence: Code.
-- Proposal: midiPlan returns `secAt` / `tickAt` (its tempoMap, cut at endTick) on the plan; planClock goes.
-
 ### outputs 8 — The voice name 'init-fm' is special-cased by literal [convenience]
 
 - Where: live/src/midi/midi-plan.js:407

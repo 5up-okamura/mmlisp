@@ -22,36 +22,6 @@ const TAIL_MAX_SEC = 8; // a one-shot's release, at most
 const TAIL_FLOOR = 1e-4; // −80 dB: where the release ends
 
 /**
- * The plan's clock: seconds at a tick, and the tick at a second, on its
- * tempo map (the conductor's set tempos, 96 ticks a quarter).
- */
-export function planClock(plan) {
-  const tempos = (plan.conductor ?? [])
-    .filter((e) => e.bytes[0] === 0xff && e.bytes[1] === 0x51)
-    .map((e) => [e.tick, ((e.bytes[3] << 16) | (e.bytes[4] << 8) | e.bytes[5]) / 1e6 / plan.ppqn])
-    .sort((a, b) => a[0] - b[0]);
-  // [tick, sec, seconds a tick] from each change; 120 BPM before the first.
-  const segs = [[0, 0, 0.5 / plan.ppqn]];
-  for (const [tick, spt] of tempos) {
-    const last = segs.at(-1);
-    const sec = last[1] + (tick - last[0]) * last[2];
-    if (tick === last[0]) segs[segs.length - 1] = [tick, last[1], spt];
-    else segs.push([tick, sec, spt]);
-  }
-  const secAt = (tick) => {
-    let s = segs[0];
-    for (const x of segs) if (x[0] <= tick) s = x; else break;
-    return s[1] + (tick - s[0]) * s[2];
-  };
-  const tickAt = (sec) => {
-    let s = segs[0];
-    for (const x of segs) if (x[1] <= sec) s = x; else break;
-    return s[0] + (sec - s[1]) / s[2];
-  };
-  return { secAt, tickAt };
-}
-
-/**
  * The stereo float buffers of `player`'s score on `bank` (a SoundFont's
  * bytes, kept for the render), as renderWavSamples returns them.
  */
@@ -59,7 +29,7 @@ export async function renderGmSamples(player, { bank, reverb = GM_REVERB_DEFAULT
   const ir = player.loadedIr();
   if (!ir) throw new Error("No IR loaded");
   const plan = midiPlan(ir);
-  const { secAt, tickAt } = planClock(plan);
+  const { secAt, tickAt } = plan; // the score's tempo map (ir/timing.js)
   const looping = plan.loopStart != null;
   const endSec = secAt(plan.endTick);
   const loopSec = looping ? secAt(plan.loopStart) : null;
