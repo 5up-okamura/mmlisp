@@ -82,30 +82,7 @@ export function resolveTempoSteps(tracks, frameHz, diagnostics) {
   }
 }
 
-export function warnSongWrites(tracks, diagnostics, frameHz) {
-  const { bpmAt } = songTempo(tracks, frameHz);
-  const ticksOf = (ev, t) => {
-    const n = Number(ev.args?.frames ?? 1);
-    return ev.args?.lenFrames ? (n * bpmAt(ev.tick, t) * PPQN) / (60 * frameHz) : n;
-  };
-  // A channel runs two sweeps at once; a third evicts one (driver.md §4).
-  for (const t of tracks) {
-    const live = new Map(); // target → end tick
-    for (const ev of t.events) {
-      const target = ev.args?.target;
-      if (!target || isSongWord(target)) continue;
-      if (ev.cmd === "PARAM_SET" || ev.cmd === "PARAM_SWEEP_STOP") live.delete(target);
-      if (ev.cmd !== "PARAM_SWEEP") continue;
-      for (const [k, end] of live) if (end <= ev.tick) live.delete(k);
-      if (!live.has(target) && live.size >= 2) {
-        pushDiag(diagnostics, "warning", "W_SWEEP_SLOTS",
-          `a third sweep at once on ${t.scoreChannel} (${[...live.keys(), target].join(", ")}): the channel runs two, so one is cut off`,
-          ev.src, t.scoreChannel);
-        break;
-      }
-      live.set(target, ev.args?.loop ? Infinity : ev.tick + ticksOf(ev, t));
-    }
-  }
+export function warnSongWrites(tracks, diagnostics) {
   // Two channels writing one song-wide value on one tick, differently: the
   // later track wins. The same write twice (each part of a song setting the
   // song's LFO) races nothing.

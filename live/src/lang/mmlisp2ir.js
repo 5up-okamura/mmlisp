@@ -815,7 +815,7 @@ function compileScore(src, filename, options, frameHz, tempoAt) {
     if (!options.voiceStamps) for (const ev of t.events) { delete ev._voice; delete ev._voiceSet; }
   });
   resolveTempoSteps(tracks, frameHz, diagnostics);
-  warnSongWrites(tracks.filter((t) => !t.se), diagnostics, frameHz);
+  warnSongWrites(tracks.filter((t) => !t.se), diagnostics);
   warnSharedChannels(tracks.filter((t) => !t.se), target, diagnostics);
 
   for (const track of tracks) convertCountedJumps(track);

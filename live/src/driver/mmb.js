@@ -74,6 +74,10 @@ export const CONTROL_STACK = 4;
 // MML_MACRO_BINDS).
 export const MACRO_BINDS = 8;
 
+// The sweeps a channel runs at once (mmlispseq.h: a bank of two); a song-wide
+// word's sweep has a slot of its own.
+export const SWEEP_SLOTS = 2;
+
 // The entries a table indexed by one stream byte holds: voices, macros, samples.
 export const TABLE_ENTRIES = 256;
 

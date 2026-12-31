@@ -55,13 +55,14 @@ import {
   VAL_SLOTS,
   CONTROL_STACK,
   MACRO_BINDS,
+  SWEEP_SLOTS,
   TABLE_ENTRIES,
 } from "./mmb.js";
 import { pitchToMidi, YM2612_MASTER_CLOCK } from "../ir/pitch.js";
 import { LOOP_COUNT_MAX } from "../ir/ranges.js";
-import { clampForTarget } from "../ir/words.js";
+import { clampForTarget, isSongWord } from "../ir/words.js";
 import { sampleCurveUnit } from "../ir/curves.js";
-import { FRAME_HZ_NTSC, FRAME_HZ_PAL, songTempo, tempoMap } from "../ir/timing.js";
+import { FRAME_HZ_NTSC, FRAME_HZ_PAL, PPQN, songTempo, tempoMap } from "../ir/timing.js";
 import { VEL_FINE, VEL_FINE_MAX } from "../ir/levels.js";
 
 // The PCM point targets (:loop-* and :pcm-*), and the largest byte offset one
@@ -819,6 +820,25 @@ export function encodeMmb(ir, opts = {}) {
     const hoisted = new Set(); // voice emit indices already written before a marker
     const repeated = voiceRepeats.get(trackSeq) ?? null; // voice emit indices to drop
     const label = track.scoreChannel ?? track.channel ?? String(track.id);
+    // A channel runs two sweeps at once; a third evicts one (driver.md §4.3).
+    // Its length in ticks is at the tempo where it starts, as the driver's is.
+    const sweeping = new Map(); // target → end tick
+    for (const ev of track.events ?? []) {
+      const target = ev.args?.target;
+      if (!target || isSongWord(target)) continue;
+      if (ev.cmd === "PARAM_SET" || ev.cmd === "PARAM_SWEEP_STOP") sweeping.delete(target);
+      if (ev.cmd !== "PARAM_SWEEP") continue;
+      for (const [k, end] of sweeping) if (end <= ev.tick) sweeping.delete(k);
+      if (!sweeping.has(target) && sweeping.size >= SWEEP_SLOTS) {
+        diag("warning", "W_MMB_SWEEP_SLOTS",
+          `a third sweep at once (${[...sweeping.keys(), target].join(", ")}) at bar ${Math.floor(ev.tick / (PPQN * 4)) + 1}: the driver runs ${SWEEP_SLOTS} a channel, so one is cut off`,
+          label);
+        break;
+      }
+      const n = Number(ev.args?.frames ?? 1);
+      sweeping.set(target, ev.args?.loop ? Infinity
+        : ev.tick + (ev.args?.lenFrames ? (n * trackBpmAt(ev.tick) * PPQN) / (60 * frameHz) : n));
+    }
     const channelId = resolveChannelId(track.scoreChannel ?? track.channel);
     if (channelId === null) {
       diag(

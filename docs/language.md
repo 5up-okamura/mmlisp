@@ -474,9 +474,10 @@ that thing:
 `:env none` is no envelope (§19), `:snap none` no snap (§5.3), `:shuffle
 none` the straight grid (§5.2), `:csm-rate none` the timer stopped (§15).
 
-A channel runs **two sweeps at once** (a glide and a fade, say); a third
-started while two still run cuts one off, which is flagged `W_SWEEP_SLOTS`. A
-song-wide value's sweep (§5) is not the channel's and does not count.
+A channel runs as many sweeps at once as are written. On MMLispDRV it runs
+**two** (a glide and a fade, say): a third started while two still run cuts
+one off, which the MMB export says (`W_MMB_SWEEP_SLOTS`). A song-wide value's
+sweep (§5) is not the channel's and does not count.
 
 The value is read the same way in every row: a literal, a `let` name, an
 expression (§7.1), a curve, or anything carrying a `$` reference. An operator

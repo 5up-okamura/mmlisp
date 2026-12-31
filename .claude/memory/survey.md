@@ -205,7 +205,7 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: language.md 2196-2210. The driver has 2 sweeps per channel (layers.js:57, driver.md §4) and no mechanism dedicated to glide. language-open.md "(glide …) stays a form" "The driver gains no evaluator".
 - Proposal: Keep.
 
-### lang-forms 31 — W_SWEEP_SLOTS, W_SONG_WRITE_RACE, the omission of PCM_NOTE_OFF [driver-load]
+### lang-forms 31 — W_MMB_SWEEP_SLOTS, W_SONG_WRITE_RACE, the omission of PCM_NOTE_OFF [driver-load]
 
 - Where: live/src/lang/compile/layers.js:51-91, live/src/lang/compile/notes.js:719-731
 - Rule: —
@@ -879,17 +879,9 @@ Not read at all: docs/pcm-multibank.md, docs/ir.md, .claude/memory/targets.md, e
 Not tested:
 - Whether the 8-second PCM point cap in ir/ranges.js cuts samples on other machines.
 
-Two findings (W_SWEEP_SLOTS, E_DEFVAL_COUNT) sit in lang/ and are reported here only as the place a driver limit is checked; lang/voice-hoist.js (the compile-time voice move, ruled in driver-decisions.md) was not surveyed.
+lang/voice-hoist.js (the compile-time voice move, ruled in driver-decisions.md) was not surveyed.
 
 Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
-
-### driver 8 — The two-sweeps limit is said by the compiler, on every target [history]
-
-- Where: live/src/lang/compile/layers.js:51-73 (W_SWEEP_SLOTS), called at live/src/lang/mmlisp2ir.js:779;  live/src/driver/drv-player.js:2040-2045
-- Rule: A limit of the driver is said at export; the preview and the other machines play as written (ruling: loop count 255 — language-open.md, Flow).
-- Exception: A third concurrent sweep on a channel warns at compile ('the channel runs two, so one is cut off') on any target. The preview has no slot cap, so it is not cut there.
-- Evidence: `(def-score :target pc88) (fm1 :tl1 (linear …) :tl2 (linear …) :tl3 (linear …) c1)` gives W_SWEEP_SLOTS; no sweep-slot cap exists under live/src/player/. The limit itself is the driver's state (driver.md §4.3, 2 slots a channel).
-- Proposal: Keep the limit (driver-load). Move the warning into encodeMmb as W_MMB_SWEEP_SLOTS so it is one place and md-only. lang/ is outside this area — confirm with its survey.
 
 ### driver 10 — 255 macro steps: a curve is cut, a vector or stages macro is dropped [unclear]
 

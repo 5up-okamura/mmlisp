@@ -195,6 +195,13 @@ try {
   ];
   for (const [src, want] of held)
     if (codes(src) !== want) throw new Error(`the export says "${codes(src)}", not "${want}", of ${src.slice(0, 60)}`);
+  // The two sweeps a channel runs are the driver's too: said by the export,
+  // a warning (the file is written), and by no compile on any machine.
+  const three = `(fm1 ${[1, 2, 3].map((n) => `:tl${n} (linear :from 10 :to 20 :len 1)`).join(" ")} c1)`;
+  for (const head of ["", "(def-score :target pc88) "])
+    if (compileMMLisp(head + three, "loops.mmlisp", {}).diagnostics.length) throw new Error("the compiler says a third sweep the preview runs");
+  const swept = encodeMmb(compileMMLisp(three, "loops.mmlisp", {}).ir).diagnostics.map((d) => d.code).join();
+  if (swept !== "W_MMB_SWEEP_SLOTS") throw new Error(`the export says "${swept}" of a third sweep at once`);
 } catch (e) {
   failed++;
   console.error(`FAIL an export error is no file: ${e.message}`);
