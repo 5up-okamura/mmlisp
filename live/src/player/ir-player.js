@@ -854,19 +854,17 @@ export class IRPlayer {
     const ctx = this._audioContext;
     if (!ctx) return;
     const when = ctx.currentTime;
-    // FM: an inaudible channel — unless another audible track shares it
-    // (FM3 operator mode routes several tracks through channel 3's 0x28).
+    // Each inaudible track's voice (its route's site) — an FM channel unless
+    // another audible track shares it (FM3 operator mode routes several
+    // tracks through channel 3's 0x28), where an operator's track silences
+    // its operator alone.
     const audibleFm = new Set();
     for (const [ti, ch] of this._lanesOf("fm")) if (this._isTrackAudible(ti)) audibleFm.add(ch);
-    for (const [ti, ch] of this._lanesOf("fm")) if (!this._isTrackAudible(ti) && !audibleFm.has(ch)) this._silence(`fm:${ch}`, when);
-    // An FM3 operator track that went silent while channel 3 still sounds
-    // for another: its operator alone.
-    this._ir?.tracks?.forEach((t, ti) => {
-      const op = /^fm3-([1-4])$/.exec(t.scoreChannel ?? "")?.[1];
-      if (op && !this._isTrackAudible(ti)) this._silence(`fm3op:${op}`, when);
-    });
-    for (const [ti, psgCh] of this._lanesOf("psg")) if (!this._isTrackAudible(ti)) this._silence(`psg:${psgCh}`, when);
-    for (const [ti, voice] of this._lanesOf("sample", "dac")) if (!this._isTrackAudible(ti)) this._silence(`pcm:${voice}`, when);
+    for (const [ti, r] of this._routes) {
+      if (this._isTrackAudible(ti)) continue;
+      if (r.core === "fm" && !audibleFm.has(r.lane)) this._silence(`fm:${r.lane}`, when);
+      if (r.core !== "fm" || r.op) this._silence(r.site, when);
+    }
     // CSM: Timer A keys CH3, so muting the CSM voice holds the timer instead.
     if (this._reg27 & 0x80) this._writeReg27(when);
     // A chip's sample voice: its strip or the track whose hit sounds on it.
@@ -1177,11 +1175,22 @@ export class IRPlayer {
   // voice is summed to fm6's DAC, which mutes fm6 only while the DAC is on —
   // so it never reaches the FM key-off path. A PSG core track's lane is its
   // tone lane (targets.js toneLaneOf).
+  // The route says once where the track's voice is, as every word and the
+  // panel find it (VOICE_KINDS, by a site's prefix):
+  //   op       CH3's operator an fm3-N track plays (the channel table's), or 0
+  //   site     its level's and its pitch's: an FM channel's, an fm3 operator's
+  //            own (driver.md §13.4), a lane's, a Mega Drive PCM voice's (the
+  //            part that claims an FM channel), a chip's sample track's (its
+  //            hits follow it), a MIDI channel's
+  //   panSite  its :pan's: its own — a part that claims an FM channel has that
+  //            channel's (the Mega Drive's PCM is one stream on fm6's DAC) —
+  //            null for a MIDI channel (the output's)
   _assignChannel(trackIndex, track) {
     const c = this._target.channels[track?.channel];
     if (!c) {
       // A track with no channel name: an FM channel by its index, capped.
-      this._routes.set(trackIndex, { core: "fm", part: null, lane: Math.min(trackIndex, this._fmEnc.channels - 1) });
+      const lane = Math.min(trackIndex, this._fmEnc.channels - 1);
+      this._routes.set(trackIndex, { core: "fm", part: null, lane, op: 0, site: `fm:${lane}`, panSite: `fm:${lane}` });
       return;
     }
     const core = CORE_OF_KIND[c.part.kind];
@@ -1189,7 +1198,13 @@ export class IRPlayer {
     if (core === "sample" && !SAMPLE_VOICES[c.part.name])
       throw new Error(`the IR player cannot play ${track.channel} yet (${c.part.label})`);
     const lane = core === "psg" ? toneLaneOf(c) : c.voice;
-    this._routes.set(trackIndex, { core, part: c.part, lane });
+    const op = core === "fm" ? this._target.channels[track.scoreChannel]?.op ?? 0 : 0;
+    const claims = c.part.claims;
+    const own = core === "fm" ? `fm:${lane}` : core === "psg" ? `psg:${lane}` : `strk:${trackIndex}`;
+    const site = this._target.name === "midi" || core === "none" ? `mtrk:${trackIndex}`
+      : op ? `fm3op:${op}` : claims ? `pcm:${lane}` : own;
+    const panSite = core === "none" ? null : claims ? `${claims.kind}:${claims.voice}` : own;
+    this._routes.set(trackIndex, { core, part: c.part, lane, op, site, panSite });
   }
 
   // [trackIndex, lane] of every track the `core` plays (a sample core's: of
@@ -1645,28 +1660,20 @@ export class IRPlayer {
 
     return this._ir.tracks.map((track, ti) => {
       const route = this._routes.get(ti);
-      // fm3-1..4: the FM3 operator this track drives (0 = not an operator
-      // track). Its :pitch, glide and pitch macros bend that operator alone.
-      const fm3Op = Number(/^fm3-([1-4])$/.exec(track.scoreChannel ?? "")?.[1] ?? 0);
-      // Every event carries its track's route, and its lane as _chIndex (the
-      // FM channel; a sample voice, which the worklet keys loop-voice
-      // replacement on) or _psgCh.
-      const isPsg = route.core === "psg";
+      // Every event carries its track's route (its lane, its sites).
       // The events in the order they play, and the track's loop (trackFlow).
       const flow = trackFlow(track.events);
       const events = flow.events.map((ev) => ({
         ...ev,
         _route: route,
-        _chIndex: isPsg ? 0 : route.lane,
         _trackIndex: ti,
-        _psgCh: isPsg ? route.lane : null,
       }));
       const loopHead = flow.loop ? events[flow.loop.startIndex] : null;
       // Where the track's time is not a note's, a rest's or a tie's (a
       // layered `:prio` track's gaps), a rest — as the driver's stream has
       // one there (export-mmb.js syncClock) — and the track's end, where a
       // full gate's key-off is resolved if it does not loop (END_OF_TRACK).
-      const own = { _route: route, _chIndex: isPsg ? 0 : route.lane, _trackIndex: ti, _psgCh: isPsg ? route.lane : null };
+      const own = { _route: route, _trackIndex: ti };
       let clock = 0;
       for (let i = 0; i < events.length; i++) {
         const e = events[i];
@@ -1713,7 +1720,6 @@ export class IRPlayer {
         loopCount: 0,
         startAudioTime: 0,
         route,
-        fm3Op,
       };
     });
   }
@@ -2193,7 +2199,7 @@ export class IRPlayer {
     }
     if (core === "none") return; // a MIDI channel's: its sound is the MIDI output's
     if (core !== "fm" && LFO_TARGETS.has(ev.args?.target) && /^PARAM_/.test(ev.cmd))
-      ev = { ...ev, _route: FM_LFO_ROUTE, _chIndex: 0 };
+      ev = { ...ev, _route: FM_LFO_ROUTE };
 
     // The PSG core.
     if (ev._route.core === "psg") {
@@ -2201,25 +2207,20 @@ export class IRPlayer {
       return;
     }
 
-    // The sample core, by the track's part (SAMPLE_VOICES). A sample
-    // track's _chIndex is its voice, which collides with FM channel indices —
-    // its PARAM_SETs must NOT fall through to the FM path (they would corrupt
-    // FM ch 1-3's TL).
+    // The sample core, by the track's part (SAMPLE_VOICES).
     if (ev._route.core === "sample") {
       this[SAMPLE_VOICES[ev._route.part.name].event](ev, when);
       return;
     }
 
-    const ch = ev._chIndex ?? 0;
+    const ch = ev._route.lane;
 
     switch (ev.cmd) {
       case "NOTE_ON": {
         // The note's path is every voice's (_playNote); an fm3 operator's
         // level and pitch are its own (driver.md §13.4), its note set by its
         // FM3_OP_PITCH.
-        const fm3Op = Number(ev.args?.fm3Op);
-        const op = ch === 2 && Number.isInteger(fm3Op) && fm3Op >= 1 && fm3Op <= 4 ? fm3Op : 0;
-        const site = op ? `fm3op:${op}` : `fm:${ch}`;
+        const { op, site } = ev._route;
         this._playNote(ev, when, { level: site, pitch: site, pitchOn: !op, key: (n) => this._fmNoteKey(ev, when, ch, op, n) });
         break;
       }
@@ -2334,7 +2335,7 @@ export class IRPlayer {
 
   // The FM3 operator an event's track drives (0 = not an operator track).
   _fm3OpOf(ev) {
-    return ev?._trackIndex != null ? (this._tracks[ev._trackIndex]?.fm3Op ?? 0) : 0;
+    return ev?._route?.op ?? 0;
   }
 
   // Read a target's current stored value from chRegs (the shadow register file)
@@ -2467,10 +2468,7 @@ export class IRPlayer {
   // (the score's _masterVol, or the panel's hand over it, _handMaster): each
   // FM channel, each keyed tone lane, the PCM voices.
   _recomposeLevels(when) {
-    for (let ci = 0; ci < this._fmEnc.channels; ci++) {
-      if (ci === 2 && this._fm3Ops) this._recomposeFm3Ops(when);
-      else this._writeFmLevel(ci, when);
-    }
+    for (let ci = 0; ci < this._fmEnc.channels; ci++) this._lvWrite(`fm:${ci}`, when, "master");
     // (A lane the level has silenced stays so until its note's own level
     // moves: the driver re-applies the master to sounding lanes.)
     for (let lane = 0; lane < PSG_LANES; lane++) if (this._psgSounding[lane]) this._psgRecompose(lane, when);
@@ -3013,7 +3011,7 @@ export class IRPlayer {
   }
 
   _dispatchPsgEvent(ev, when) {
-    const psgCh = ev._psgCh ?? 0;
+    const psgCh = ev._route.lane;
 
     switch (ev.cmd) {
       case "NOTE_ON": {
@@ -3365,7 +3363,7 @@ export class IRPlayer {
     // Globals, matching the driver's boot patch (driver.md §5.4).
     this._writes(this._fmEnc.lfo(0)); // LFO off
     if (this._fmEnc.csm) this._writes(this._fmEnc.mode(0)); // CH3 normal mode, timers off
-    if (this._target.hasPart("dac")) {
+    if (this._target.parts.some((p) => p.claims)) {
       this._writes(this._fmEnc.dacData(0)); // DAC data 0 — the DAC is off; the engine feeds it
       this._writes(this._fmEnc.dac(false)); // DAC off: fm6 is FM until a PCM note claims it
       this._dacOn = false;

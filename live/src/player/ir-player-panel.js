@@ -234,11 +234,11 @@ export const panelMethods = {
       const c = this._target.channels[head];
       const core = c && CORE_OF_KIND[c.part.kind];
       // An fm3 part's :vol is its operator's own (driver.md §13.4).
-      const op = /^fm3-([1-4])$/.exec(head);
-      if (op) sites.add(`fm3op:${op[1]}`);
+      if (c?.op) sites.add(`fm3op:${c.op}`);
       else if (core === "fm") sites.add(`fm:${c.voice}`);
       else if (core === "psg") sites.add(`psg:${toneLaneOf(c)}`);
-      else if (core === "sample") sites.add(c.part.mixVoice ? `voice:${c.part.mixVoice(c.voice)}` : `pcm:${c.voice}`);
+      else if (c?.part.claims) sites.add(`pcm:${c.voice}`);
+      else if (c?.part.mixVoice) sites.add(`voice:${c.part.mixVoice(c.voice)}`);
     }
     return [...sites];
   },

@@ -7,6 +7,8 @@ import { rhythmRom } from "../chips/rhythm-rom.js";
 import { adpcmB } from "../chips/adpcm-b.js";
 
 const fm = (voice) => ({ chip: "opna", part: opnFm, voice });
+// CH3's operator `op` (1-4) as a track of its own: the channel, and which operator.
+const fm3op = (op) => ({ ...fm(2), op });
 const on = (part, voice, scope) => ({ chip: "opna", part, voice, scope });
 
 // A Mega Drive noise mode, read on the SSG: white0-2 as the nearest noise
@@ -30,7 +32,7 @@ export default {
   chips: { opna: ym2608 },
   channels: {
     fm1: fm(0), fm2: fm(1), fm3: fm(2),
-    "fm3-1": fm(2), "fm3-2": fm(2), "fm3-3": fm(2), "fm3-4": fm(2),
+    "fm3-1": fm3op(1), "fm3-2": fm3op(2), "fm3-3": fm3op(3), "fm3-4": fm3op(4),
     "fm3-csm": { ...fm(2), words: ["CSM_RATE"] }, "fm3-csm-rate": fm(2),
     fm4: fm(3), fm5: fm(4), fm6: fm(5),
     sqr1: on(ssgTone, 0), sqr2: on(ssgTone, 1), sqr3: on(ssgTone, 2),

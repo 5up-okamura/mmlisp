@@ -140,7 +140,7 @@ export const sampleMethods = {
   _dispatchNothing() {},
 
   _dispatchDacEvent(ev, when) {
-    const voice = ev._chIndex ?? 0;
+    const voice = ev._route.lane;
     switch (ev.cmd) {
       case "PCM_NOTE_ON":
         this._dispatchPcmNoteOn(ev, when);
@@ -508,7 +508,7 @@ export const sampleMethods = {
   // note's pitch.
   _dispatchPcm8Event(ev, when) {
     const ti = ev._trackIndex;
-    const voice = ev._chIndex ?? 0;
+    const voice = ev._route.lane;
     const key = `pcm8-${voice}`;
     const st = (this._pcm8State ??= new Map()).get(ti) ?? {};
     this._pcm8State.set(ti, st);
@@ -565,7 +565,7 @@ export const sampleMethods = {
   // off; its pan is written at its key-on.
   _dispatchDdaEvent(ev, when) {
     const ti = ev._trackIndex;
-    const ch = ev._chIndex ?? 0;
+    const ch = ev._route.lane;
     const key = `dda-${ch}`;
     const enc = this._ddaEncoder();
     const st = (this._ddaState ??= new Map()).get(ti) ?? {};
@@ -841,7 +841,7 @@ export const sampleMethods = {
     if (!sample) return;
     const velRaw = Number(ev.args?.vel ?? 15);
     const noteVel = Number.isFinite(velRaw) ? velRaw : 15;
-    const voice = ev._chIndex ?? 0;
+    const voice = ev._route.lane;
     this._pcmSample[voice] = sample;
     // The bank baked one blob per (sample, note); the worklet finds it by the
     // same MIDI number the exporter keyed it with (export-mmb.js midiNote).

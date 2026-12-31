@@ -23,6 +23,9 @@ import { KEYON, MACRO, LFO_TARGETS, WORD_MACROS } from "./ir-player-shared.js";
 //   silence(when)       silenced (_silence: a mute, a muted track's note)
 //   fader(strip)        where a strip on it reads the score's fader (_volOf),
 //                       its own site when absent
+//   snap / setSnap(v)   its :snap mask read and kept (_snapWord)
+//   volFit(v)           its fader as it holds one, where not any value 0..31
+//   panUnits            its pan's steps a side, where a sweep counts them
 const step = (why) => why === "liveVel" || why === "liveVol";
 const chipWrite = (p, when) => (writes) => { for (const [port, a, d] of writes) p._write(port, a, d, when); };
 export const VOICE_KINDS = {
@@ -34,6 +37,8 @@ export const VOICE_KINDS = {
     pitch: (p, n, at, when, { note, cents }) => p._writeFmNote(n, note, cents, when),
     pan: (p, n) => p._chRegs[n]?.pan ?? 0,
     setPan: (p, n, at, pan, when) => { p._chRegs[n].pan = pan; p._writes(p._fmEnc.pan(n, p._chRegs[n]), when); },
+    snap: (p, n) => p._chRegs[n].snap,
+    setSnap: (p, n, at, v) => { p._chRegs[n].snap = v; },
     silence: (p, n, at, when) => { if (!p._csmKeysCh3(n)) p._fmKey(n, 0, when); },
   },
   // An fm3 operator (driver.md §13.4): its own TL (the panel's hand only in
@@ -42,6 +47,8 @@ export const VOICE_KINDS = {
   fm3op: {
     level: (p, n, at, when, why) => { if (why !== "hand" || p._fm3Ops) p._writeFm3OpTl(n, when); },
     pitch: (p, n, at, when, { note, cents }) => p._writeFm3OpPitch(n, note, cents, when),
+    snap: (p) => p._chRegs[2].snap, // CH3's
+    setSnap: (p, n, at, v) => { p._chRegs[2].snap = v; },
     silence: (p, n, at, when) => {
       const bit = 0x10 << (n - 1);
       if (p._reg27 & 0x80) p._fm3CsmRelease(bit, when);
@@ -63,6 +70,9 @@ export const VOICE_KINDS = {
     pitch: (p, n, at, when, { note, cents }) => p._psgSetPitch(n, note, cents, when),
     pan: (p, n) => p._psgPan[n] ?? 0,
     setPan: (p, n, at, pan, when) => { p._psgPan[n] = pan; p._psgWrites(p._lane(n, (e, ch) => e.pan?.(ch, pan, when) ?? []), when); },
+    panUnits: 15, // fifteenths of a side, as its driver steps it
+    snap: (p, n) => p._psgSnap[n],
+    setSnap: (p, n, at, v) => { p._psgSnap[n] = v; },
     silence: (p, n, at, when) => {
       p._psgKeyedUntil[n] = Math.min(p._psgKeyedUntil[n], when);
       p._psgSetAtt(n, p._psgOff(n), when);
@@ -80,10 +90,14 @@ export const VOICE_KINDS = {
       h?.ops.silence?.(p, h, chipWrite(p, when), when);
     },
   },
-  // A sample track (its number): its fader and its pan, which the hits it
-  // sounds on the chips' voices key on with and follow while they sound.
+  // A sample track (its number): its fader, its pitch and its pan, which the
+  // hits it sounds on the chips' voices key on with and follow while they
+  // sound.
   strk: {
     level: (p, n, at, when) => { for (const [voice, h] of p._chipPcm?.owner ?? []) if (h.ti === n) p._chipPcmWrite(voice, when); },
+    pitch: (p, n, at, when, { cents }) => { for (const [voice, h] of p._chipPcm?.owner ?? []) if (h.ti === n) p._ptOffset(`voice:${voice}`, cents, when); },
+    snap: (p, n, at) => p._pt(`strk:${at}`).snap,
+    setSnap: (p, n, at, v) => { p._pt(`strk:${at}`).snap = v; },
     pan: (p, n) => p._trackPans?.get(n) ?? 0,
     setPan: (p, n, at, pan, when) => {
       (p._trackPans ??= new Map()).set(n, pan);
@@ -103,6 +117,7 @@ export const VOICE_KINDS = {
       else p._pcmEv(when ?? 0, { kind: "vol", voice: n, value: p._lv(`pcm:${at}`).vol });
     },
     silence: (p, n, at, when) => p._pcmEv(when, { kind: "off", voice: n }),
+    volFit: Math.round, // the model's integer
   },
   // A MIDI channel: its sound is the output's, which plays the plan; the
   // level here is the panel's reading — the strip's hand is the output's
@@ -114,9 +129,12 @@ export const VOICE_KINDS = {
 export const levelMethods = {
   // `op` of the voice at `site` (VOICE_KINDS), with its arguments.
   _onVoice(site, op, ...args) {
-    const i = site.indexOf(":");
-    const at = site.slice(i + 1);
-    return VOICE_KINDS[site.slice(0, i)]?.[op]?.(this, Number(at), at, ...args);
+    const at = site.slice(site.indexOf(":") + 1);
+    return this._voiceKind(site)?.[op]?.(this, Number(at), at, ...args);
+  },
+  // The kind of voice at `site`.
+  _voiceKind(site) {
+    return VOICE_KINDS[site.slice(0, site.indexOf(":"))];
   },
 
   // ---- a voice's level ----
@@ -176,29 +194,16 @@ export const levelMethods = {
 
   // The fader's site an event's track writes (:vol): its voice's level, a
   // sample track's own (its hits on the chips' voices follow it), a MIDI
-  // channel's; an fm3-N track's is its operator's (driver.md §13.4), the
-  // note-less (fm3 …) track's the group fader over all four.
-  _volSite(ev) {
-    const r = ev._route, ti = ev._trackIndex;
-    if (this._target?.name === "midi" || r?.core === "none") return `mtrk:${ti}`;
-    if (r?.core === "fm") {
-      const op = this._fm3OpOf(ev);
-      return op ? `fm3op:${op}` : `fm:${ev._chIndex ?? 0}`;
-    }
-    if (r?.core === "psg") return `psg:${ev._psgCh ?? 0}`;
-    if (r?.core === "sample") return r.part?.name === "dac" ? `pcm:${ev._chIndex ?? 0}` : `strk:${ti}`;
-    return null;
-  },
-
-  // :vol, on any track: the fader at its site (_volSite) — a value, `+` `*`
+  // :vol, on any track: the fader at its route's site — a value, `+` `*`
   // `$slot`, a sweep a step a frame (written where it moves) — over a :vol
-  // macro's until its next step, the level written again (_lvWrite). A Mega
-  // Drive PCM voice's fader is its model's integer.
+  // macro's until its next step, the level written again (_lvWrite), held as
+  // its kind holds one (`volFit`).
   _volWord(ev) {
-    const site = this._volSite(ev);
+    const site = ev._route?.site;
     if (!site) return null;
     const L = this._lv(site);
-    const fit = site.startsWith("pcm:") ? (v) => Math.round(Math.max(0, Math.min(31, v))) : (v) => Math.max(0, Math.min(31, v));
+    const kindFit = this._voiceKind(site).volFit ?? ((v) => v);
+    const fit = (v) => kindFit(Math.max(0, Math.min(31, v)));
     const read = () => L.vol;
     const write = (v, t) => {
       this._lvSetVol(site, fit(v));

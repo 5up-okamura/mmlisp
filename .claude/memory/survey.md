@@ -667,14 +667,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: The if chain at 2201-2218 and the unconditional FM switch from 2220 on. 1204-1206 already throws on an unknown kind, yet only the no-channel case is sent to FM. No path was found by which the compiler emits a track with no channel.
 - Proposal: Make it a table of core → { note, word, other cmds } (fm / tone / sample / none). CSM_* and FM3_* go inside the FM handler. A track with no channel gets the same error as 1204 (needs confirming as the IR's spec).
 
-### player 3 — An event's lane is two things, _chIndex and _psgCh [history]
-
-- Where: live/src/player/ir-player.js:1676-1678, 1685(_flattenTracks); read by every dispatcher(`ev._chIndex ?? 0`, `ev._psgCh ?? 0`)
-- Rule: A track's lane is the one route.lane (_assignChannel).
-- Exception: Each event gets copies `_chIndex` (0 for psg, the lane for the others) and `_psgCh` (the lane for psg only). A sample's voice number goes in the same field as FM's channel number, so the collision note at 2211-2214 is needed.
-- Evidence: The comment at 1667-1669 (the worklet receives the sample voice in _chIndex). `ev._route` is already on the same event.
-- Proposal: Keep only `ev._route.lane` (each handler reads it as its own core's lane). A cleanup that does not change the output.
-
 ### player 4 — :target midi is expressed by 4 name branches and two kinds of "do nothing" [history]
 
 - Where: live/src/player/ir-player-levels.js:175; ir-player.js:2169, 2188, 2201; ir-player-panel.js:230; ir-player-samples.js:116, 126("midi-drums": _dispatchNothing)
@@ -683,37 +675,13 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: At machine/chips/midi.js:41-44 midiDrums has kind "sample". The `name === "midi" || core === "none"` at levels.js:175 asks the same thing twice.
 - Proposal: Decide the core from the part, not from the kind (a part with no chip is "none"). Make `_midiLevel` the none core's note handler, and the site the one `mtrk:`. Then the 4 name branches and `_dispatchNothing` go away. The panel's `midi:<head>` is read by midi-output.js, so check that along with it.
 
-### player 5 — "Which site is this track's voice" is decided in 8 places [copy]
+### player 9 — The CSM voice's track is found by a scan of the IR [chip]
 
-- Where: ir-player-levels.js:173-183(_volSite); ir-player-words.js:273-281(_panSite), 306-311(_pitchWord), 327-347(_snapWord), 447-455(_slotKey); ir-player-panel.js:224-244(_volSites); ir-player.js:869-890(_applyAudibility), 1219-1222(_holdKey)
-- Rule: A track's route decides the voice. The differences between kinds of voice are held by VOICE_KINDS (live-app.md "add a kind there, not a branch in a dispatcher").
-- Exception: Each one branches again on `r.core === "fm" / "psg" / "sample"` and `part.name === "dac"` and builds the site string. _snapWord does not go through VOICE_KINDS and holds two copies, for fm and psg.
-- Evidence: The lines above. The shape of the branch is the same in all of them (fm → fm3op or fm:ch, psg → psg:lane, sample → pcm: if dac, strk: otherwise).
-- Proposal: _assignChannel puts the site on the route just once (each of the level / pan / pitch sites and the slot's key). Add `snap` to VOICE_KINDS and make _snapWord one. A cleanup that does not change the output.
-
-### player 6 — After the site is decided, the kind is asked again by its prefix [copy]
-
-- Where: ir-player-levels.js:193(`site.startsWith("pcm:")`  makes it an integer); ir-player-words.js:295(`"psg:"` : a pan sweep in fifteenths), 318-320(`"strk:"` : dealt to the voices)
-- Rule: The differences per kind go in VOICE_KINDS's entries (_onVoice).
-- Exception: The word side looks at the site string's prefix and branches. strk's distribution of the level is in VOICE_KINDS.strk.level, but the distribution of the pitch is inside _pitchWord.
-- Evidence: strk.level at levels.js:83-89 and words.js:316-321 are the same "distribute to the track's hits" loop.
-- Proposal: Add `volFit`, `panUnits` and strk's `pitch` to VOICE_KINDS. The 3 startsWith go away.
-
-### player 7 — The "Mega Drive's DAC" test comes in three forms, and fm6 is hard-coded [chip]
-
-- Where: ir-player-levels.js:181; ir-player-words.js:278("fm:5"), 452-453("fm5:0:PAN"); ir-player.js:885, 3374(`part.name === "dac"` / hasPart("dac")); ir-player-panel.js:241(`!part.mixVoice`); ir-player.js:1021-1025(`p.claims && p.sharesTaken`, `dac.claims.voice`)
-- Rule: A sample part that borrows an FM channel is said so by that part's `claims` (_sharedChannels reads it that way).
-- Exception: The other places ask the same thing by the part name "dac" or by whether mixVoice is there, and write the borrowed channel directly as 5.
-- Evidence: That PCM rides fm6's DAC is a fact of the chip (the comment at words.js:277). That there are three copies of the test is duplication on the implementation side.
-- Proposal: Keep the fact. Gather the test into the one `part.claims`, and build "fm:5" from `claims.voice`.
-
-### player 9 — FM3's operator number has four sources [chip]
-
-- Where: ir-player.js:881, 1666; ir-player-panel.js:237(the regex `/^fm3-([1-4])$/` in 3 places); ir-player.js:2227-2228(`ev.args.fm3Op`); 2343-2345(`_tracks[ti].fm3Op`); 314-315(`_csmTrack`  is a scan for CSM_ON); `ch === 2` and `_chRegs[2]`  in many places (17 lines by grep)
-- Rule: The channel table (targets/) gives name → chip, part, voice.
-- Exception: The table's "fm3-1" is only `fm(2)` and holds no operator number (targets/md.js:27, pc88.js:33). So the player reads the channel name by a regular expression, the note knows it by the IR's `fm3Op`, the word by `_fm3OpOf` — each learns it separately.
-- Evidence: CH3's special mode is a fact of the OPN (driver.md §13.4, §9). That the number's sources are split is duplication.
-- Proposal: Keep the fact. Have the channel table's entries hold `op` (and the csm / csm-rate roles) and put it on the route. The 3 regular expressions and `_csmTrack`'s scan go away.
+- Where: live/src/player/ir-player.js (`_csmTrack`: the first track with a CSM_ON); `ch === 2` and `_chRegs[2]` in many places
+- Rule: The channel table (targets/) gives name → chip, part, voice — and an fm3-N entry's `op`, which the route carries (the player reads the operator nowhere else).
+- Exception: The track that turns CSM on is still found by scanning every track's events; the table's "fm3-csm" entry says nothing of the role.
+- Evidence: CH3's special mode is a fact of the OPN (driver.md §13.4, §9).
+- Proposal: Have the table's entry hold the csm role and put it on the route; `_csmTrack`'s scan goes away.
 
 ### player 10 — The song's LFO words go through two paths and three tables [copy]
 
@@ -773,11 +741,11 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 
 ### player 20 — Operations on every voice are hand-written loops per kind [copy]
 
-- Where: live/src/player/ir-player.js:2472-2484(_recomposeLevels), 404-422(stop), 869-890(_applyAudibility)
+- Where: live/src/player/ir-player.js (_recomposeLevels: the PSG lanes by `_psgSounding`, the PCM and chip sample voices; stop: FM keys off, PSG lanes off)
 - Rule: An operation on a voice is the one `_onVoice(site, op)`. VOICE_KINDS separates the kinds.
-- Exception: The master's recompose, the stop and the mute each line up "FM's loop, PSG's loop, pcm, chipPcm" on their own. _recomposeLevels writes the fm3 branch (the same as VOICE_KINDS.fm.level) once more.
-- Evidence: 2474-2475 and levels.js:33 are the same expression `n === 2 && p._fm3Ops ? _recomposeFm3Ops : _writeFmLevel`.
-- Proposal: Loop over the routes' sites and call `_lvWrite(site, when, "master")` / `_silence(site, when)` (once #5's site is on the route). The test for when several tracks split channel 3 (875-877) stays.
+- Exception: The master's recompose walks the lanes by `_psgSounding` where VOICE_KINDS.psg.level asks `_psgKeyed` — two tests of "this lane sounds"; stop keys every FM channel off without the CSM test `silence` makes. (The FM half of the recompose and the mute's loop are the routes' now.)
+- Evidence: The two predicates differ on a lane a level silenced; whether they may be one is not measured.
+- Proposal: Measure the two predicates on every machine; where equal, `_lvWrite(site, when, "master")` over every voice and `_silence` in stop.
 
 ### player 21 — vel's default and clamp are per voice [copy]
 

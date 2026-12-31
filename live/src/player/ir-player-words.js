@@ -139,7 +139,8 @@ export const wordMethods = {
     if (target === "ENV_RATE") {
       // 0 follows the writing track's notes (a tone lane's), from its next;
       // a rate is a cycle of the writing track's shape as it is now.
-      const lane = this._toneEnc[ev._psgCh]?.part?.songWords?.("ENV_RATE") ? ev._psgCh : null;
+      const own = ev._route?.core === "psg" ? ev._route.lane : null;
+      const lane = this._toneEnc[own]?.part?.songWords?.("ENV_RATE") ? own : null;
       const by = lane != null ? { shape: this._psgEnv[lane], semi: this._envSemi[lane], detune: this._envDetune[lane] } : {};
       const read = () => this._envRate ?? 0;
       return {
@@ -274,15 +275,6 @@ export const wordMethods = {
   //   psg   a lane's own (the PC Engine's $05, the Game Boy's NR51)
   //   strk  a sample track's, which its hits key on with (_panOf)
   // A part has :pan where it says so (chips/parts.js `words`).
-  _panSite(ev) {
-    const r = ev._route;
-    if (r?.core === "fm") return `fm:${ev._chIndex ?? 0}`;
-    if (r?.core === "psg") return `psg:${ev._psgCh ?? 0}`;
-    // The Mega Drive's PCM is one stream on fm6's DAC: its pan is fm6's.
-    if (r?.core === "sample" && r.part?.name === "dac") return "fm:5";
-    if (r?.core === "sample") return `strk:${ev._trackIndex}`;
-    return null; // a MIDI channel's: the output's
-  },
   _panOf(site) {
     return this._onVoice(site, "pan") ?? 0;
   },
@@ -292,13 +284,12 @@ export const wordMethods = {
   // :pan, on any track that has it: a value, `+` `*` `$slot`, a sweep — a
   // lane's on the encoder's fifteenths of a side, as its driver steps it.
   _panWord(ev) {
-    const site = this._panSite(ev);
+    const site = ev._route?.panSite;
     if (!site) return null;
     const read = () => this._panOf(site);
     const write = (v, t) => this._setPan(site, v, t);
-    return site.startsWith("psg:")
-      ? { read, write, sweep: (e, when) => this._sweepUnits(e, when, read(), write, 15) }
-      : { read, write };
+    const units = this._voiceKind(site).panUnits;
+    return units ? { read, write, sweep: (e, when) => this._sweepUnits(e, when, read(), write, units) } : { read, write };
   },
 
   // ---- a voice's :pitch and :snap ----
@@ -308,58 +299,35 @@ export const wordMethods = {
   // onto the hits it sounds (a part that pitches its voice, chips/parts.js
   // `pitch`); a value, `+` `*` `$slot`, a sweep. null on a track without.
   _pitchWord(ev) {
-    const r = ev._route;
-    const fm = r?.core === "fm", op = fm ? this._fm3OpOf(ev) : 0;
-    const site = fm ? (op ? `fm3op:${op}` : `fm:${ev._chIndex ?? 0}`)
-      : r?.core === "psg" ? `psg:${ev._psgCh ?? 0}`
-      : r?.core === "sample" && r.part?.pitch ? `strk:${ev._trackIndex}` : null;
+    const site = this._pitchSite(ev);
     if (!site) return null;
     const P = this._pt(site);
     return {
       read: () => P.offset,
-      write: (v, t) => {
-        const cents = clampForTarget("NOTE_PITCH", Math.round(v));
-        if (!site.startsWith("strk:")) return void this._ptOffset(site, cents, t);
-        P.offset = cents;
-        for (const [voice, h] of this._chipPcm?.owner ?? []) if (h.ti === ev._trackIndex) this._ptOffset(`voice:${voice}`, cents, t);
-      },
+      write: (v, t) => this._ptOffset(site, clampForTarget("NOTE_PITCH", Math.round(v)), t),
     };
+  },
+  // The site a pitched track's :pitch and :snap write: its route's — a
+  // sample track's where its part pitches its voice.
+  _pitchSite(ev) {
+    const r = ev._route;
+    return r?.core === "fm" || r?.core === "psg" || (r?.core === "sample" && r.part?.pitch) ? r.site : null;
   },
   // :snap, a channel's sticky mask (language.md §5.3): the sounding note
   // moves onto it at once — an FM channel's, CH3's on an fm3-N track (that
-  // operator's note moves), a tone lane's, a sample track's onto the hits
-  // it sounds (a part that pitches its voice). null on a track without.
+  // operator's note moves), a tone lane's (a noise lane keeps its own), a
+  // sample track's onto the hits it sounds. null on a track without.
   _snapWord(ev) {
+    const site = this._pitchSite(ev);
+    if (!site) return null;
     const r = ev._route;
-    const fit = (v) => Math.max(0, Math.min(0xfff, Math.round(Number(v) || 0)));
-    if (r?.core === "fm") {
-      const ch = ev._chIndex ?? 0, op = this._fm3OpOf(ev), regs = this._chRegs[ch];
-      return {
-        read: () => regs.snap ?? 0,
-        write: (v, t) => { regs.snap = fit(v); this._ptOffset(op ? `fm3op:${op}` : `fm:${ch}`, null, t); },
-      };
-    }
-    if (r?.core === "psg") {
-      const lane = ev._psgCh ?? 0;
-      return {
-        read: () => this._psgSnap[lane] ?? 0,
-        write: (v, t) => {
-          this._psgSnap[lane] = fit(v);
-          if (!this._isNoiseLane(lane)) this._ptOffset(`psg:${lane}`, null, t);
-        },
-      };
-    }
-    if (r?.core === "sample" && r.part?.pitch) {
-      const P = this._pt(`strk:${ev._trackIndex}`);
-      return {
-        read: () => P.snap ?? 0,
-        write: (v, t) => {
-          P.snap = fit(v);
-          for (const [voice, h] of this._chipPcm?.owner ?? []) if (h.ti === ev._trackIndex) this._ptOffset(`voice:${voice}`, null, t);
-        },
-      };
-    }
-    return null;
+    return {
+      read: () => this._onVoice(site, "snap") ?? 0,
+      write: (v, t) => {
+        this._onVoice(site, "setSnap", Math.max(0, Math.min(0xfff, Math.round(Number(v) || 0))));
+        if (!(r.core === "psg" && this._isNoiseLane(r.lane))) this._ptOffset(site, null, t);
+      },
+    };
   },
 
   // An FM channel's word (an fm3-N track's: that operator's where it has
@@ -464,8 +432,9 @@ export const wordMethods = {
     const r = ev._route;
     // A chip's sample track keeps its words (_sampleWord), and so its slots;
     // the Mega Drive's PCM's pan is fm6's (_panSite), in fm6's slot.
-    if (r?.core === "sample" && r.part?.name !== "dac") return `strk${ev._trackIndex}:${target}`;
-    if (r?.core === "sample" && target === "PAN") return "fm5:0:PAN";
+    const claims = r?.part?.claims;
+    if (r?.core === "sample" && !claims) return `strk${ev._trackIndex}:${target}`;
+    if (claims && target === "PAN") return `${claims.kind}${claims.voice}:0:PAN`;
     return `${r?.core}${r?.lane}:${this._fm3OpOf(ev)}:${target}`;
   },
 
