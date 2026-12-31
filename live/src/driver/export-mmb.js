@@ -845,12 +845,35 @@ export function encodeMmb(ir, opts = {}) {
     // with it (driver.md §9). Its rests that rest the buzz are CSM_RATE's gate
     // form, not this.
     const restOp = track.scoreChannel === "fm3-csm-rate" ? OPCODE.TIE : OPCODE.REST;
+    // A duration is one u16 of ticks (mmb.md §7.2). Time that only passes — a
+    // rest, a tie — longer than that goes as several; a note has one, so a
+    // longer note is an error (no file: it would end early).
+    const DUR_MAX = 0xffff;
+    const wait = (op, ticks) => {
+      do {
+        stream.u8(op);
+        stream.raw(encodeDuration(Math.min(ticks, DUR_MAX)));
+        ticks -= DUR_MAX;
+      } while (ticks > 0);
+    };
+    const noteDur = (ticks) => {
+      if (ticks > DUR_MAX)
+        diag("error", "E_MMB_NOTE_LENGTH",
+          `a note of ${ticks} ticks at bar ${Math.floor(clock / (PPQN * 4)) + 1}: the stream holds ${DUR_MAX} — tie a second note onto it`, label);
+      return encodeDuration(Math.min(ticks, DUR_MAX));
+    };
+    // A sweep counts its frames in a u16: a longer one is said and ends early.
+    const sweepFrames = (frames) => {
+      if (frames > 0xffff)
+        diag("warning", "W_MMB_SWEEP_LONG",
+          `a sweep of ${frames} frames at bar ${Math.floor(clock / (PPQN * 4)) + 1}: the driver counts 65535, so it arrives early`, label);
+      return Math.min(0xffff, frames);
+    };
     // Synthesize RESTs for clock gaps (e.g. notes dropped by :prio layers).
     const syncClock = (tick) => {
       const t = tick ?? clock;
       if (t > clock) {
-        stream.u8(restOp);
-        stream.raw(encodeDuration(t - clock));
+        wait(restOp, t - clock);
         clock = t;
       } else if (t < clock) {
         diag(
@@ -1036,12 +1059,12 @@ export function encodeMmb(ir, opts = {}) {
             stream.u8(OPCODE.NOTE_ON_EX);
             stream.u8(noteFlags);
             stream.u8(note);
-            stream.raw(encodeDuration(length));
-            if (noteFlags & 0b0010) stream.raw(encodeDuration(exGate));
+            stream.raw(noteDur(length));
+            if (noteFlags & 0b0010) stream.raw(encodeDuration(Math.min(exGate, DUR_MAX)));
           } else {
             stream.u8(OPCODE.NOTE_ON);
             stream.u8(note);
-            stream.raw(encodeDuration(length));
+            stream.raw(noteDur(length));
           }
           clock += length;
           break;
@@ -1050,8 +1073,7 @@ export function encodeMmb(ir, opts = {}) {
         case "TIE": {
           syncClock(ev.tick);
           const length = a.length ?? 0;
-          stream.u8(ev.cmd === "REST" ? restOp : OPCODE.TIE);
-          stream.raw(encodeDuration(length));
+          wait(ev.cmd === "REST" ? restOp : OPCODE.TIE, length);
           clock += length;
           break;
         }
@@ -1332,7 +1354,7 @@ export function encodeMmb(ir, opts = {}) {
           stream.u8(flags);
           stream.i16(Math.round(Number(from ?? 0)));
           stream.i16(Math.round(Number(to ?? 0)));
-          stream.u16(Math.min(0xffff, frames));
+          stream.u16(sweepFrames(frames));
           break;
         }
         case "PARAM_SWEEP_STOP": {
@@ -1361,7 +1383,7 @@ export function encodeMmb(ir, opts = {}) {
           stream.u8(OPCODE.TEMPO_SWEEP);
           stream.u16(bpmToTickIncrement(from, frameHz));
           stream.u16(bpmToTickIncrement(to, frameHz));
-          stream.u16(Math.min(0xffff, frames));
+          stream.u16(sweepFrames(frames));
           stream.u8(sweepCurve(a, label));
           break;
         }
@@ -1387,12 +1409,7 @@ export function encodeMmb(ir, opts = {}) {
             stream.u8(1); // flags: swept form
             stream.u16(hzToTimerA(a.from));
             stream.u16(hzToTimerA(a.to));
-            stream.u16(
-              Math.min(
-                0xffff,
-                ticksToFrames(a.len ?? 1, trackBpmAt(ev.tick ?? 0), frameHz),
-              ),
-            );
+            stream.u16(sweepFrames(ticksToFrames(a.len ?? 1, trackBpmAt(ev.tick ?? 0), frameHz)));
             stream.u8(sweepCurve(a, label));
           }
           break;
@@ -1422,8 +1439,7 @@ export function encodeMmb(ir, opts = {}) {
               `PCM sample "${a.sample}" not in metadata.samples; note dropped as REST`,
               label,
             );
-            stream.u8(OPCODE.REST);
-            stream.raw(encodeDuration(a.length ?? 0));
+            wait(OPCODE.REST, a.length ?? 0);
             clock += a.length ?? 0;
             break;
           }
@@ -1450,7 +1466,7 @@ export function encodeMmb(ir, opts = {}) {
             if (events[j].cmd === "PCM_NOTE_OFF") off = events[j];
           const length = a.length ?? 0;
           const dur = off && off.tick > ev.tick && off.tick < ev.tick + length ? off.tick - ev.tick : length;
-          stream.raw(encodeDuration(dur));
+          stream.raw(noteDur(dur));
           clock += dur;
           break;
         }

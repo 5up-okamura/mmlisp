@@ -167,7 +167,11 @@ Events carry **no time and no length prefix**:
 
 At PPQN 96 a quarter note is 96 ticks (1 byte); a whole note is 384 ticks
 (3 bytes, extended form). `REST`/`TIE` use the same encoding; `0x00` is only
-valid on `NOTE_ON` / `PCM_NOTE_ON`.
+valid on `NOTE_ON` / `PCM_NOTE_ON`. A rest or a tie past 65535 ticks is
+written as several; a note has one duration, so a longer note is an export
+error (`E_MMB_NOTE_LENGTH`) — tie a second note onto it. A sweep counts its
+frames in a u16 likewise: a longer one is said (`W_MMB_SWEEP_LONG`) and
+arrives early.
 
 ### 7.3 Pitch representation
 
@@ -435,8 +439,8 @@ An unknown opcode in a stream is still caught at play time (§13).
 
 **An export error is no file.** What the format cannot hold (a file or a
 bank past its window) and what the driver would play otherwise than written
-(a loop past its 255 passes or its stack's 4 open loops, a ninth macro on a
-channel, more tracks than it holds, a 257th voice, macro or sample entry, a
+(a loop past its 255 passes or its stack's 4 open loops, a note past 65535
+ticks, a ninth macro on a channel, more tracks than it holds, a 257th voice, macro or sample entry, a
 note with no baked sample) are refused alike: `encodeMmb` throws, with every error's message,
 and hands back no bytes — Live's export and its MMLispDRV play, the command
 line and the SGDK install write and play nothing. A warning says what was

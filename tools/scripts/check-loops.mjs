@@ -191,6 +191,8 @@ try {
     ["(fm1 (x 2 (x 2 (x 2 (x 2 c)))) (x 2 (x 1 (x 2 (x 2 (x 2 d))))))", ""],
     [`(fm1 ${["vol", "pitch", "semi", "tl1", "tl2", "tl3", "tl4", "ar1", "ar2"].map((w) => `(macro :${w} [1 2])`).join(" ")} c d)`, "E_MMB_MACRO_BINDS"],
     [`(fm1 ${["vol", "pitch", "semi", "tl1", "tl2", "tl3", "tl4", "ar1"].map((w) => `(macro :${w} [1 2])`).join(" ")} c d)`, ""],
+    ["(fm1 :len 200/1 c)", "E_MMB_NOTE_LENGTH"], // one duration: 65535 ticks
+    ["(fm1 :len 100/1 c ~ c :len 200/1 _ :len 4 d)", ""], // tied, and a rest as long as it likes
     [`(fm1 :len 16 ${Array.from({ length: 257 }, (_, i) => `(macro :pitch [${i} ${i + 1}]) c`).join(" ")})`, "E_MMB_MACRO_ENTRIES"],
   ];
   for (const [src, want] of held)
@@ -201,6 +203,8 @@ try {
   for (const head of ["", "(def-score :target pc88) "])
     if (compileMMLisp(head + three, "loops.mmlisp", {}).diagnostics.length) throw new Error("the compiler says a third sweep the preview runs");
   const swept = encodeMmb(compileMMLisp(three, "loops.mmlisp", {}).ir).diagnostics.map((d) => d.code).join();
+  const long = encodeMmb(compileMMLisp("(fm1 :tempo 60 :tl1 (linear :from 0 :to 100 :len 400/1) :len 4 c)", "loops.mmlisp", {}).ir).diagnostics.map((d) => d.code).join();
+  if (long !== "W_MMB_SWEEP_LONG") throw new Error(`the export says "${long}" of a sweep past 65535 frames`);
   if (swept !== "W_MMB_SWEEP_SLOTS") throw new Error(`the export says "${swept}" of a third sweep at once`);
 } catch (e) {
   failed++;

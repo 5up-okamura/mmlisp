@@ -963,14 +963,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: PcmIrVoices' comments point at the driver's functions by name; pcm-ab-gate holds the two command streams equal.
 - Proposal: PcmVoices takes the bank and owns `noteOn(vi, entry, loop)` and the banked START. drv-player must stay the C's twin, so confirm against mmlispseq.c pcm_note_on before moving its half.
 
-### driver 25 — The exporter's silent clamps are guards behind compiler rules [convenience]
-
-- Where: live/src/driver/export-mmb.js:320-323 (note 0..127), :1293, :1322, :1349 (sweep frames ≤ 0xFFFF), :594 (macro wait ≤ 254 steps), :1624 (pcmVoices & 3);  mmb.js:403-411 (duration > 65535 throws)
-- Rule: The compiler owns the range (E_NOTE_RANGE, E_PCM_VOICES); the wire carries what fits.
-- Exception: Each is clamped or masked again without a word. A sweep longer than 65535 frames (18 min) and a note longer than 65535 ticks have no compiler rule: the first is cut silently, the second throws a bare RangeError.
-- Evidence: A note past the range is E_NOTE_RANGE at compile and still exports. (The trig id is no longer one of these: the export says it, E_MMB_TRIG_ID.)
-- Proposal: Keep the guards as they are. For the two with no upstream rule, either say them (one W_MMB_ code) or leave as unreachable in practice — the user's call; nothing is added just to be friendly.
-
 ### driver 26 — Format exceptions that stay [driver-load]
 
 - Where: live/src/driver/export-mmb.js:783-788 (fm3-csm-rate rests as TIE), :922-944 (GATE eighths vs NOTE_ON_EX), :1695-1702 (hold sentinel), :522-548 (W_MMB_DYN_BAKED), :992-1001 (loop count)
