@@ -60,7 +60,7 @@ import {
 } from "./mmb.js";
 import { pitchToMidi, YM2612_MASTER_CLOCK } from "../ir/pitch.js";
 import { LOOP_COUNT_MAX } from "../ir/ranges.js";
-import { clampForTarget, isSongWord } from "../ir/words.js";
+import { clampForTarget, isSongWord, wordOf, macroArgKey, macroArgTarget } from "../ir/words.js";
 import { sampleCurveUnit } from "../ir/curves.js";
 import { FRAME_HZ_NTSC, FRAME_HZ_PAL, PPQN, songTempo, tempoMap } from "../ir/timing.js";
 import { VEL_FINE, VEL_FINE_MAX } from "../ir/levels.js";
@@ -76,49 +76,12 @@ import { planVoices, VOICE_TARGETS } from "./mmb-voices.js";
 import { engineImage } from "./engine-images.js";
 import { applySampleEffects, quantizeS8 } from "../audio/sample-fx.js";
 
-// NOTE_ON macro spec key → target name (opcodes.md §7). Most keys uppercase
-// directly (vol→VOL, fm_tl1→FM_TL1, note_semi→NOTE_SEMI); velMacro/pitchMacro
-// are the two irregular ones.
-function macroKeyToTarget(key) {
-  if (key === "velMacro") return "VEL";
-  if (key === "pitchMacro") return "NOTE_PITCH";
-  return key.toUpperCase();
-}
-
-// NOTE_ON macro spec keys — snapshotted per note; the exporter diffs them into
-// sticky MACRO_SET / MACRO_CLEAR (driver.md §13.1). Unlowered forms still warn.
-export const MACRO_ARG_KEYS = new Set([
-  "pitchMacro",
-  "velMacro",
-  "note_semi",
-  "keyon",
-  "pan",
-  "noise_mode",
-  "noise_rate",
-  "snap",
-  "lfo_sync",
-  "vol",
-  "master",
-  "lfo_rate",
-  ...Array.from({ length: 16 }, (_, i) => `val${i}`), // a def-val's :name
-  "fm_alg",
-  "fm_fb",
-  "fm_ams",
-  "fm_fms",
-  ...[1, 2, 3, 4].flatMap((op) => [
-    `fm_tl${op}`,
-    `fm_ar${op}`,
-    `fm_dr${op}`,
-    `fm_sr${op}`,
-    `fm_rr${op}`,
-    `fm_sl${op}`,
-    `fm_ml${op}`,
-    `fm_dt${op}`,
-    `fm_ks${op}`,
-    `fm_amen${op}`,
-    `fm_ssg${op}`,
-  ]),
-]);
+// A NOTE_ON's macro args — snapshotted per note; the exporter diffs them into
+// sticky MACRO_SET / MACRO_CLEAR (driver.md §13.1): the key of every word
+// that takes a macro and has a target id on the wire.
+export const MACRO_ARG_KEYS = new Set(
+  Object.keys(TARGET_ID).filter((t) => wordOf(t)?.macro).map(macroArgKey),
+);
 
 // ── Loop-invariant VOICE_SET hoist ─────────────────────────────────────────
 // mucom-style scores carry the voice at the loop head (`#loop @psg003`), so every
@@ -241,7 +204,7 @@ function voicedMotion(events) {
     const ev = events[i];
     if (ev.cmd !== "NOTE_ON") continue;
     for (const key of Object.keys(ev.args ?? {})) {
-      if (MACRO_ARG_KEYS.has(key) && VOICE_TARGETS.has(macroKeyToTarget(key))) macro = true;
+      if (MACRO_ARG_KEYS.has(key) && VOICE_TARGETS.has(macroArgTarget(key))) macro = true;
     }
   }
   return motion;
@@ -272,7 +235,7 @@ function voicedStateDisturbed(events, from, to, plan, hoistedEmit) {
         // A macro on an op param keeps writing that register and where it stops
         // is not a compile-time fact, so treat its presence as disturbed.
         for (const key of Object.keys(a)) {
-          if (MACRO_ARG_KEYS.has(key) && VOICE_TARGETS.has(macroKeyToTarget(key))) {
+          if (MACRO_ARG_KEYS.has(key) && VOICE_TARGETS.has(macroArgTarget(key))) {
             return true;
           }
         }
@@ -973,8 +936,8 @@ export function encodeMmb(ir, opts = {}) {
       const desired = new Map(); // target → macro_id
       for (const key of Object.keys(a)) {
         if (!MACRO_ARG_KEYS.has(key)) continue;
-        const id = internMacro(a[key], macroKeyToTarget(key), label);
-        if (id != null) desired.set(macroKeyToTarget(key), id);
+        const id = internMacro(a[key], macroArgTarget(key), label);
+        if (id != null) desired.set(macroArgTarget(key), id);
       }
       for (const target of [...activeMacros.keys()]) {
         if (!desired.has(target)) {

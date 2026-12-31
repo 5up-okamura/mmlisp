@@ -3,6 +3,7 @@
 // replays and taps, the shuffle, the delay stamp.
 
 import { csmTimerHz, csmTimerPeriod, pitchToMidi, midiToHz } from "../../ir/pitch.js";
+import { macroArgKey } from "../../ir/words.js";
 import { sampleCurveUnit } from "../../ir/curves.js";
 import { makeEvalCtx, sweepWait } from "./curves.js";
 import { pushDiag, nodeSrc } from "./diag.js";
@@ -34,8 +35,7 @@ function makeNoteArgs(pitch, lengthTicks, gateSpec, vel, activeMacros, bpm) {
       // Each spec may carry its own .step (the per-macro :step clock). Resolve a
       // tick-unit `:len` to an absolute frame count at this note's tempo first.
       const spec = resolveMacroLen(spec0, bpm);
-      if (target === "NOTE_PITCH") args.pitchMacro = withAddFlag(spec);
-      else if (target === "NOTE_SEMI") args.note_semi = withAddFlag(spec);
+      if (target === "NOTE_PITCH" || target === "NOTE_SEMI") args[macroArgKey(target)] = withAddFlag(spec);
       else if (target === "VEL") {
         // `:vel*`/`:vel+` combine the macro with this note's velocity, resolved
         // here so it tracks per-note vel changes → a plain absolute velMacro.
@@ -44,18 +44,16 @@ function makeNoteArgs(pitch, lengthTicks, gateSpec, vel, activeMacros, bpm) {
         if (spec.op === "*") {
           const scaled = scaleMacroValues(spec, vel ?? 15, "VEL");
           delete scaled.op;
-          args.velMacro = scaled;
+          args[macroArgKey(target)] = scaled;
         } else if (spec.op === "+") {
           const shifted = addMacroValues(spec, vel ?? 15, "VEL");
           delete shifted.op;
-          args.velMacro = shifted;
+          args[macroArgKey(target)] = shifted;
         } else {
-          args.velMacro = { ...spec };
+          args[macroArgKey(target)] = { ...spec };
         }
       } else {
-        // NOTE_SEMI → note_semi, KEYON → keyon, FM_TL1 → fm_tl1, ...
-        const key = target.toLowerCase();
-        args[key] = { ...spec };
+        args[macroArgKey(target)] = { ...spec }; // KEYON → keyon, FM_TL1 → fm_tl1, …
       }
     }
   }

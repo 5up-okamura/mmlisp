@@ -11,6 +11,8 @@
 ;   the carriers and leaves the modulator where its velocity put it.
 ; fm3 special mode: the role's own is 15 on every operator; op2's 4 holds
 ;   it against its own :vel.
+; fm4: a macro on a sensitivity steps the operator's level with it, and the
+;   note after it is taken off has the voice's own again.
 (def-fm bright :alg 4 :fb 3 :vel1 8 :vel4 0
   :ar1 31 :dr1 4 :sr1 0 :rr1 6 :sl1 1 :tl1 30 :ks1 0 :ml1 2 :dt1 0
   :ar2 31 :dr2 4 :sr2 0 :rr2 6 :sl2 1 :tl2 10 :ks2 0 :ml2 1 :dt2 0
@@ -35,3 +37,4 @@
 (fm3-2 :oct 4 :len 4 :vel 15 c :vel 6 c :vel 15 c :vel 6 c :len 1 c)
 (fm3-3 :oct 4 :len 1 :vel 9 e e)
 (fm3-4 :oct 4 :len 1 :vel 9 g g)
+(fm4 bright :oct 4 :len 4 :vel 9 (macro :vel1 [15 8 0 8 15]) c c (macro none) c _)

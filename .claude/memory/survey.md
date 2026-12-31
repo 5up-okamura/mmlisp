@@ -931,14 +931,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: Every value matches fm-words' `field`, `init`, `min`, `max` columns. makeShadow's own comment: 'matches drv-player _makeFmChannel + _emitInitWrites'.
 - Proposal: Derive the field map, the shadow and the family lists from FM_CHANNEL_WORDS / FM_OP_WORDS. Name the two voice sets for what they are (the entry's registers; what moves with a voice) and build both from the table.
 
-### driver 16 — MACRO_ARG_KEYS is a hand list of what the compiler's table already says [copy]
-
-- Where: live/src/driver/export-mmb.js:68-107;  live/src/lang/compile/notes.js:36-56;  live/src/lang/compile/keywords.js:40
-- Rule: A NOTE_ON's macro keys are the macro targets, lower-cased, with VEL→velMacro and NOTE_PITCH→pitchMacro (notes.js writes them so).
-- Exception: The exporter keeps its own list of 58 keys and the inverse mapping macroKeyToTarget.
-- Evidence: Computed: the list equals exactly {the macro words (ir/words.js `macro`) that have a TARGET_ID}; nothing is missing or extra today. A new md macro target would be dropped by the exporter with no diagnostic.
-- Proposal: One owner: the key↔target pair from the word table (ir/words.js); the exporter filters by TARGET_ID.
-
 ### driver 17 — A PCM point's limit and conversion are in four places [copy]
 
 - Where: live/src/driver/export-mmb.js:57-62, :437-440, :1243-1245;  live/src/player/ir-player-shared.js:13-14, :81;  live/src/player/ir-player-samples.js:171-172;  live/src/driver/pcm-voices.js:240;  live/src/ir/ranges.js:74-82;  live/src/lang/compile/keywords.js:107;  live/src/driver/mmb.js:240

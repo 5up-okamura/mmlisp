@@ -151,6 +151,16 @@ export function wordOf(target) {
   return base !== target && NUMBERED.has(base) ? WORDS.get(base) : undefined;
 }
 
+// A note's macro on a word rides its NOTE_ON under a key of the word's: the
+// target lower-cased (fm_tl1, note_semi, val3), and :vel's and :pitch's as
+// velMacro and pitchMacro.
+const MACRO_KEYS = { VEL: "velMacro", NOTE_PITCH: "pitchMacro" };
+const MACRO_KEY_WORDS = Object.fromEntries(Object.entries(MACRO_KEYS).map(([w, k]) => [k, w]));
+/** The NOTE_ON arg a macro on `target` rides under. */
+export const macroArgKey = (target) => MACRO_KEYS[target] ?? target.toLowerCase();
+/** The target a NOTE_ON's macro arg `key` is on. */
+export const macroArgTarget = (key) => MACRO_KEY_WORDS[key] ?? key.toUpperCase();
+
 /** A song-wide word: one the song holds, whichever track writes it. */
 export const isSongWord = (target) => !!wordOf(target)?.song;
 
