@@ -345,15 +345,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: Comment "a 0 would be a hold, §17". A length of 0 means hold in the stream.
 - Proposal: Keep.
 
-### lang-forms 49 — The :mode macro's retargeting to SSG_MIX lives in track.js [chip]
-
-- Where: live/src/lang/compile/track.js:1351-1354
-- Rule: A macro's target is decided from macroKeyword and the part's table.
-- Exception: It looks at `part.modes.tone[0] === "SSG_MIX"` and retargets NOISE_MODE to SSG_MIX, and refuses SSG_MIX given directly.
-- Evidence: Comment "on a part whose modes are its mixer's (the SSG's)". The fact is the chip; where it lives is outside the model.
-- Proposal: Have the part return "the :mode macro's target" (parts.js). track.js only looks it up.
-- Check: Confirmed in the code (track.js:1351-1354). The probe got pc88's channel name wrong, so it was not confirmed by running.
-
 ### lang-forms M4 — A duplicate label is allowed only "after a counted go has closed it" [convenience]
 
 - Where: live/src/lang/compile/layers.js:441-463 (MARKER turned into LOOP_BEGIN), :491-503
