@@ -621,14 +621,12 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: Read def-pcm's numbers through readConstNumber and its lengths through the length reader, as def-fm and def-val do; a key without a value is an error.
 - Check: Also `:fx [(gain (+ 1 2))]` is E_SAMPLE_FX_PARAM (probe).
 
-### lang-values 33 — Def names: six checks, six strictnesses; duplicates silent [copy ✗]
+### lang-values 33 — Def names: duplicates silent [copy ✗]
 
-- Where: live/src/lang/compile/defs.js:255-275 (def-val), 390-400 (def-fm/def-pcm), 418-428 (def-wave), 436-494 (def, parametric def), 588-594 (def-se)
-- Rule: A def's name is a symbol that is not a note token, a builtin or a keyword, and names one thing.
-- Exception: Probes: `(def-fm :alg 4)` names a voice ':alg' (then E_VOICE_EXTENDS '4'); `(def "x" c)` is accepted; `(def-val let 3)`, `(def-val c 3)`, `(def-se c …)` are clean (no reserved / note-token check) while def and def-fm refuse both; `(def riff c)(def riff e)` — last wins unsaid; `(def-val x 1)(def-val x 5)` — first wins unsaid (defs.js:355); `(def-fm vv …)(def vv e)` — the snippet hides the voice unsaid. The 'reserved builtin' message is written out five times.
-- Evidence: Probe run; the five blocks.
-- Proposal: One owner `defName(head, node, diagnostics)` used by every head, and one duplicate rule (the import rule already exists: later-in-file wins / conflict) applied in one place.
-- Check: Three of the cited gaps are not gaps. A def-val and a def-se named like a note are designed, with the reason given: language.md:182-186 'never written bare'. def-se does refuse a reserved head (`(def-se let …)` is E_DEF_RESERVED). Only def-val lacks that check. What holds: `(def-fm :alg 4)` names a voice ':alg'; `(def "x" c)` is accepted; every duplicate is silent (def: last wins; def-val: first wins; def-fm twice: clean; a snippet hides a voice of its name); the message is written five times. def-wave refuses a note name though the doc's list names only def / def-fm / def-pcm.
+- Where: live/src/lang/compile/defs.js (`defName`: the one name check of def, def-fm, def-pcm, def-wave, def-se; def-val has its own, `E_DEFVAL_NAME`)
+- Rule: A def's name names one thing.
+- Exception: Every duplicate is silent: `(def riff c)(def riff e)` — last wins; `(def-val x 1)(def-val x 5)` — first wins (defs.js); `(def-fm vv …)` twice — clean; `(def-fm vv …)(def vv e)` — the snippet hides the voice.
+- Proposal: One duplicate rule applied in one place (triage C17).
 
 ### lang-values 34 — Three named-data defs, three shapes; two 'extends' resolvers [copy]
 
@@ -725,14 +723,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: defs.js:522-523 'its operator mode and CSM are chip-wide … (driver.md §2.5)'; language-open.md 'No def-se on CH3' (decided).
 - Proposal: Keep the rule (decided). Tidy: derive SE_CHANNELS from targetProfile's heads minus CH3 and SE_FORBIDDEN_TARGETS from the part's songWords, so lang/ names no machine.
 - Check: def-se on any other target is E_TARGET (probe on pc88), so the literal md list is consistent with the one driver; the tidy stands.
-
-### lang-values M2 — Curve names are not reserved as def names [unbuilt]
-
-- Where: /Users/okamura/Developer/mmlisp/live/src/lang/mmlisp-eval.js:523-529 (RESERVED_HEADS: the builtins, let, if, note, for, ticks, frames);  /Users/okamura/Developer/mmlisp/live/src/lang/compile/defs.js:452, 484
-- Rule: A def cannot take the name of a head the language evaluates (E_DEF_RESERVED, language.md:1224-1226).
-- Exception: The 43 curve heads are evaluated heads too and are not in the set. `(def sin c4)`, `(def-fm sin …)` and `(let [sin 3] …)` compile clean. `(def (sin a) a)` then turns every `(sin 0..10 :len 4)` into E_DEF_ARITY, said at the use, not at the def.
-- Evidence: Probes on HEAD.
-- Proposal: Fold into the one def-name owner proposed for the def-name finding: reserved = the builtins plus CURVE_NAMES.
 
 ### lang-values M3 — A `$slot` on a curve: bare only, on four keys only, and no arithmetic after [driver-load]
 

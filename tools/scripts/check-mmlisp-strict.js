@@ -479,6 +479,12 @@ async function main() {
       expected: ["E_PARAM_VALUE", "E_PARAM_VALUE", "E_PARAM_VALUE", "E_PARAM_VALUE", "E_MACRO_VALUE_INVALID", "E_MACRO_VALUE_INVALID"],
     },
     {
+      label: "a def cannot take a head's name, a builtin's or a curve's; a def read by position can",
+      src: "(def sin c4) (def (linear a) a) (def + c) (def-fm max :alg 0) (def-wave saw :wave (saw 0..15 :len 32)) " +
+        "(def-fm :alg 4) (def \"x\" c) (fm1 :voice max :vol (max 1 2) :tl1 (sin 0..10 :len 4) c)",
+      expected: ["E_DEF_RESERVED", "E_DEF_RESERVED", "E_DEF_RESERVED", "E_DEF_NAME", "E_DEF_NAME"],
+    },
+    {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +
         "c (echo 2 :pan left) (delay 2 :tl1+ 3 :time 16) c)",

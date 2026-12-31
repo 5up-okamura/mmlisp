@@ -402,15 +402,8 @@ export function collectDefs(roots, diagnostics) {
     // resolveSampleExtends, once every def (imports included) is known.
     if (head === "def-fm" || head === "def-pcm") {
       const items = root.items.filter((n) => n.kind !== "comment");
-      const name = atomValue(items[1]);
-      if (name && items[1].kind === "atom" && rejectNoteName(head, name, root, diagnostics)) continue;
-      if (!name || items[1].kind !== "atom" || isReservedHead(name)) {
-        pushDiag(diagnostics, "error", name ? "E_DEF_RESERVED" : "E_DEF_NAME",
-          name ? `'${name}' is a reserved eval builtin and cannot be a def name`
-            : `${head} name must be a symbol`,
-          nodeSrc(root), null);
-        continue;
-      }
+      const name = defName(head, items[1], root, diagnostics, { bare: true });
+      if (!name) continue;
       const baseTok = atomValue(items[2]);
       const base = baseTok && items[2].kind === "atom" && !baseTok.startsWith(":") ? baseTok : null;
       const body = items.slice(base ? 3 : 2);
@@ -430,15 +423,8 @@ export function collectDefs(roots, diagnostics) {
     // known.
     if (head === "def-wave") {
       const items = root.items.filter((n) => n.kind !== "comment");
-      const name = atomValue(items[1]);
-      if (name && items[1].kind === "atom" && rejectNoteName(head, name, root, diagnostics)) continue;
-      if (!name || items[1].kind !== "atom" || isReservedHead(name) || name.startsWith(":")) {
-        pushDiag(diagnostics, "error", name && isReservedHead(name) ? "E_DEF_RESERVED" : "E_DEF_NAME",
-          name && isReservedHead(name) ? `'${name}' is a reserved eval builtin and cannot be a def name`
-            : `${head} name must be a symbol`,
-          nodeSrc(root), null);
-        continue;
-      }
+      const name = defName(head, items[1], root, diagnostics, { bare: true });
+      if (!name) continue;
       waveDefs.set(name, { items: items.slice(2), src: nodeSrc(root) });
       continue;
     }
@@ -449,30 +435,8 @@ export function collectDefs(roots, diagnostics) {
       const nameNode = root.items[1];
       if (nameNode?.kind === "list") {
         const sig = nameNode.items.filter((n) => n.kind !== "comment");
-        const pname = atomValue(sig[0]);
-        if (!pname) {
-          pushDiag(
-            diagnostics,
-            "error",
-            "E_DEF_NAME",
-            "parametric def name must be a symbol",
-            nodeSrc(root),
-            null,
-          );
-          continue;
-        }
-        if (rejectNoteName(head, pname, root, diagnostics)) continue;
-        if (isReservedHead(pname)) {
-          pushDiag(
-            diagnostics,
-            "error",
-            "E_DEF_RESERVED",
-            `'${pname}' is a reserved eval builtin and cannot be a def name`,
-            nodeSrc(root),
-            null,
-          );
-          continue;
-        }
+        const pname = defName(head, sig[0], root, diagnostics, { bare: true, head: true });
+        if (!pname) continue;
         const params = sig
           .slice(1)
           .map((n) => atomValue(n))
@@ -481,30 +445,8 @@ export function collectDefs(roots, diagnostics) {
         paramDefs.set(pname, { params, body, src: nodeSrc(root) });
         continue;
       }
-      const name = atomValue(root.items[1]);
-      if (!name) {
-        pushDiag(
-          diagnostics,
-          "error",
-          "E_DEF_NAME",
-          "def name must be a symbol",
-          nodeSrc(root),
-          null,
-        );
-        continue;
-      }
-      if (rejectNoteName(head, name, root, diagnostics)) continue;
-      if (isReservedHead(name)) {
-        pushDiag(
-          diagnostics,
-          "error",
-          "E_DEF_RESERVED",
-          `'${name}' is a reserved eval builtin and cannot be a def name`,
-          nodeSrc(root),
-          null,
-        );
-        continue;
-      }
+      const name = defName(head, root.items[1], root, diagnostics, { bare: true, head: true });
+      if (!name) continue;
       // Anything else is a snippet: expanded where its name is written.
       defs.set(
         name,
@@ -595,15 +537,32 @@ function parseScoreDef(root, fileMeta, diagnostics) {
   }
 }
 
-function parseSeDef(root, diagnostics) {
-  const items = root.items.filter((n) => n.kind !== "comment");
-  const name = atomValue(items[1]);
-  if (!name || items[1].kind !== "atom" || name.startsWith(":") || isReservedHead(name)) {
-    pushDiag(diagnostics, "error", name && isReservedHead(name) ? "E_DEF_RESERVED" : "E_DEF_NAME",
-      name && isReservedHead(name) ? `'${name}' is a reserved eval builtin and cannot be a def name`
-        : "def-se name must be a symbol", nodeSrc(root), null);
+// A def's name, or null with the reason said. It is a symbol. One written
+// bare in a channel body (`bare`: a def, a voice, a sample, a wave) must not
+// read as a note-stream token there. A `def` is put wherever its name is
+// written, a list's head too (`head`), so it cannot take a head the language
+// reads: an eval builtin or a curve. The other defs are read by position
+// (`:voice name`, a bare name, a number), where no head is.
+function defName(defHead, node, root, diagnostics, { bare, head }) {
+  const name = node?.kind === "atom" ? node.value : null;
+  if (!name || name.startsWith(":")) {
+    pushDiag(diagnostics, "error", "E_DEF_NAME", `${defHead} name must be a symbol`, nodeSrc(root), null);
     return null;
   }
+  if (bare && rejectNoteName(defHead, name, root, diagnostics)) return null;
+  if (head && (isReservedHead(name) || CURVE_NAMES.has(name))) {
+    pushDiag(diagnostics, "error", "E_DEF_RESERVED",
+      `'${name}' is ${CURVE_NAMES.has(name) ? "a curve" : "an eval builtin"}: a def cannot take its name`,
+      nodeSrc(root), null);
+    return null;
+  }
+  return name;
+}
+
+function parseSeDef(root, diagnostics) {
+  const items = root.items.filter((n) => n.kind !== "comment");
+  const name = defName("def-se", items[1], root, diagnostics, {});
+  if (!name) return null;
   const se = { name, prio: 0, tempo: 120, parts: [], src: nodeSrc(root) };
   let i = 2;
   for (; i + 1 < items.length && items[i].kind === "atom"; i += 2) {

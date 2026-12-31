@@ -179,8 +179,8 @@ tracks' are a ring and a rate: none of them is held to a range. Edit ▸
 Convert to Machine… writes a note under the new machine's reach up by
 octaves, keeping the scale.
 
-A definition cannot be named like a note: a `def`, `def-fm` or `def-pcm`
-whose name reads as a note-stream token (`a`–`g`, `e8`, `c+`, `v+2`, `>`) is
+A definition cannot be named like a note: a `def`, `def-fm`, `def-pcm` or
+`def-wave` whose name reads as a note-stream token (`a`–`g`, `e8`, `c+`, `v+2`, `>`) is
 `E_DEF_NAME` where it is defined — the rule `let` names follow. A `def-val`
 (written `$a`) and a `def-se` (started by number) are never written bare and
 may take such names.
@@ -1294,9 +1294,16 @@ declares a value slot (§8); a bare reference in a channel body applies them.
 `def-se` declares a **sound effect** — tracks the game starts, not the song
 (§9.3). `def-mod` rewrites the notes it selects across the whole score (§9.4).
 Definitions are top-level forms and interleave freely
-with track forms (§1); the score's own settings are `def-score` (§1). A def (or parametric def) named after an eval builtin
+with track forms (§1); the score's own settings are `def-score` (§1). A `def` is put wherever
+its name is written, the head of a list too, so a `def` (or parametric def)
+cannot take the name of a head the language reads — an eval builtin
 (`+`, `-`, `*`, `/`, `min`, `max`, `abs`, `round`, `floor`, `mod`, `=`, `<`,
-`>`, `<=`, `>=`, `not`, `let`, `if`, `note`, `for`, `ticks`, `frames`) is rejected with `E_DEF_RESERVED`. One named like a note or length token is `E_DEF_NAME` (§3).
+`>`, `<=`, `>=`, `not`, `let`, `if`, `note`, `for`, `ticks`, `frames`) or a
+curve (`linear`, `sin`, `saw`, … §11): `E_DEF_RESERVED`. The other defs are
+read by position (`:voice name`, a bare name, `$name`), where no head is, and
+may: `(def-wave saw …)` is a wave beside the curve `(saw …)`. A def's name is
+a symbol, not a string or a keyword; one named like a note or length token is
+`E_DEF_NAME` (§3).
 
 `def` vs `let` (§7.2): a `def` is a **global** name bound by **token
 substitution** — the body is spliced verbatim wherever the name appears, so it
