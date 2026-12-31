@@ -4,8 +4,6 @@ import { TARGETS, TONE_LANES, toneLaneOf } from "../machine/targets.js";
 import { bpmToTickIncrement, tickIncrementToBpm } from "../driver/mmb.js";
 import { FM_CHANNEL_WORDS, FM_OP_WORDS, opWords } from "../ir/fm-words.js";
 
-// A held DDA note (:len 0) with no next note: how long its sample is written.
-export const DDA_HOLD_SEC = 30;
 // The DMC's sample is loaded this far ahead of its key-on: before the
 // frame's writes start it, after the previous hit has all but ended.
 export const DMC_LOAD_LEAD_SECS = 0.0005;

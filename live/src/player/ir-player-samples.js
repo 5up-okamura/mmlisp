@@ -17,7 +17,7 @@ import { ROM_SOUND_SEC } from "../machine/chips/rhythm-rom.js";
 import { PCM8_RATE, PCM8_VOICES } from "../machine/chips/msm6258.js";
 import { DDA_RATE, ddaStep } from "../machine/chips/huc6280.js";
 import { dmcRate, dmcRates, dmcLevels, dmcEncode } from "../machine/chips/rp2a03.js";
-import { DDA_HOLD_SEC, DMC_LOAD_LEAD_SECS, VOICES, PCM_SWEEP_AFTER, SWEEP, MACRO, AFTER } from "./ir-player-shared.js";
+import { DMC_LOAD_LEAD_SECS, VOICES, PCM_SWEEP_AFTER, SWEEP, MACRO, AFTER } from "./ir-player-shared.js";
 
 // A part's words that set where its next notes play: their range and
 // loop (seconds as heard), each a value of the track's state `st`.
@@ -583,10 +583,9 @@ export const sampleMethods = {
         // channel (_chipPcmHit), the last sample before it, so the channel
         // is off before that note keys it.
         const onFrame = (t) => (this._target.frameClock ? this._frameStart(t) : t);
-        const cap = mode === "loop" ? Math.ceil(DDA_HOLD_SEC * DDA_RATE) : Infinity;
         const step = perSec / DDA_RATE; // source frames a timer tick
         const looped = mode === "loop" && loopEnd - loopStart >= 1;
-        const total = Math.min(cap, looped ? Infinity : Math.max(0, Math.ceil(((mode === "loop" ? loopEnd : end) - start) / step - 1e-9)));
+        const total = looped ? Infinity : Math.max(0, Math.ceil(((mode === "loop" ? loopEnd : end) - start) / step - 1e-9));
         if (!(total > 0)) break;
         // The timer's bytes, as far as they are written (_ddaFrame).
         const bytes = [];

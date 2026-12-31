@@ -699,14 +699,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: Line 452 is `_pcm8State = _ddaState = _dpcmState = null`, and lines 344-346 clear all 5. The st at samples.js:762-763 is not used afterwards.
 - Proposal: `_dispatchEvent` decides "is it a word's event" just once. SAMPLE_VOICES's entries give `note(ev, when, st)` and `words(st)`. Make the state the one `_sampleState(ti)`, and the reset one place too. Fixing ADPCM-B's carry-over is a change of behavior, so land it separately.
 
-### player 15 — A DDA loop note stops at 30 seconds [unclear]
-
-- Where: ir-player-shared.js:7-8(DDA_HOLD_SEC = 30); ir-player-samples.js:574, 577
-- Rule: A `:mode loop` note repeats its range until it is closed (PCM8 and ADPCM-B have an end of Infinity).
-- Exception: Only the PC Engine's DDA cuts a loop note off at 30 seconds' worth of samples, regardless of its length.
-- Evidence: The comment is "A held DDA note (:len 0) with no next note: how long its sample is written". The bytes are generated lazily by `bytes.upTo`, so the reason is not capacity. No mention of 30 seconds was found in language.md (grep). `_chipPcmNext`'s `_step` is not endless, so lifting the limit may leave the run never ending.
-- Proposal: Check whether making `_chipPcmNext`'s work endless removes the need for the limit. If it is not needed, follow the rule (until closed). If it is needed, write it in language.md §19.
-
 ### player 17 — SN76489-only handling is in the core (dispatch order, the default 9, the mode's clamp) [chip]
 
 - Where: live/src/player/ir-player.js:1376-1384, 1390(leads); 3229-3230 and ir-player-words.js:132(`?? 9`); ir-player.js:2633-2636(NOISE_MODE to 0..7)
