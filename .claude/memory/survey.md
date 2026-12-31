@@ -883,14 +883,6 @@ lang/voice-hoist.js (the compile-time voice move, ruled in driver-decisions.md) 
 
 Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 
-### driver 10 — 255 macro steps: a curve is cut, a vector or stages macro is dropped [unclear]
-
-- Where: live/src/driver/export-mmb.js:573, :601-611, :675;  docs/mmb.md §15 (last paragraph)
-- Rule: One outcome when a macro does not fit the descriptor's count byte.
-- Exception: A curve over 255 steps is truncated (W_MMB_MACRO_TRUNCATED), a step vector or multi-stage one is removed whole (W_MMB_MACRO_SKIPPED). A curve's :wait is capped at 254 steps and a :step over 255 cut to 255 (W_MMB_MACRO_STEP_LONG).
-- Evidence: `(macro :vol (linear 31..0 :len 4/1))` gives TRUNCATED; a 300-step vector gives SKIPPED. mmb.md documents both outcomes without a reason. The count byte is the format's (keep).
-- Proposal: One rule for all three forms; the user picks cut or refuse. Cutting a vector must also clamp its loop and release indexes.
-
 ### driver 11 — repeat-1 loops are elided, which needs an IR rewrite in the exporter [history]
 
 - Where: live/src/driver/export-mmb.js:340-370 (dropRepeatOneBreakTails), :1002-1012, :1024, :1441-1450

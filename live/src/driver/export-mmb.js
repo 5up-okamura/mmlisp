@@ -597,6 +597,28 @@ export function encodeMmb(ir, opts = {}) {
   const clockLen = (o, tick) =>
     o.frames == null || !!o.lenFrames === tick ? null : Math.max(1, Math.round(Number(o.frames)));
 
+  // A macro holds MACRO_STEPS steps (its count is a byte, mmb.md §15). One
+  // that needs more is cut there and said, whatever form it was written in: a
+  // loop start past the cut is no loop (the last step holds), a release past
+  // it an empty one (the macro ends at the key-off).
+  const MACRO_STEPS = 255;
+  const cutSaid = new Set(); // once a track's macro, not once a note
+  const fitMacro = (m, target, trackLabel) => {
+    const n = m.values.length;
+    if (n <= MACRO_STEPS) return m;
+    const said = `${trackLabel}|${target}|${n}`;
+    if (!cutSaid.has(said))
+      diag("warning", "W_MMB_MACRO_TRUNCATED",
+        `${target} macro needs ${n} steps; cut to the ${MACRO_STEPS} a macro holds (raise :step)`, trackLabel);
+    cutSaid.add(said);
+    return {
+      ...m,
+      values: m.values.slice(0, MACRO_STEPS),
+      loopStart: m.loopStart !== 0xff && m.loopStart >= MACRO_STEPS ? 0xff : m.loopStart,
+      release: m.release !== 0xff && m.release > MACRO_STEPS ? MACRO_STEPS : m.release,
+    };
+  };
+
   const lowerMacroOn = (spec, target, trackLabel, step, tick) => {
     const skip = (why) => {
       diag("warning", "W_MMB_MACRO_SKIPPED", `${target} macro ${why}; dropped`, trackLabel);
@@ -615,13 +637,12 @@ export function encodeMmb(ir, opts = {}) {
         v == null ? null : macroSample(target, v),
       );
       if (values.length === 0) return null;
-      if (values.length > 255) return skip(`has ${values.length} steps, over the 255 a macro holds`);
-      return {
+      return fitMacro({
         step,
         loopStart: spec.loopIndex == null ? 0xff : spec.loopIndex,
         release: spec.releaseIndex == null ? 0xff : spec.releaseIndex,
         values,
-      };
+      }, target, trackLabel);
     }
 
     if (spec.type === "curve") {
@@ -636,28 +657,22 @@ export function encodeMmb(ir, opts = {}) {
       if (spec.waitKeyOff)
         return skip("(:wait key-off) on a single curve is not lowered; use stages");
       const wait = tick ? spec.waitTicks : spec.waitFrames;
-      const waitSteps = Math.min(254, Math.max(0, Math.round(Number(wait ?? 0) / step)));
+      const waitSteps = Math.max(0, Math.round(Number(wait ?? 0) / step));
       const hold = Array.from({ length: waitSteps }, () => null);
-      const room = 255 - waitSteps;
       // A curve is pre-sampled every `step` frames (driver.md §13). A loop curve
       // fills the sustain region (one period, cycled); a one-shot fills the
       // attack region and holds its last value. A wait prefix shifts loopStart
       // past the hold steps so the loop replays only the curve.
-      // Past 255 steps a macro cannot hold the curve: it is cut, and said so.
-      const want = Math.round(baseFrames / step) + (spec.loop ? 0 : 1);
-      if (want > room)
-        diag("warning", "W_MMB_MACRO_TRUNCATED",
-          `${target} macro curve needs ${want} steps; cut to ${room} (raise :step)`, trackLabel);
       if (spec.loop) {
-        const period = Math.max(1, Math.min(room, Math.round(baseFrames / step)));
+        const period = Math.max(1, Math.round(baseFrames / step));
         const values = sampleCurveValues(spec, target, period, (i) => (i * step) / baseFrames);
-        return { step, loopStart: waitSteps, release: 0xff, values: [...hold, ...values] };
+        return fitMacro({ step, loopStart: waitSteps, release: 0xff, values: [...hold, ...values] }, target, trackLabel);
       }
-      const n = Math.max(1, Math.min(room, Math.ceil(baseFrames / step)));
+      const n = Math.max(1, Math.ceil(baseFrames / step));
       const values = sampleCurveValues(spec, target, n, (i) =>
         baseFrames <= 1 ? 1 : Math.min(1, (i * step) / (baseFrames - 1)),
       );
-      return { step, loopStart: 0xff, release: 0xff, values: [...hold, ...values] };
+      return fitMacro({ step, loopStart: 0xff, release: 0xff, values: [...hold, ...values] }, target, trackLabel);
     }
 
     if (spec.type === "stages") return lowerStages(spec, target, trackLabel, step, skip, tick);
@@ -717,8 +732,7 @@ export function encodeMmb(ir, opts = {}) {
       }
     }
     if (values.length === 0) return null;
-    if (values.length > 255) return skip(`has ${values.length} steps, over the 255 a macro holds (raise :step)`);
-    return { step, loopStart, release, values, ...(relTo != null ? { relTo } : {}) };
+    return fitMacro({ step, loopStart, release, values, ...(relTo != null ? { relTo } : {}) }, target, trackLabel);
   };
 
   const internMacro = (spec, target, trackLabel) => {

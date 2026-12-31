@@ -205,6 +205,11 @@ try {
   const swept = encodeMmb(compileMMLisp(three, "loops.mmlisp", {}).ir).diagnostics.map((d) => d.code).join();
   const long = encodeMmb(compileMMLisp("(fm1 :tempo 60 :tl1 (linear :from 0 :to 100 :len 400/1) :len 4 c)", "loops.mmlisp", {}).ir).diagnostics.map((d) => d.code).join();
   if (long !== "W_MMB_SWEEP_LONG") throw new Error(`the export says "${long}" of a sweep past 65535 frames`);
+  // A macro past the 255 steps one holds is cut and said, whatever its form.
+  for (const m of [`[${Array.from({ length: 300 }, (_, i) => i % 100).join(" ")}]`, "(linear 0..100 :len 300f)", "[(linear 0..100 :len 200f) (wait key-off) (linear 100..0 :len 100f)]"]) {
+    const cut = encodeMmb(compileMMLisp(`(fm1 (macro :tl1 ${m}) :len 1 c c)`, "loops.mmlisp", {}).ir).diagnostics.map((d) => d.code).join();
+    if (cut !== "W_MMB_MACRO_TRUNCATED") throw new Error(`the export says "${cut}" of a macro of 300 steps, ${m.slice(0, 30)}`);
+  }
   if (swept !== "W_MMB_SWEEP_SLOTS") throw new Error(`the export says "${swept}" of a third sweep at once`);
 } catch (e) {
   failed++;

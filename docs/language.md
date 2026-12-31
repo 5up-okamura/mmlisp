@@ -980,10 +980,10 @@ A curve (§11) is a value too, so arithmetic composes with it:
   one-shot (`linear`/easings); mixing them, a tick `:len` or a `:wait` prefix
   each raise a specific `E_EVAL_SIGNAL_*` error. Two looping curves combine
   over the least common multiple of their periods; what a macro holds is its
-  format's — an MMB macro holds 255 steps, and the export says a longer one
-  (`W_MMB_MACRO_SKIPPED`), as it refuses a ninth macro on one note: MMLispDRV
-  holds 8 a channel, one a word (`E_MMB_MACRO_BINDS`). (Loop⊕one-shot — the classic `env × lfo` AM — is a
-  later relaxation.)
+  format's — an MMB macro holds 255 steps, and the export cuts a longer one
+  there and says so (`W_MMB_MACRO_TRUNCATED`), as it refuses a ninth macro on
+  one note: MMLispDRV holds 8 a channel, one a word (`E_MMB_MACRO_BINDS`).
+  (Loop⊕one-shot — the classic `env × lfo` AM — is a later relaxation.)
 
 ```lisp
 (fm1 (macro :pitch (* (sin :from -1 :to 1 :rate 6 :len 4f) 40))  ; ±40¢ vibrato
