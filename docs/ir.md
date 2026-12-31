@@ -534,7 +534,7 @@ Emitted immediately before each `NOTE_ON` on an `fm3-N` track (same tick).
 ```
 
 Notes: the player sends the worklet `sample`, the MIDI note, `vel` and `mode`
-(ir-player.js `_dispatchPcmNoteOn`); the worklet plays the exported bank's entry
+(ir-player-samples.js `_pcmNote`); the worklet plays the exported bank's entry
 for that note. A shot plays to completion regardless of gate; a loop note loops
 until `PCM_NOTE_OFF`; a gate note plays once and is silenced at its
 `PCM_NOTE_OFF`.

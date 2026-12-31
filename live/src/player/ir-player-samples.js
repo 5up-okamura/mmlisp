@@ -38,7 +38,7 @@ function rangeWords(st, loop = true) {
 // as heard, rangeWords) or the sample's own loop, clamped to the sample and
 // the loop to the range — as PCM8's mix clamps a note (chips/msm6258.js).
 // PCM8's, the DDA's and the DMC's notes alike; the ADPCM-B's is its RAM's
-// 8-sample blocks (_dispatchAdpcmEvent).
+// 8-sample blocks (_adpcmNote).
 function sampleSpan(st, entry, perSec) {
   const len = entry.data.length;
   const at = (sec) => (sec == null ? null : Math.max(0, Math.round(sec * perSec)));
@@ -73,7 +73,8 @@ function adpcmLevel(level, { vel, vol, master }) {
 
 // A chip's ROM rhythm (the YM2608's, the OPLL's): its sounds dumped.
 const ROM_RHYTHM = {
-  event: "_dispatchRhythmEvent",
+  // (the track's fader, its pitch where the rhythm tunes — the OPLL's —, its pan)
+  note: "_rhythmNote",
   write: (p, h, t, force) => p._rhythmWrite(h, t, force),
   // (its pan shares the level's register: written with it)
   pan: (p, h, pan, t) => { h.pan = pan; return h.dumped ? [] : p._rhythmEnc.level(h.voice, h.il, pan, t); },
@@ -99,20 +100,24 @@ export const SAMPLE_VOICES = {
   rhythm: ROM_RHYTHM,
   "opll-rhythm": ROM_RHYTHM,
   "adpcm-b": {
-    event: "_dispatchAdpcmEvent",
+    note: "_adpcmNote",
+    // (a loop is the range itself on this chip: the compiler holds it to that)
+    words: (st) => rangeWords(st, false),
     write: (p, h, t, force) => p._adpcmWrite(h, t, force),
     pan: (p, h, pan) => p._target.chipFor("adpcm-b").adpcm.pan(pan),
     silence: (p, h, write) => write(p._target.chipFor("adpcm-b").adpcm.stop()),
     stopAll: (p, part, write) => write(p._target.chipFor("adpcm-b").adpcm.stop()),
   },
   pcm8: {
-    event: "_dispatchPcm8Event",
+    note: "_pcm8Note",
+    words: (st) => rangeWords(st),
     write: (p, h, t, force) => p._pcm8Write(h, t, force),
     silence: (p, h, write, t) => p._pcm8Ev(t, { kind: "cut", voice: h.pcm8 }),
     stopAll: (p, part, write, t) => { for (let v = 0; v < PCM8_VOICES; v++) p._pcm8Ev(t, { kind: "cut", voice: v }); },
   },
   "pce-dda": {
-    event: "_dispatchDdaEvent",
+    note: "_ddaNote",
+    words: (st) => rangeWords(st),
     write: (p, h, t, force) => p._ddaWrite(h, t, force),
     pan: (p, h, pan) => (h.dumped ? [] : p._ddaEncoder().pan(h.dda, pan)),
     silence: (p, h, write) => { h.dumped = true; write(p._ddaEncoder()?.off(h.dda) ?? []); },
@@ -122,11 +127,12 @@ export const SAMPLE_VOICES = {
   },
   // (its level is baked into the bytes at the key-on: nothing to write after)
   "fc-dpcm": {
-    event: "_dispatchDpcmEvent",
+    note: "_dpcmNote",
+    words: (st) => rangeWords(st, false), // (its fader is read at the next key-on)
     silence: (p, h, write) => write(p._target.chipFor("fc-dpcm").dmc.stop()),
     stopAll: (p, part, write) => write(p._target.chipFor("fc-dpcm").dmc.stop()),
   },
-  dac: { event: "_dispatchDacEvent" },
+  dac: { note: "_pcmNote", word: (p, ev) => p._pcmWord(ev._route.lane, String(ev.args?.target ?? "").toUpperCase()) },
 };
 
 export const sampleMethods = {
@@ -135,26 +141,19 @@ export const sampleMethods = {
   // across is the score's events — note, release, level, master, loop point —
   // timed, in the order the driver's sequencer would act on them. Global
   // events (tempo/markers/loops) are handled by _dispatchGlobalEvent first.
-  // A sample part whose sound is elsewhere (the MIDI drums): nothing to write.
 
-  _dispatchDacEvent(ev, when) {
-    const voice = ev._route.lane;
-    switch (ev.cmd) {
-      case "PCM_NOTE_ON":
-        this._dispatchPcmNoteOn(ev, when);
-        break;
-      // A word, every way it is written (_word).
-      case "PARAM_SET":
-      case "PARAM_FROM_VAL":
-      case "PARAM_ADD":
-      case "PARAM_MUL":
-      case "PARAM_SWEEP":
-      case "PARAM_SWEEP_STOP":
-        this._word(ev, when, this._pcmWord(voice, String(ev.args?.target ?? "").toUpperCase()));
-        break;
-      default:
-        break;
-    }
+  // A sample track's event, by its part (SAMPLE_VOICES): a note is its
+  // part's `note(ev, when, st)`; a word, every way it is written (_word),
+  // one of its part's `words(st)` — the range and loop its next notes play
+  // (seconds as heard, _sampleWord). `st` is the track's state for the run.
+  // (Its fader, its pitch and its pan are every track's: _dispatchEvent.)
+  _dispatchSampleEvent(ev, when) {
+    const ops = SAMPLE_VOICES[ev._route.part.name];
+    const states = (this._sampleStates ??= new Map());
+    const st = states.get(ev._trackIndex) ?? states.set(ev._trackIndex, {}).get(ev._trackIndex);
+    if (ev.cmd === "PCM_NOTE_ON") this[ops.note](ev, when, st);
+    else if (ev.cmd.startsWith("PARAM_"))
+      this._word(ev, when, ops.word ? ops.word(this, ev) : this._sampleWord(ev, ops.words?.(st)));
   },
 
   _pcmEv(when, fields) {
@@ -432,57 +431,36 @@ export const sampleMethods = {
   // the range until then. A range the track writes (:pcm-start …) is time as
   // heard (language.md §16), so it reaches into the sample by the note's
   // pitch; on the RAM it rounds to the 4-byte address unit, 8 frames.
-  _dispatchAdpcmEvent(ev, when) {
+  _adpcmNote(ev, when, st) {
     const ti = ev._trackIndex;
-    const st = (this._adpcmState ??= new Map()).get(ti) ?? {};
-    this._adpcmState.set(ti, st);
     const enc = this._target.chipFor("adpcm-b").adpcm;
     const cp = this._chipPcmState();
-    switch (ev.cmd) {
-      case "PCM_NOTE_ON": {
-        const entry = this._adpcmBank?.entries?.[ev.args?.sample];
-        if (!entry) break;
-        const ratio = hitRate(1, pitchToMidi(ev.args?.pitch ?? "c4"));
-        const frames = (sec) => sec * entry.rate * ratio;
-        const UNIT_FRAMES = 8;
-        let { start, stop } = entry;
-        const r = st.range ?? {};
-        const a = r.start != null ? frames(r.start) : 0;
-        const b = r.end != null ? frames(r.end) : r.len != null ? a + frames(r.len) : null;
-        if (a > 0) start = Math.min(stop, entry.start + Math.floor(a / UNIT_FRAMES));
-        if (b != null) stop = Math.max(start, Math.min(stop, entry.start + Math.ceil(b / UNIT_FRAMES) - 1));
-        const mode = ev.args?.mode;
-        const midi = pitchToMidi(ev.args?.pitch ?? "c4");
-        const playHz = (deltaN) => (deltaN / 65536) * (this._target.chipFor("adpcm-b").clock / 144);
-        // A shot ends where its range does at the pitch it keys at.
-        const shotLen = ((stop - start + 1) * UNIT_FRAMES) / playHz(enc.deltaN(entry.rate * ratio));
-        this._chipPcmHit("adpcm", ev, when, mode === "shot" || !mode ? when + shotLen : Infinity, { rate: entry.rate, midi }, (t, h) => {
-          h.level = adpcmLevel(this._routes.get(h.ti).part.level, this._chipPcmLevelAt(h));
-          h.deltaN = this._adpcmDeltaN(h);
-          this._writes(enc.note({ start, stop }, h.deltaN, h.level, this._panOf(`strk:${ti}`), mode === "loop"), t);
-        }, (t, h, how) => {
-          // (a voice nothing holds is stopped too)
-          if (how.shot) return;
-          if (!this._chipPcm?.owner.has("adpcm") || h) this._writes(enc.stop(), t);
-          if (h) h.end = Math.min(h.end, t);
-        });
-        break;
-      }
-      // A word, every way it is written (_word): the track's fader and
-      // pitch, its pan, and the range the next notes play (seconds as
-      // heard; a loop is the range itself on this chip, the compiler holds
-      // it to that).
-      case "PARAM_SET":
-      case "PARAM_FROM_VAL":
-      case "PARAM_ADD":
-      case "PARAM_MUL":
-      case "PARAM_SWEEP":
-      case "PARAM_SWEEP_STOP":
-        this._word(ev, when, this._sampleWord(ev, rangeWords(st, false)));
-        break;
-      default:
-        break;
-    }
+    const entry = this._adpcmBank?.entries?.[ev.args?.sample];
+    if (!entry) return;
+    const ratio = hitRate(1, pitchToMidi(ev.args?.pitch ?? "c4"));
+    const frames = (sec) => sec * entry.rate * ratio;
+    const UNIT_FRAMES = 8;
+    let { start, stop } = entry;
+    const r = st.range ?? {};
+    const a = r.start != null ? frames(r.start) : 0;
+    const b = r.end != null ? frames(r.end) : r.len != null ? a + frames(r.len) : null;
+    if (a > 0) start = Math.min(stop, entry.start + Math.floor(a / UNIT_FRAMES));
+    if (b != null) stop = Math.max(start, Math.min(stop, entry.start + Math.ceil(b / UNIT_FRAMES) - 1));
+    const mode = ev.args?.mode;
+    const midi = pitchToMidi(ev.args?.pitch ?? "c4");
+    const playHz = (deltaN) => (deltaN / 65536) * (this._target.chipFor("adpcm-b").clock / 144);
+    // A shot ends where its range does at the pitch it keys at.
+    const shotLen = ((stop - start + 1) * UNIT_FRAMES) / playHz(enc.deltaN(entry.rate * ratio));
+    this._chipPcmHit("adpcm", ev, when, mode === "shot" || !mode ? when + shotLen : Infinity, { rate: entry.rate, midi }, (t, h) => {
+      h.level = adpcmLevel(this._routes.get(h.ti).part.level, this._chipPcmLevelAt(h));
+      h.deltaN = this._adpcmDeltaN(h);
+      this._writes(enc.note({ start, stop }, h.deltaN, h.level, this._panOf(`strk:${ti}`), mode === "loop"), t);
+    }, (t, h, how) => {
+      // (a voice nothing holds is stopped too)
+      if (how.shot) return;
+      if (!this._chipPcm?.owner.has("adpcm") || h) this._writes(enc.stop(), t);
+      if (h) h.end = Math.min(h.end, t);
+    });
   },
 
   _pcm8Ev(when, fields) {
@@ -504,47 +482,28 @@ export const sampleMethods = {
   // and plays the rest out. A point the track writes (:pcm-start …) is time
   // as heard, read at the key-on, so it reaches into the sample by the
   // note's pitch.
-  _dispatchPcm8Event(ev, when) {
+  _pcm8Note(ev, when, st) {
     const ti = ev._trackIndex;
     const voice = ev._route.lane;
     const key = `pcm8-${voice}`;
-    const st = (this._pcm8State ??= new Map()).get(ti) ?? {};
-    this._pcm8State.set(ti, st);
-    switch (ev.cmd) {
-      case "PCM_NOTE_ON": {
-        const entry = this._frameBank?.entries?.[ev.args?.sample];
-        if (!entry) break;
-        const midi = pitchToMidi(ev.args?.pitch ?? "c4");
-        const perSec = hitRate(entry.rate, midi); // sample frames a second, as heard
-        const { start, end, loopStart, loopEnd } = sampleSpan(st, entry, perSec);
-        const mode = ev.args?.mode;
-        const shotEnd = when + (end - start) / perSec;
-        this._chipPcmHit(key, ev, when, mode === "shot" || !mode ? shotEnd : Infinity,
-          { rate: entry.rate, midi, pcm8: voice }, (t, h) => {
-            h.gain = pcm8Gain(this._chipPcmLevelAt(h));
-            h.step = this._pcm8Step(h);
-            this._pcm8Ev(t, { kind: "on", voice, sample: ev.args.sample, gain: h.gain, step: h.step,
-              start, end, loopStart, loopEnd, mode: mode ?? "shot" });
-          }, (t, h, { cut, shot }) => {
-            if (!h || shot) return;
-            this._pcm8Ev(t, { kind: cut ? "cut" : "off", voice });
-            if (cut) h.end = Math.min(h.end, t);
-          });
-        break;
-      }
-      // A word, every way it is written (_word): the track's fader and
-      // pitch, the range and loop the next notes play.
-      case "PARAM_SET":
-      case "PARAM_FROM_VAL":
-      case "PARAM_ADD":
-      case "PARAM_MUL":
-      case "PARAM_SWEEP":
-      case "PARAM_SWEEP_STOP":
-        this._word(ev, when, this._sampleWord(ev, rangeWords(st)));
-        break;
-      default:
-        break;
-    }
+    const entry = this._frameBank?.entries?.[ev.args?.sample];
+    if (!entry) return;
+    const midi = pitchToMidi(ev.args?.pitch ?? "c4");
+    const perSec = hitRate(entry.rate, midi); // sample frames a second, as heard
+    const { start, end, loopStart, loopEnd } = sampleSpan(st, entry, perSec);
+    const mode = ev.args?.mode;
+    const shotEnd = when + (end - start) / perSec;
+    this._chipPcmHit(key, ev, when, mode === "shot" || !mode ? shotEnd : Infinity,
+      { rate: entry.rate, midi, pcm8: voice }, (t, h) => {
+        h.gain = pcm8Gain(this._chipPcmLevelAt(h));
+        h.step = this._pcm8Step(h);
+        this._pcm8Ev(t, { kind: "on", voice, sample: ev.args.sample, gain: h.gain, step: h.step,
+          start, end, loopStart, loopEnd, mode: mode ?? "shot" });
+      }, (t, h, { cut, shot }) => {
+        if (!h || shot) return;
+        this._pcm8Ev(t, { kind: cut ? "cut" : "off", voice });
+        if (cut) h.end = Math.min(h.end, t);
+      });
   },
 
   // The PC Engine's DDA encoder (chips/huc6280.js): its wave chip's, shared
@@ -561,71 +520,50 @@ export const sampleMethods = {
   // ends it where it starts: _dispatchPsgEvent). The bytes go out a frame
   // at a time with its level (_chipPcmWrite, _ddaFrame), then the channel
   // off; its pan is written at its key-on.
-  _dispatchDdaEvent(ev, when) {
+  _ddaNote(ev, when, st) {
     const ti = ev._trackIndex;
     const ch = ev._route.lane;
     const key = `dda-${ch}`;
     const enc = this._ddaEncoder();
-    const st = (this._ddaState ??= new Map()).get(ti) ?? {};
-    this._ddaState.set(ti, st);
     const write = (writes, t) => { this._writes(writes, t); };
-    switch (ev.cmd) {
-      case "PCM_NOTE_ON": {
-        const entry = this._frameBank?.entries?.[ev.args?.sample];
-        if (!enc || !entry?.data.length) break;
-        const midi = pitchToMidi(ev.args?.pitch ?? "c4");
-        const perSec = hitRate(entry.rate, midi); // source frames a second, as heard
-        const { start, end, loopStart, loopEnd } = sampleSpan(st, entry, perSec);
-        const mode = ev.args?.mode ?? "shot";
-        // Where it stops: a shot when its sample runs out, a loop held for
-        // a while; a gate or loop note at its close (below: on its frame,
-        // as its writes are); any of them at the track's next note on the
-        // channel (_chipPcmHit), the last sample before it, so the channel
-        // is off before that note keys it.
-        const onFrame = (t) => (this._target.frameClock ? this._frameStart(t) : t);
-        const step = perSec / DDA_RATE; // source frames a timer tick
-        const looped = mode === "loop" && loopEnd - loopStart >= 1;
-        const total = looped ? Infinity : Math.max(0, Math.ceil(((mode === "loop" ? loopEnd : end) - start) / step - 1e-9));
-        if (!(total > 0)) break;
-        // The timer's bytes, as far as they are written (_ddaFrame).
-        const bytes = [];
-        let pos = start;
-        bytes.upTo = (n) => {
-          for (; bytes.length < Math.min(n, total); pos += step) {
-            if (looped && pos >= loopEnd) pos = loopStart + ((pos - loopStart) % (loopEnd - loopStart));
-            const i = Math.floor(pos), f = pos - i;
-            const x = entry.data[i] * (1 - f) + (entry.data[Math.min(i + 1, entry.data.length - 1)] ?? 0) * f;
-            bytes.push(ddaStep(x));
-          }
-        };
-        const off = when + total / DDA_RATE;
-        this._chipPcmHit(key, ev, when, off, { dda: ch, bytes, total, sent: 0 }, (t, h) => {
-          h.att = levelSteps(ev._route.part.level, this._ddaLevel(h));
-          write([...enc.pan(ch, this._panOf(`strk:${ti}`)), ...enc.level(ch, h.att)], t);
-        }, (t, h, { shot }) => {
-          if (!h || h.dumped || shot) return;
-          h.end = Math.min(h.end, onFrame(t));
-          // (never short of the samples its frames have sent: the off follows them)
-          h.total = Math.min(h.total, Math.max(h.sent, Math.floor((h.end - h.t) * DDA_RATE + 1e-9)));
-          this._ddaFrame(h, h.end); // its last samples, and the channel off
-        });
-        break;
+    const entry = this._frameBank?.entries?.[ev.args?.sample];
+    if (!enc || !entry?.data.length) return;
+    const midi = pitchToMidi(ev.args?.pitch ?? "c4");
+    const perSec = hitRate(entry.rate, midi); // source frames a second, as heard
+    const { start, end, loopStart, loopEnd } = sampleSpan(st, entry, perSec);
+    const mode = ev.args?.mode ?? "shot";
+    // Where it stops: a shot when its sample runs out, a loop held for
+    // a while; a gate or loop note at its close (below: on its frame,
+    // as its writes are); any of them at the track's next note on the
+    // channel (_chipPcmHit), the last sample before it, so the channel
+    // is off before that note keys it.
+    const onFrame = (t) => (this._target.frameClock ? this._frameStart(t) : t);
+    const step = perSec / DDA_RATE; // source frames a timer tick
+    const looped = mode === "loop" && loopEnd - loopStart >= 1;
+    const total = looped ? Infinity : Math.max(0, Math.ceil(((mode === "loop" ? loopEnd : end) - start) / step - 1e-9));
+    if (!(total > 0)) return;
+    // The timer's bytes, as far as they are written (_ddaFrame).
+    const bytes = [];
+    let pos = start;
+    bytes.upTo = (n) => {
+      for (; bytes.length < Math.min(n, total); pos += step) {
+        if (looped && pos >= loopEnd) pos = loopStart + ((pos - loopStart) % (loopEnd - loopStart));
+        const i = Math.floor(pos), f = pos - i;
+        const x = entry.data[i] * (1 - f) + (entry.data[Math.min(i + 1, entry.data.length - 1)] ?? 0) * f;
+        bytes.push(ddaStep(x));
       }
-      // A word, every way it is written (_word): the track's fader, its
-      // pan, the range and loop the next notes play.
-      case "PARAM_SET":
-      case "PARAM_FROM_VAL":
-      case "PARAM_ADD":
-      case "PARAM_MUL":
-      case "PARAM_SWEEP":
-      case "PARAM_SWEEP_STOP":
-        this._word(ev, when, this._sampleWord(ev, {
-          ...rangeWords(st),
-        }));
-        break;
-      default:
-        break;
-    }
+    };
+    const off = when + total / DDA_RATE;
+    this._chipPcmHit(key, ev, when, off, { dda: ch, bytes, total, sent: 0 }, (t, h) => {
+      h.att = levelSteps(ev._route.part.level, this._ddaLevel(h));
+      write([...enc.pan(ch, this._panOf(`strk:${ti}`)), ...enc.level(ch, h.att)], t);
+    }, (t, h, { shot }) => {
+      if (!h || h.dumped || shot) return;
+      h.end = Math.min(h.end, onFrame(t));
+      // (never short of the samples its frames have sent: the off follows them)
+      h.total = Math.min(h.total, Math.max(h.sent, Math.floor((h.end - h.t) * DDA_RATE + 1e-9)));
+      this._ddaFrame(h, h.end); // its last samples, and the channel off
+    });
   },
 
   // The DMC's rate for each sample its notes play (chips/rp2a03.js dmcRates).
@@ -642,74 +580,55 @@ export const sampleMethods = {
   // load is not a frame's write), then starts the DMC; `loop` repeats the
   // range, and a loop or gate note stops at its gate. A shot plays out, or
   // until the next note starts over.
-  _dispatchDpcmEvent(ev, when) {
+  _dpcmNote(ev, when, st) {
     const ti = ev._trackIndex;
-    const st = (this._dpcmState ??= new Map()).get(ti) ?? {};
-    this._dpcmState.set(ti, st);
     const dmc = this._target.chipFor("fc-dpcm").dmc;
     const write = (writes, t) => { this._writes(writes, t); };
-    switch (ev.cmd) {
-      case "PCM_NOTE_ON": {
-        const name = ev.args?.sample;
-        const entry = this._frameBank?.entries?.[name];
-        if (!entry?.data.length) break;
-        const midi = pitchToMidi(ev.args?.pitch ?? "c4");
-        const perSec = hitRate(entry.rate, midi); // source frames a second, as heard
-        const { start, end } = sampleSpan(st, entry, perSec);
-        if (end <= start) break;
-        const mode = ev.args?.mode ?? "shot";
-        // A chip's hit (_chipPcmHit): its level is baked into the bytes at
-        // its key-on, stopped at its close (a shot plays out).
-        let go = null;
-        const startAt = (t) => {
-          if (this._writeTimer.stream) stream(go, this._target.frameClock ? this._frameTime(t) : t);
-          else write(go, t);
-        };
-        // Live's worklet takes the load as one stream tick (thousands of
-        // messages would stall the page); a capture, a write at a time.
-        const stream = (writes, t) => {
-          const flat = new Uint8Array(2 * writes.length);
-          writes.forEach(([, a, d], k) => { flat[2 * k] = a; flat[2 * k + 1] = d; });
-          this._writeTimer.stream({ when: t, rate: 1, port: writes[0][0], perTick: writes.length, bytes: flat });
-        };
-        this._chipPcmHit("dpcm", ev, when, Infinity, {}, (t) => {
-          // The DMC started on the bytes loaded: at the key-on and each
-          // :keyon retrigger (its envelopes start over from their first
-          // steps, the level its bytes were baked at). The worklet writes
-          // timed writes at its block's start but a stream at its sample:
-          // the start goes as a stream too, so it follows the load it
-          // plays (a capture keeps the order by time).
-          if (go) return void startAt(t);
-          // The level at key-on, baked into the bytes: the voice's
-          // (_sampleLevel) — its note's vel and :vol macro's first steps,
-          // the strip, the track's :vol, the master.
-          const lv = this._sampleLevel("voice:dpcm", ti);
-          const gain = levelGain({ vel: lv.vel, faders: [lv.vol, lv.master] });
-          const rate = this._dmcRateOf(name);
-          const levels = dmcLevels(entry, perSec, rate, gain, start, end);
-          const bytes = dmcEncode(levels, mode === "loop");
-          const loadAt = (this._target.frameClock ? this._frameStart(when) : when) - DMC_LOAD_LEAD_SECS;
-          const load = dmc.load(bytes), timed = this._writeTimer;
-          if (timed.stream) stream(load, loadAt);
-          else for (const [p, a, d] of load) timed(p, a, d, loadAt);
-          go = dmc.start(bytes, rate, mode === "loop");
-          startAt(when);
-        }, (t, h, { shot }) => { if (!shot) write(dmc.stop(), t); });
-        break;
-      }
-      // A word, every way it is written (_word): the track's fader (read
-      // at the next key-on), the range the next notes play.
-      case "PARAM_SET":
-      case "PARAM_FROM_VAL":
-      case "PARAM_ADD":
-      case "PARAM_MUL":
-      case "PARAM_SWEEP":
-      case "PARAM_SWEEP_STOP":
-        this._word(ev, when, this._sampleWord(ev, rangeWords(st, false)));
-        break;
-      default:
-        break;
-    }
+    const name = ev.args?.sample;
+    const entry = this._frameBank?.entries?.[name];
+    if (!entry?.data.length) return;
+    const midi = pitchToMidi(ev.args?.pitch ?? "c4");
+    const perSec = hitRate(entry.rate, midi); // source frames a second, as heard
+    const { start, end } = sampleSpan(st, entry, perSec);
+    if (end <= start) return;
+    const mode = ev.args?.mode ?? "shot";
+    // A chip's hit (_chipPcmHit): its level is baked into the bytes at
+    // its key-on, stopped at its close (a shot plays out).
+    let go = null;
+    const startAt = (t) => {
+      if (this._writeTimer.stream) stream(go, this._target.frameClock ? this._frameTime(t) : t);
+      else write(go, t);
+    };
+    // Live's worklet takes the load as one stream tick (thousands of
+    // messages would stall the page); a capture, a write at a time.
+    const stream = (writes, t) => {
+      const flat = new Uint8Array(2 * writes.length);
+      writes.forEach(([, a, d], k) => { flat[2 * k] = a; flat[2 * k + 1] = d; });
+      this._writeTimer.stream({ when: t, rate: 1, port: writes[0][0], perTick: writes.length, bytes: flat });
+    };
+    this._chipPcmHit("dpcm", ev, when, Infinity, {}, (t) => {
+      // The DMC started on the bytes loaded: at the key-on and each
+      // :keyon retrigger (its envelopes start over from their first
+      // steps, the level its bytes were baked at). The worklet writes
+      // timed writes at its block's start but a stream at its sample:
+      // the start goes as a stream too, so it follows the load it
+      // plays (a capture keeps the order by time).
+      if (go) return void startAt(t);
+      // The level at key-on, baked into the bytes: the voice's
+      // (_sampleLevel) — its note's vel and :vol macro's first steps,
+      // the strip, the track's :vol, the master.
+      const lv = this._sampleLevel("voice:dpcm", ti);
+      const gain = levelGain({ vel: lv.vel, faders: [lv.vol, lv.master] });
+      const rate = this._dmcRateOf(name);
+      const levels = dmcLevels(entry, perSec, rate, gain, start, end);
+      const bytes = dmcEncode(levels, mode === "loop");
+      const loadAt = (this._target.frameClock ? this._frameStart(when) : when) - DMC_LOAD_LEAD_SECS;
+      const load = dmc.load(bytes), timed = this._writeTimer;
+      if (timed.stream) stream(load, loadAt);
+      else for (const [p, a, d] of load) timed(p, a, d, loadAt);
+      go = dmc.start(bytes, rate, mode === "loop");
+      startAt(when);
+    }, (t, h, { shot }) => { if (!shot) write(dmc.stop(), t); });
   },
 
   // A DDA hit's samples up to `until` (a frame's end), on the CPU's timer,
@@ -758,51 +677,32 @@ export const sampleMethods = {
   // step, the OPLL's volume 3 dB), and move it while the sound plays
   // (_chipPcmWrite), and `:mode gate` dumps it at the note's end. On the
   // OPLL a hit's note tunes its channel.
-  _dispatchRhythmEvent(ev, when) {
+  _rhythmNote(ev, when, st) {
     const ti = ev._trackIndex;
-    const st = (this._rhythmState ??= new Map()).get(ti) ?? {};
-    this._rhythmState.set(ti, st);
     const enc = this._rhythmEnc;
     const part = ev._route.part;
     const sound = this._ir?.metadata?.samples?.find((s) => s.name === ev.args?.sample)?.rhythm;
-    switch (ev.cmd) {
-      case "PCM_NOTE_ON": {
-        if (!sound) break;
-        const midi = pitchToMidi(ev.args?.pitch ?? "c4");
-        const sec = part.soundSec?.[sound] ?? ROM_SOUND_SEC[sound];
-        this._chipPcmHit(sound, ev, when, when + sec, { midi, tune: !!enc.tune }, (t, h) => {
-          const lv = this._chipPcmLevelAt(h);
-          h.pan = this._panOf(`strk:${ti}`); // (as it is at this key: a retrigger's after a pan macro's step)
-          // A hit at :vol 0 is silence: it takes the sound from an earlier one.
-          const silent = lv.vol <= 0 || lv.master <= 0;
-          const top = part.level.steps - 1;
-          h.dumped = silent;
-          h.att = rhythmAtt(part.level, lv);
-          h.il = top - Math.min(top, h.att);
-          h.tuned = midi + this._hitCents(h) / 100;
-          const writes = silent ? enc.dump(sound, t) : enc.hit(sound, h.il, h.pan, t, h.tuned);
-          this._writes(writes, t);
-        }, (t, h, { cut }) => {
-          // A gate note's sound dumped at its gate; a rhythm sound has no release.
-          if (!cut || !h) return;
-          this._writes(enc.dump(sound, t), t);
-          h.end = Math.min(h.end, t);
-        });
-        break;
-      }
-      // A word, every way it is written (_word): the track's fader, its
-      // pitch where the rhythm tunes (the OPLL's), its pan.
-      case "PARAM_SET":
-      case "PARAM_FROM_VAL":
-      case "PARAM_ADD":
-      case "PARAM_MUL":
-      case "PARAM_SWEEP":
-      case "PARAM_SWEEP_STOP":
-        this._word(ev, when, this._sampleWord(ev));
-        break;
-      default:
-        break;
-    }
+    if (!sound) return;
+    const midi = pitchToMidi(ev.args?.pitch ?? "c4");
+    const sec = part.soundSec?.[sound] ?? ROM_SOUND_SEC[sound];
+    this._chipPcmHit(sound, ev, when, when + sec, { midi, tune: !!enc.tune }, (t, h) => {
+      const lv = this._chipPcmLevelAt(h);
+      h.pan = this._panOf(`strk:${ti}`); // (as it is at this key: a retrigger's after a pan macro's step)
+      // A hit at :vol 0 is silence: it takes the sound from an earlier one.
+      const silent = lv.vol <= 0 || lv.master <= 0;
+      const top = part.level.steps - 1;
+      h.dumped = silent;
+      h.att = rhythmAtt(part.level, lv);
+      h.il = top - Math.min(top, h.att);
+      h.tuned = midi + this._hitCents(h) / 100;
+      const writes = silent ? enc.dump(sound, t) : enc.hit(sound, h.il, h.pan, t, h.tuned);
+      this._writes(writes, t);
+    }, (t, h, { cut }) => {
+      // A gate note's sound dumped at its gate; a rhythm sound has no release.
+      if (!cut || !h) return;
+      this._writes(enc.dump(sound, t), t);
+      h.end = Math.min(h.end, t);
+    });
   },
 
   // A swept point, stepped the way the driver steps it: integer from/to
@@ -823,7 +723,7 @@ export const sampleMethods = {
     }, (value, t) => this._pcmEv(t, { kind: "point", voice, target, value }));
   },
 
-  _dispatchPcmNoteOn(ev, when) {
+  _pcmNote(ev, when) {
     const sample = String(ev.args?.sample ?? "").trim();
     if (!sample) return;
     const voice = ev._route.lane;

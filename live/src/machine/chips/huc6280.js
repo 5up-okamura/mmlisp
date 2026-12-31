@@ -116,7 +116,7 @@ export const pceDda = {
   },
   sharePrio: 0,
   // The IR player's key for a channel's DDA voice (ir-player
-  // _dispatchDdaEvent's `dda-N`): its strip mutes and solos the voice, as
+  // _ddaNote's `dda-N`): its strip mutes and solos the voice, as
   // the ADPCM-B's and PCM8's do — a soloed track is not a soloed voice.
   mixVoice: (v) => `dda-${v}`,
   // How many channels its drivers stream samples on at once: DDA is fed a

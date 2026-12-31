@@ -38,9 +38,9 @@ import { sampleMethods, SAMPLE_VOICES } from "./ir-player-samples.js";
 export { songOrEffectIr } from "./ir-player-shared.js";
 
 // An operator word's IR target: the word and its operator (FM_TL1, FM_DT2_3).
-// A core's events: the handler of each (a sample track's is its part's,
-// SAMPLE_VOICES). The none core keeps the panel's reading of a note's level.
-const CORE_EVENTS = { fm: "_dispatchFmEvent", psg: "_dispatchPsgEvent", none: "_midiLevel" };
+// A core's events: the handler of each. The none core keeps the panel's
+// reading of a note's level.
+const CORE_EVENTS = { fm: "_dispatchFmEvent", psg: "_dispatchPsgEvent", sample: "_dispatchSampleEvent", none: "_midiLevel" };
 const OP_TARGET = /^(FM_[A-Z]+(?:2_)?)([1-4])$/;
 // A channel word's register, by its entry's `reg` (ir/fm-words.js).
 const CHANNEL_WRITE = {
@@ -329,9 +329,7 @@ export class IRPlayer {
     this._psgLevel = new Array(PSG_LANES).fill(null);
     for (const c of Object.values(target.channels))
       if (CORE_OF_KIND[c.part.kind] === "psg") this._psgLevel[toneLaneOf(c)] = c.part.level;
-    this._rhythmState = null; // per-track vol / pan of the chips' own PCM parts
-    this._adpcmState = null;
-    this._pcm8State = this._ddaState = this._dpcmState = null;
+    this._sampleStates = null; // a sample track's range and loop, the run's (_dispatchSampleEvent)
     for (let i = 0; i < (irObj.tracks?.length ?? 0); i++) {
       this._assignChannel(i, irObj.tracks[i]);
     }
@@ -437,7 +435,7 @@ export class IRPlayer {
     this._masterHand = null;
     // A sample track's range, loop and pan are its run's: a second run, or
     // the score reloaded, starts from the track's own again.
-    this._adpcmState = this._rhythmState = this._pcm8State = this._ddaState = this._dpcmState = null;
+    this._sampleStates = null;
     this._chRegs = Array.from({ length: FM_CHANNELS }, (_, i) => buildChannelRegState(i));
     this._pcmSample = new Array(PCM_VOICES).fill(null);
     this._lfoRate = 0;
@@ -2204,9 +2202,7 @@ export class IRPlayer {
     }
     if (core !== "fm" && core !== "none" && LFO_TARGETS.has(ev.args?.target) && /^PARAM_/.test(ev.cmd))
       ev = { ...ev, _route: FM_LFO_ROUTE };
-    // The event is its core's — a sample track's its part's (SAMPLE_VOICES).
-    const r = ev._route;
-    this[CORE_EVENTS[r.core] ?? SAMPLE_VOICES[r.part.name].event](ev, when);
+    this[CORE_EVENTS[ev._route.core]](ev, when);
   }
 
   _dispatchFmEvent(ev, when) {

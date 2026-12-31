@@ -691,13 +691,13 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: The explanation at panel.js:22-28 writes it as one rule: "gated: the score's writes of one in hand are skipped (_scoreWrites)".
 - Proposal: Have the word `w` hold the control's id, and check just once at the entry of `_word`'s and `_runSweep`'s write. A cleanup that does not change behavior (check with check:panel).
 
-### player 13 — The per-sample-part dispatchers repeat the same switch and state, and their resets do not line up [copy]
+### player 13 — The FM and the tone cores each list the six word commands [copy]
 
-- Where: ir-player-samples.js:128-146, 422-474, 495-536, 552-618, 634-712, 760-804(the same 6-case PARAM switch;  with FM's ir-player.js:2235-2242 and tone's 3038-3056, 8 places); state at samples.js:424, 499, 557, 636, 762; reset at ir-player.js:344-346 and 452
-- Rule: A word is one rule (_word), and a track passes only the word `{read, write}`. A sample track's range / loop belong to that run (the comment at ir-player.js:450-451).
-- Exception: Each dispatcher holds `PCM_NOTE_ON` and the 6 PARAM cases of its own, and there are 5 state Maps too (_adpcmState, _pcm8State, _ddaState, _dpcmState, _rhythmState). `_resetRunState` clears only 3 of them, and `_adpcmState` is cleared only by load. On a second play without a reload, ADPCM-B's `:pcm-start` and the like start from the previous run's values (as far as the code reads; not confirmed by running). `_rhythmState`'s st is never read.
-- Evidence: Line 452 is `_pcm8State = _ddaState = _dpcmState = null`, and lines 344-346 clear all 5. The st at samples.js:762-763 is not used afterwards.
-- Proposal: `_dispatchEvent` decides "is it a word's event" just once. SAMPLE_VOICES's entries give `note(ev, when, st)` and `words(st)`. Make the state the one `_sampleState(ti)`, and the reset one place too. Fixing ADPCM-B's carry-over is a change of behavior, so land it separately.
+- Where: live/src/player/ir-player.js (_dispatchFmEvent's and _dispatchPsgEvent's `case "PARAM_SET" … "PARAM_SWEEP_STOP"`)
+- Rule: A word is one rule (_word), and a track passes only the word `{read, write}` (the sample core does: _dispatchSampleEvent).
+- Exception: The FM and the tone handlers each write out the six PARAM cases to reach `_word`.
+- Evidence: The two case lists are the same six commands.
+- Proposal: `_dispatchEvent` decides "is it a word's event" once and asks the core for the word (`_fmWord`, `_psgWord`).
 
 ### player 17 — SN76489-only handling is in the core (dispatch order, the default 9, the mode's clamp) [chip]
 

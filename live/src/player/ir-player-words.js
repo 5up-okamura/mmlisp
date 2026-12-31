@@ -431,7 +431,7 @@ export const wordMethods = {
     if (isSongWord(target)) return `song:${target}`;
     const r = ev._route;
     // A chip's sample track keeps its words (_sampleWord), and so its slots;
-    // the Mega Drive's PCM's pan is fm6's (_panSite), in fm6's slot.
+    // the Mega Drive's PCM's pan is fm6's (its route's panSite), in fm6's slot.
     const claims = r?.part?.claims;
     if (r?.part?.kind === "sample" && !claims) return `strk${ev._trackIndex}:${target}`;
     if (claims && target === "PAN") return `${claims.kind}${claims.voice}:0:PAN`;
