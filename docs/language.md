@@ -976,9 +976,12 @@ A curve (§11) is a value too, so arithmetic composes with it:
   `:len` (`Nf` / `Nms`) on both, in a **macro** value only (an inline sweep cannot carry
   a step vector → `E_EVAL_SIGNAL_SHAPE`). The two must be the **same region
   kind** — both looping (`sin`/`saw`/… and the stochastic curves) or both
-  one-shot (`linear`/easings); mixing them, a tick `:len`, a `:wait` prefix, or a
-  combined loop period over 255 steps each raise a specific `E_EVAL_SIGNAL_*`
-  error. (Loop⊕one-shot — the classic `env × lfo` AM — is a later relaxation.)
+  one-shot (`linear`/easings); mixing them, a tick `:len` or a `:wait` prefix
+  each raise a specific `E_EVAL_SIGNAL_*` error. Two looping curves combine
+  over the least common multiple of their periods; what a macro holds is its
+  format's — an MMB macro holds 255 steps, and the export says a longer one
+  (`W_MMB_MACRO_SKIPPED`). (Loop⊕one-shot — the classic `env × lfo` AM — is a
+  later relaxation.)
 
 ```lisp
 (fm1 (macro :pitch (* (sin :from -1 :to 1 :rate 6 :len 4f) 40))  ; ±40¢ vibrato

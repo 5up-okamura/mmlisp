@@ -456,15 +456,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Proposal: Build the missing half or accept as is — but as one statement: 'two curves combine where both can be sampled on the macro's step'. Steps ⊕ curve and loop × one-shot (hold the one-shot's last value, as the non-loop branch already does at :199-205) need no driver change: the result is a baked step vector.
 - Check: One case is misdescribed. A written vector with a curve — `(+ (sin 0..10 :len 8f) [1 2 3])` — never reaches mmlisp-eval.js:137; it is E_EVAL_TYPE 'a vector holds numbers, not a curve' from applyElementwise (:511). Line 137 is hit when a third curve meets an already combined pair: `(+ a b c)` of three curves is E_EVAL_SIGNAL_SHAPE 'step-vector operands … not supported yet' (probe). The other four probes match.
 
-### lang-values 11 — Combined loop period over 255 steps [copy]
-
-- Where: live/src/lang/mmlisp-eval.js:190-192 (E_EVAL_SIGNAL_LEN)
-- Rule: Two looping curves combine over the lcm of their periods.
-- Exception: lcm > 255 is a compile error on every target.
-- Evidence: No comment gives the source of 255; presumably the MMB macro table's step-count byte. If so it meets language-open.md 'A count past 255 is the MMB export's error, not the compiler's' (the preview and the other machines play any length). Settled by: mmb.md's macro table entry and whether ir-player caps steps.
-- Proposal: If 255 is the MMB byte: move it to export-mmb (same ruling as the loop count).
-- Check: Settled: 255 is the MMB macro's step count, and the exporter already says it — live/src/driver/export-mmb.js:573 and :675 'over the 255 a macro holds'. The compiler holds it for the loop case only: two one-shot curves combined to 600 steps compile clean (probe). So it is a second place for the stream's limit and meets the 2026-12-02/03 ruling in language-open.md.
-
 ### lang-values 12 — Scalar builtins refuse a curve [unbuilt]
 
 - Where: live/src/lang/mmlisp-eval.js:398-411 (E_EVAL_SIGNAL_NONAFFINE for min max abs round floor mod), :240 (scalar ÷ signal)

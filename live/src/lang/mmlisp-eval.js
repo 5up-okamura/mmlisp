@@ -188,8 +188,10 @@ function materializeSignals(op, aSpec, bSpec, ctx) {
   let loopIndex = null;
   if (a.loop) {
     const period = lcm(a.period, b.period);
-    if (period > 255) {
-      throw new EvalError("E_EVAL_SIGNAL_LEN", `combined loop period ${period} exceeds 255 steps`);
+    // A guard against a table without end, not a format's limit: what a
+    // macro holds is its export's to say (export-mmb.js, 255 steps).
+    if (period > 65535) {
+      throw new EvalError("E_EVAL_SIGNAL_LEN", `combined loop period ${period} exceeds 65535 steps`);
     }
     steps = Array.from({ length: period }, (_, i) =>
       combineOp(op, a.values[i % a.period], b.values[i % b.period]),

@@ -513,6 +513,11 @@ async function main() {
       expected: ["E_EVAL_NOT_LOWERABLE"],
     },
     {
+      label: "two looping curves combined past 255 steps compile: what a macro holds is the export's to say",
+      src: "(fm1 (macro :tl1 (+ (sin :from 0 :to 10 :len 17f) (triangle :from 0 :to 10 :len 19f))) c)",
+      expected: [],
+    },
+    {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +
         "c (echo 2 :pan left) (delay 2 :tl1+ 3 :time 16) c)",
