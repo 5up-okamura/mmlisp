@@ -879,8 +879,9 @@ divide with a fraction (`:vel* 0.5`).
   (fm2 (macro :tl1 (* (triangle 0..40 :len 8f) $depth)) c e g) ; live tremolo
   ```
 
-  Works on any macro target (the scale applies before the target write). The
-  operand must be a signal — `(* 2 $depth)` (scalar × slot) is `E_EVAL_TYPE`;
+  Works on any macro target (the scale applies before the target write). A
+  number is a signal of one step, held, as it is alone in a macro:
+  `(* 40 $depth)` scales 40;
   a bare `$slot` in a plain arithmetic macro value stays
   `E_EVAL_NOT_LOWERABLE`. Scaling is orthogonal to `+` (additive): only
   `(* signal $slot)` scales, and it combines with `:pitch+` — the scaled

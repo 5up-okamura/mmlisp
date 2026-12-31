@@ -311,11 +311,11 @@ function runtimeBinary(op, a, b, ctx) {
   const bare = (x) => (isRuntime(x) && x.ref !== null ? x.ref : null);
   const num = (x) => (isRuntime(x) ? null : x);
   // A macro is baked per note: its only runtime read is the scaled macro. A
-  // number times a bare slot is that form with no signal to scale.
+  // number times a bare slot is that form too, the number a signal of one
+  // step, held — as a number alone is in a macro.
   if (ctx.macro) {
     if (op === "*" && ((num(a) !== null && bare(b) !== null) || (num(b) !== null && bare(a) !== null)))
-      throw new EvalError("E_EVAL_TYPE",
-        "a scaled macro `(* signal $slot)` needs a signal operand (a curve/LFO), not a scalar");
+      return { steps: [num(a) ?? num(b)], loopIndex: 0, scale: bare(a) ?? bare(b) };
     throw NOT_LOWERABLE("a macro reads a $value only as a scaled macro (* signal $slot)");
   }
   const ca = num(a), cb = num(b);

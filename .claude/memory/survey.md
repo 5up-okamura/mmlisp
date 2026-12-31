@@ -482,15 +482,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: language.md §7.1 'but min and max of one vector alone are its least and greatest element'. Same word, two meanings by argument count.
 - Proposal: Owner's call: keep (documented), or give the reduction its own word so `min`/`max` have one rule. Not a removal without a say.
 
-### lang-values 15 — A macro's `(* number $slot)` is refused though a number is a macro value [unclear]
-
-- Where: live/src/lang/mmlisp-eval.js:312-319;  macros.js:526-527 (a scalar is `[#sus N]`)
-- Rule: A scaled macro is `(* signal $slot)`; a number in a macro is a constant, held signal.
-- Exception: `(macro :tl1 (* 40 $d))` is E_EVAL_TYPE 'needs a signal operand'.
-- Evidence: language.md §10 'The operand must be a signal — (* 2 $depth) is E_EVAL_TYPE'. No reason given; the scale mechanism (steps + scale) would carry a one-step table. Settled by the owner (was it to steer people to :tl1 (* 40 $d) inline?).
-- Proposal: Fold into the rule 'a number is a one-step signal', or keep and say why in the doc.
-- Check: language.md:815-817 states it without a reason.
-
 ### lang-values 19 — `noise` is the one curve that is also a number [convenience]
 
 - Where: live/src/lang/mmlisp-eval.js:378 (isDraw), 86-87, 403-404, 481, 509, 765, 822, 898

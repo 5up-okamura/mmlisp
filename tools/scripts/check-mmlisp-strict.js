@@ -508,6 +508,11 @@ async function main() {
       expected: ["E_EVAL_OPERAND", "E_EVAL_OPERAND", "E_EVAL_OPERAND"],
     },
     {
+      label: "a scaled macro's signal may be a number, one step held; a $ any other way is still refused",
+      src: "(def-val d 128 0..255) (fm1 (macro :tl1 (* 40 $d)) c (macro :tl1 (* $d 40)) c (macro :tl1 (+ 40 $d)) c)",
+      expected: ["E_EVAL_NOT_LOWERABLE"],
+    },
+    {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +
         "c (echo 2 :pan left) (delay 2 :tl1+ 3 :time 16) c)",
