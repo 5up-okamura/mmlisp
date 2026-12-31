@@ -16,7 +16,7 @@
 // ---------------------------------------------------------------------------
 
 import { sampleCurveUnit, createSeededRng, STOCHASTIC_LUT_SEED } from "../ir/curves.js";
-import { pitchToMidi } from "../ir/pitch.js";
+import { pitchToMidi, isPitchName } from "../ir/pitch.js";
 
 const MAX_DEPTH = 32; // eval nesting guard, independent of def-expansion depth
 
@@ -444,10 +444,9 @@ BUILTINS.set("/", {
 // (`(hz 69)`, `(hz (+ 60 (noise 0..12)))`). The one place a note name is a
 // number: the octave is written, so the value is the same wherever it is.
 // These take their operand unevaluated (`raw`): a note name is not a number
-// anywhere else (looksLikeMusicToken).
-const NOTE_NAME = /^[a-g][+-]?\d+$/i;
+// anywhere else.
 const noteOperand = (node, head) => {
-  if (node?.kind === "atom" && NOTE_NAME.test(node.value)) return pitchToMidi(node.value);
+  if (node?.kind === "atom" && isPitchName(node.value)) return pitchToMidi(node.value);
   if (head === "midi")
     throw new EvalError("E_EVAL_OPERAND", `(midi …) takes a note name with its octave (c4, f+3, b-5), not '${node?.value ?? "a list"}'`);
   return null;
@@ -717,14 +716,6 @@ export function evalIf(node, env, ctx) {
   }
 }
 
-// A length-grammar smell test: reject note/length/rest atoms as arithmetic
-// operands (no implicit note→number coercion). The
-// authoritative note-stream predicates live in mmlisp2ir.js and reach the
-// evaluator via ctx.isNoteStreamToken for `let` name validation.
-function looksLikeMusicToken(s) {
-  return /^[_<>]|^[a-g][+-]?(\d|\/|\.|t$|f$)|^[ov][+-]/.test(s);
-}
-
 // ── The evaluator ────────────────────────────────────────────────────────
 // Returns a scalar (JS double) or a signal (spec object). Floats are legal
 // throughout; integerization happens only at the binding site.
@@ -768,7 +759,8 @@ function evalNode(node, env, ctx) {
       if (isDraw(bound) && ctx.draws) return drawNoise(bound, ctx); // a let's noise draws at each use
       return bound;
     }
-    if (looksLikeMusicToken(v)) {
+    // No implicit note → number: the note stream's tokens (length.js, by ctx).
+    if (ctx.isNoteStreamToken?.(v)) {
       throw new EvalError(
         "E_EVAL_OPERAND",
         `note/length token '${v}' is not a number`,

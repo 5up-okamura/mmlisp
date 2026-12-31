@@ -33,6 +33,10 @@ const NOTE_ALIASES = {
   "b-": "as",
 };
 
+// A note name with its octave (`c4`, `f+3`, `b-5`): the one spelling that is
+// a pitch wherever it stands.
+export const isPitchName = (s) => typeof s === "string" && /^[a-g][+\-]?\d+$/i.test(s);
+
 export function pitchToMidi(pitchStr) {
   // Format: "c4", "e4", "f+3", "b-5", "c10" etc.
   const m = pitchStr.toLowerCase().match(/^([a-g][+\-]?)(\d+)$/);

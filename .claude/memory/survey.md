@@ -744,14 +744,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: Probe; language.md:891-896 says a vector holds numbers and gives no reason. No ruling in language-open.md refuses it.
 - Proposal: Owner's call: keep 'a vector holds numbers' as the rule, or let an element be a `$` chain (each key-on would emit that chain; the driver gains nothing).
 
-### lang-values M8 — 'A note token' is tested by three predicates [copy]
-
-- Where: /Users/okamura/Developer/mmlisp/live/src/lang/mmlisp-eval.js:445 (NOTE_NAME), :721-723 (looksLikeMusicToken, 'a smell test');  /Users/okamura/Developer/mmlisp/live/src/lang/compile/length.js:362-372 (isNoteStreamToken, 'authoritative')
-- Rule: One place per rule.
-- Exception: The evaluator carries its own regex for 'this atom is music, not a number' beside the compiler's predicate, which it already receives as ctx.isNoteStreamToken.
-- Evidence: mmlisp-eval.js:717-720 comment says so.
-- Proposal: One owner at length.js; the evaluator uses ctx.isNoteStreamToken for the operand message too.
-
 ## player
 
 **Model.** The model has three layers. (1) One rule `_word(ev, when, {read, write, sweep?})` carries every way a word is written, (2) one note path `_playNote(ev, when, v)` and `VOICE_KINDS` (a site's prefix → level / pitch / pan / silence) carry the differences between voices, and (3) a frame-ordered work queue (`_at` / `_step`) carries the driver's order. The chips' differences are, by principle, held by machine/'s encoders and the parts' properties, and up to here this really is a model. Where there is no model is the step before it: the "track → core / site" mapping and the dispatch. core is one of the strings "fm" / "psg" / "sample" / "none", `_dispatchEvent` is a chain of ifs with FM as the default fall-through, the site is decided in 8 places, and the sample kinds have a dispatcher per part name repeating the same switch. The song-wide words (LFO) have three tables and two paths.

@@ -6,7 +6,7 @@ import { waveSteps, waveData } from "../../ir/ranges.js";
 import { wordOf, isPcmPoint } from "../../ir/words.js";
 import { compileTimeScalar, makeEvalCtx, readConstNumber, readCount, buildTempoSweep, wordSweep, isConstNumberNode, enterTrackSeeds, writeTrackSeed } from "./curves.js";
 import { pushDiag, nodeSrc, atomValue, parseNumberLike, describeNodeToken, pushUnknownDiag } from "./diag.js";
-import { pitchToMidi } from "../../ir/pitch.js";
+import { pitchToMidi, isPitchName } from "../../ir/pitch.js";
 import { opSuffix, targetDiag, canonicalTarget, isPitchWord, pcmRejectsPitch, wordLacks, takesInline, takesMacro, isListWord, isPartList, modesOf, modeWordOf, readMode, symbolsOf, macroKeyword, isBodyWord } from "./keywords.js";
 import { isPerNoteLengthAtom, isRestAtom, isNoteAtom, resolveLengthNode, gateInvalid, framesToTicks, isOctShiftAtom, isVelShiftAtom, parseRestLength, parsePerNoteLength, parseLengthToken } from "./length.js";
 import { extractMacroStep, macroTargetGroup, clearMacroTarget, parseMacroSpec, macroOpOk, applyMacroEntryToState } from "./macros.js";
@@ -1366,7 +1366,7 @@ export function compileChannelBody(
         let from = null;
         if (has2) {
           const v = atomValue(items[1]);
-          if (typeof v === "string" && /^[a-g][+\-]?\d+$/.test(v) && lookupBound(evalEnv, v) === undefined)
+          if (isPitchName(v) && lookupBound(evalEnv, v) === undefined)
             from = trackState.isCsmRateTrack ? csmPitchToHz(v) : pitchToMidi(v);
           else from = readConstNumber(items[1], evalEnv, diagnostics, trackName, nodeSrc(items[1]), typedDefs);
           if (from == null) {
