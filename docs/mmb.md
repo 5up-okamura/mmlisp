@@ -378,7 +378,7 @@ PARAM_SETs, so a score that never writes one carries none. Voice ids are assigne
 order; identical voices dedup to one entry.
 
 Detection rule (exporter): a same-tick PARAM_SET group covering the full voice
-parameter set (28 operator params + ALG/FB) becomes a `VOICE_SET`; partial
+parameter set (36 operator params + ALG/FB) becomes a `VOICE_SET`; partial
 groups stay as PARAM_SETs (driver.md §10).
 
 A `VOICE_SET` that sits immediately after a backward-JUMP target is emitted

@@ -1081,7 +1081,7 @@ A full FM voice is a **VOICE_TABLE entry + `VOICE_SET` (0x14)**; the 29-byte
 entry layout is in mmb.md §11 (`$30,$40,$50,$60,$70,$80,$90` × 4 ops + `$B0`).
 The IR keeps per-parameter PARAM_SETs; the exporter's coalescing pass
 (`live/src/driver/mmb-voices.js`) folds a same-tick group covering the full voice
-parameter set (28 operator params + ALG/FB) into a deduplicated VOICE_TABLE
+parameter set (36 operator params + ALG/FB) into a deduplicated VOICE_TABLE
 entry + `VOICE_SET`; partial groups stay PARAM_SETs. A voice change is 2 stream
 bytes instead of ~90.
 
@@ -1479,7 +1479,8 @@ region; `(wait key-off)` marks the release boundary).
   each release step writes `to + (from − to) × r / 128` (`/ 32768` on an i16
   macro) from the stored share `r`, so a note let go mid-decay falls from
   where it is.
-- Dynamic (val-slot) `:from`/`:to`/`:rate`/`:len` are dropped with a warning.
+- A macro curve's slot-fed `:from`/`:to`/`:rate`/`:len` is baked to the slot's
+  init, and the export says so (`W_MMB_DYN_BAKED`).
 
 The hard gate is C ≡ `drv-player` at zero tolerance; the `ir-player` A/B is
 informational for macros.

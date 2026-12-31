@@ -127,7 +127,6 @@ export function planVoices(ir) {
   const tracks = ir.tracks ?? [];
   for (let ti = 0; ti < tracks.length; ti++) {
     const events = tracks[ti].events ?? [];
-    // Only FM channels 0..5 carry voices.
     const emit = new Map();
     const drop = new Set();
     const sh = makeShadow();
