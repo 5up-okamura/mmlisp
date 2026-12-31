@@ -57,7 +57,7 @@
 // x68k's fm8. Each chip's column in its own steps (3 dB, the SCC's linear).
 // ---------------------------------------------------------------------------
 
-import { PPQN, emitSong, emitPhrased, qstr, octOf, PITCH_NONE, GLIDE_NONE, FM_DESTS, PSG_DESTS, destsFor, onBoard, standInsLoud, standInOn, standInsImported, loudDefs, heldOverLoop } from "./import-song.js";
+import { PPQN, emitSong, emitPhrased, qstr, octOf, PITCH_NONE, GLIDE_NONE, destsFor, onBoard, standInsLoud, standInOn, standInsImported, loudDefs, heldOverLoop } from "./import-song.js";
 import { TARGETS, targetProfile, PORT_TARGETS } from "../machine/targets.js";
 import { OPLL_ROM_NAMES, romVoicesAs4op } from "../machine/chips/ym2413.js";
 import { envCycle } from "../machine/chips/ssg.js";
@@ -508,6 +508,7 @@ export function defaultTrackerOptions(a, target = a.target ?? "md") {
   // have their modes: the YM2612's on fm1-6 (channel 3's operators one
   // place, its first operator's), the SN's on sqr1-3 and noise. Another
   // chip's channels take what is left, in order.
+  const { fm: FM_DESTS, psg: PSG_DESTS } = targetDests("md");
   const dacCh = a.channels.find((c) => c.sampleNotes > 0 && c.kind !== "pcm");
   const taken = new Set(dacCh ? ["fm6"] : []);
   const dest = {};
@@ -574,7 +575,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
   // DAC's notes (language.md §16) — FM6's own, whose sample and FM notes end
   // each other; another channel's would meet them.
   const dacOn = onMd && a.channels.some((c) => c.sampleNotes > 0 && c.kind !== "pcm" && (dest[c.index] ?? "drop") !== "drop");
-  const freeFm = () => FM_DESTS.filter((f) => f !== "fm6").find((f) => !taken.has(f) && !Object.values(dest).includes(f));
+  const freeFm = () => targetDests("md").fm.filter((f) => f !== "fm6").find((f) => !taken.has(f) && !Object.values(dest).includes(f));
   for (const ch of a.channels) {
     let d = dest[ch.index] ?? "drop";
     if (d === "drop") continue;
@@ -2122,7 +2123,7 @@ export function trackerToMmlisp(t, options, a = analyzeTracker(t)) {
     const bars = [];
     a.seq.forEach((s, i) => { for (const x of segBars(s.rows * rowTicks)) bars.push(segStart[i] + x); });
     const source = emitSong({
-      header, bars, endTick, loopTick: segStart[loopIndex],
+      target: tp, header, bars, endTick, loopTick: segStart[loopIndex],
       tracks: tracks.map(({ ch, notes, marks, noVel }) => {
         const head = notes[0].state ?? [];
         const ns = notes.map((n, i) => (i === 0 ? { ...n, pre: undefined } : n));

@@ -781,7 +781,7 @@ export function mdxToMmlisp(mdx, options = {}, a = analyzeMdx(mdx)) {
 
   const bars = barEnds([], Math.max(1, endMax));
   const song = {
-    header, bars, endTick: endMax, loopTick: null,
+    target: "x68k", header, bars, endTick: endMax, loopTick: null,
     tracks: songOut.map((t) => ({ channel: t.channel, head: [], notes: t.notes, marks: t.marks, endTick: t.endTick, loopTick: t.loopTick })),
   };
   const source = options.structure === false ? emitSong(withPre(song)) : emitStructured(song);

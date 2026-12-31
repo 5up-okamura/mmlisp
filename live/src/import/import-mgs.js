@@ -1017,7 +1017,7 @@ export function mgsToMmlisp(mgs, options = {}, a = analyzeMgs(mgs)) {
   for (const d of defs.texts) header.push("", d);
 
   const song = {
-    header, bars: barEnds([], Math.max(1, endMax)), endTick: endMax, loopTick: null,
+    target: "msx", header, bars: barEnds([], Math.max(1, endMax)), endTick: endMax, loopTick: null,
     tracks: songOut.map((t) => ({ channel: t.channel, head: [], notes: t.notes, marks: t.marks, endTick: t.endTick, loopTick: t.loopTick })),
   };
   const source = options.structure === false ? emitSong(withPre(song)) : emitStructured(song);

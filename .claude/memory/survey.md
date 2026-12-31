@@ -805,14 +805,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: Comments state the convention as the mechanism: import-song.js:616-619 ('by its name… by its target… any other name — the voice or the sample'), 1341 ('A def names its target by its prefix'). A def an importer names outside the five prefixes (tracker's `ins-`, `pitch-`, `wave-`; MGS's `mgs-v`, `wmac-e`) falls to kind 'name' and is treated as the voice.
 - Proposal: Fold into a rule: a state item is {kind, text} (kind given by whoever builds it); switchKind, DEF_TARGET, NONE_MACRO, isGlide and the CURVE regex become field reads, and def names stop carrying meaning. No output change; check-snapshot does not cover imports, so hold it with tools/scripts/import-snapshot.mjs before/after.
 
-### import 5 — Channel kind read off the channel's name in the back end [copy]
-
-- Where: import-song.js:99 (`shots = /^(pcm|rhythm)/`), 958 (`tr.channel.startsWith("pcm")`), 93-96 (FM_DESTS / PSG_DESTS / PCM_DESTS = md's)
-- Rule: What a channel is comes from the target's channel table (target.partOf(h).kind — destsFor, a few lines above, does exactly that).
-- Exception: The writer decides 'a shot, not tied over a bar' and 'a bare name is a sample bound at compile' from the channel's name prefix; and md's destinations are exported as constants, used only by import-tracker.js:519-526, 579 for a YM2612 + SN76489 module.
-- Evidence: machine/targets.js is the channel table (CLAUDE.md map: 'a target is its chips and a channel table (name → chip, part, voice)'); destsFor at import-song.js:56 already reads kinds from it. A sample channel not named pcm*/rhythm* (fc's dpcm, pce's dda) misses both tests.
-- Proposal: One owner at the target: a track carries its part (or `shots` / `binds` flags set by the importer from target.partOf), the two name tests go; import-tracker calls destsFor(targetProfile(a.target)) and the three md constants go.
-
 ### import 9 — dB → :vel is written inline in every importer [copy]
 
 - Where: owner-shaped: vgm-chips.js:532 (velOfDb), 813 (dbOf). Inline copies: vgm-chips.js:171, 292, 492;  nes-chips.js:62, 311, 448, 500 (three local `velOf` of the same shape as vgm-chips' 632);  import-vgm.js:1286, 1561, 1696, 1982, 2002;  import-mdx.js:431, 761;  import-mgs.js:454;  import-mucom.js:1460, 2109, 2464-2465;  import-tracker.js:243 (linDb), 802, 1371-1374, 1604-1605

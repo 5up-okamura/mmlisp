@@ -73,13 +73,16 @@ export const standInsImported = (names) => [...names].some((n) => /^(wave|loud)-
 export const loudDefs = (names) => [...names].filter((n) => n.startsWith("loud-"))
   .map((n) => `(def-fm ${n} ${n.replace(/^loud-/, "wave-")} ${LOUD_CARRIERS[n.slice(5)]})`);
 
-const MD = destsFor(targetProfile("md"));
-export const FM_DESTS = MD.fm;
-export const PSG_DESTS = MD.psg;
-export const PCM_DESTS = MD.pcm;
-
-/** A track of shots — PCM, the ROM rhythm — whose hits play out whatever their length. */
-const shots = (channel) => /^(pcm|rhythm)/.test(channel);
+// What a track's channel is, from the song's target (`song.target`: its
+// profile, or its name), set on each track as a song comes in (songInRange):
+// a chip's sample part plays shots, hits that play out whatever their length
+// (a MIDI kit's note is sent with its length), and a part with a bank plays
+// a sample its track names.
+function trackPart(song, tr) {
+  const target = typeof song.target === "string" ? targetProfile(song.target) : song.target;
+  const part = target.partOf(tr.channel);
+  return { shots: part?.kind === "sample" && target.sound === "chips", namesSample: !!part?.bank };
+}
 
 // A note over the loop point ties into it only when the song's end holds that
 // pitch too: `(go top)` arrives from there, so both ways in carry the one note.
@@ -281,7 +284,7 @@ function commonLen(notes, bars, endTick) {
 const playable = (m) => (m == null ? m : m < 12 ? playable(m + 12) : m > 127 ? playable(m - 12) : m);
 const inRange = (notes) => (notes.every((n) => n.midi == null || (n.midi >= 12 && n.midi <= 127)) ? notes
   : notes.map((n) => ({ ...n, midi: playable(n.midi) })));
-const songInRange = (song) => ({ ...song, tracks: song.tracks.map((tr) => ({ ...tr, notes: inRange(tr.notes) })) });
+const songInRange = (song) => ({ ...song, tracks: song.tracks.map((tr) => ({ ...tr, notes: inRange(tr.notes), ...trackPart(song, tr) })) });
 // A track's end and loop point: its own, else the song's. A loop with nothing
 // in it (the track ends where it loops) is no loop.
 function trackSpan(song, tr) {
@@ -317,7 +320,7 @@ export function emitSong(song) {
     const vel = notes.find((n) => n.vel != null)?.vel ?? 15;
     const { lines: body } = writeBody(notes, {
       bars, endTick, loopTick, lineEvery: song.lineEvery,
-      marks: tr.marks ?? [], defLen, oct, vel, pre: tr.head, noTie: shots(tr.channel), noVel: tr.noVel,
+      marks: tr.marks ?? [], defLen, oct, vel, pre: tr.head, noTie: tr.shots, noVel: tr.noVel,
     });
     const head = [tr.channel, ...(tr.open ?? []), ...tr.head, `:oct ${oct}`, `:len ${lenToken(defLen)}`];
     if (vel !== 15 && !tr.noVel) head.push(`:vel ${vel}`);
@@ -659,7 +662,7 @@ function unitsOf(tr, bars, endTick, loopTick, intern = new Map()) {
       // No ties on shots (writeBody noTie): a tail over the cut is let go, a
       // shot playing out by itself; what a key holds (`held`) ties on —
       // into the loop it would strike again.
-      if (n.tick < a && shots(tr.channel) && (!n.held || a === loopTick)) continue;
+      if (n.tick < a && tr.shots && (!n.held || a === loopTick)) continue;
       // Carried over the cut: tied on — except into the loop, which starts over.
       const tieIn = n.tick < a ? a !== loopTick || heldOverLoop(notes, n, endTick) : !!n.tieIn && (n.tick > a || a !== loopTick);
       // (A note's `again` is its start's: not a tail's carried over the cut.)
@@ -938,7 +941,7 @@ export function emitStructured(song) {
     const byRun = new Map(defs.map((d) => [d.runKey, d]));
     // Switches the compiler binds to the notes as it goes (like the octave),
     // not writes the chip gets: a macro, the gate, and a PCM track's sample.
-    const pcm = tr.channel.startsWith("pcm");
+    const pcm = tr.namesSample;
     const baked = (t) => { const k = switchKind(t); return k.startsWith("macro") || k === "glide" || k === ":gate" || (pcm && k === "name"); };
 
     // Writing: the state carried from item to item, restated at a head.

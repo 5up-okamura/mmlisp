@@ -1657,7 +1657,7 @@ export function vgmToMmlisp(parsed, options, a = analyzeVgm(parsed)) {
     header.push("", fmVoiceDef(rec.name, { alg: rec.v.alg, fb: rec.v.fb, ams: rec.v.ams, fms: rec.v.fms, ops }, { dt2: keepDt2 }));
   }
   // Without bars there is nothing to fold by: the lines break at every four beats.
-  const song = { header, bars, endTick, loopTick, tracks: out, ...(bars.length ? {} : { lineEvery: PPQN * 4 }) };
+  const song = { target, header, bars, endTick, loopTick, tracks: out, ...(bars.length ? {} : { lineEvery: PPQN * 4 }) };
   const pcm = dacOut?.pcm ?? chipOut?.pcm ?? null;
   if (options.structure === false || !bars.length) return { source: emitSong(song), warnings, pcm };
   return { source: emitStructured(song), warnings, pcm };

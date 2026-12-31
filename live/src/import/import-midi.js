@@ -773,7 +773,7 @@ export function midiToMmlisp(parsed, options, analysis = analyzeMidi(parsed)) {
 
   // Timed by its notes, the file's bars say nothing: the meter is read
   // from how the song repeats, the downbeat from the drums (bestBars).
-  const song = { header, bars, endTick, loopTick, tracks };
+  const song = { target: tp, header, bars, endTick, loopTick, tracks };
   const source = options.structure === false ? emitSong(withPre(song))
     : emitStructured(beats ? { ...song, bars: bestBars(song) } : song);
   return { source, warnings };
