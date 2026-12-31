@@ -139,7 +139,7 @@ export const wordMethods = {
     if (target === "ENV_RATE") {
       // 0 follows the writing track's notes (a tone lane's), from its next;
       // a rate is a cycle of the writing track's shape as it is now.
-      const own = ev._route?.core === "psg" ? ev._route.lane : null;
+      const own = ev._route?.core === "tone" ? ev._route.lane : null;
       const lane = this._toneEnc[own]?.part?.songWords?.("ENV_RATE") ? own : null;
       const by = lane != null ? { shape: this._psgEnv[lane], semi: this._envSemi[lane], detune: this._envDetune[lane] } : {};
       const read = () => this._envRate ?? 0;
@@ -272,7 +272,7 @@ export const wordMethods = {
   // -1 (left) .. 1 (right), each chip writing it at its own resolution
   // (opn-regs.js panSide), kept by the site the track writes:
   //   fm    an FM channel's ($B4, with its AMS / FMS: chRegs)
-  //   psg   a lane's own (the PC Engine's $05, the Game Boy's NR51)
+  //   tone  a lane's own (the PC Engine's $05, the Game Boy's NR51)
   //   strk  a sample track's, which its hits key on with (_panOf)
   // A part has :pan where it says so (chips/parts.js `words`).
   _panOf(site) {
@@ -311,7 +311,7 @@ export const wordMethods = {
   // sample track's where its part pitches its voice.
   _pitchSite(ev) {
     const r = ev._route;
-    return r?.core === "fm" || r?.core === "psg" || (r?.core === "sample" && r.part?.pitch) ? r.site : null;
+    return r?.core === "fm" || r?.core === "tone" || (r?.core === "sample" && r.part?.pitch) ? r.site : null;
   },
   // :snap, a channel's sticky mask (language.md §5.3): the sounding note
   // moves onto it at once — an FM channel's, CH3's on an fm3-N track (that
@@ -325,7 +325,7 @@ export const wordMethods = {
       read: () => this._snap(site).snap,
       write: (v, t) => {
         this._snap(site).snap = Math.max(0, Math.min(0xfff, Math.round(Number(v) || 0)));
-        if (!(r.core === "psg" && this._isNoiseLane(r.lane))) this._ptOffset(site, null, t);
+        if (!(r.core === "tone" && this._isNoiseLane(r.lane))) this._ptOffset(site, null, t);
       },
     };
   },
@@ -342,18 +342,18 @@ export const wordMethods = {
 
   // A tone lane's word: where it is read and how it is written, or null
   // where the lane has none by that name.
-  _psgWord(psgCh, target) {
+  _toneWord(lane, target) {
     const int = (v) => Math.round(Number(v) || 0);
     switch (target) {
       // The lane's level on the envelope (a shape), or its own (-1): the
       // track's from here on; a sounding note changes over now, its shape
       // starting at its key-on.
       case "SSG_ENV": return {
-        read: () => this._psgEnv[psgCh] ?? -1,
+        read: () => this._psgEnv[lane] ?? -1,
         write: (v, t) => {
           const shape = Math.round(Number(v));
-          this._psgEnv[psgCh] = !(shape >= 0) ? -1 : Math.min(15, shape);
-          if (this._psgSounding[psgCh] && this._psgKeyed(psgCh, t)) this._psgRecompose(psgCh, t);
+          this._psgEnv[lane] = !(shape >= 0) ? -1 : Math.min(15, shape);
+          if (this._toneSounding[lane] && this._toneKeyed(lane, t)) this._toneRecompose(lane, t);
         },
       };
       // The lane's moves on its envelope's period: a period following its
@@ -362,50 +362,50 @@ export const wordMethods = {
       case "ENV_DETUNE": {
         const of = target === "ENV_SEMI" ? this._envSemi : this._envDetune;
         return {
-          read: () => of[psgCh] ?? 0,
+          read: () => of[lane] ?? 0,
           write: (v, t) => {
-            of[psgCh] = int(v);
-            if (this._envFollow === psgCh && this._psgHz[psgCh] > 0)
-              this._writeEnvPeriod(this._psgHz[psgCh], this._envBy(psgCh), t);
+            of[lane] = int(v);
+            if (this._envFollow === lane && this._toneHz[lane] > 0)
+              this._writeEnvPeriod(this._toneHz[lane], this._envBy(lane), t);
           },
         };
       }
       // The SSG channel's mixer: tone, noise or both (chips/ssg.js).
       case "SSG_MIX": return {
-        read: () => this._ssgMixBase[psgCh] ?? 0,
+        read: () => this._ssgMixBase[lane] ?? 0,
         write: (v, t) => {
-          this._ssgMixBase[psgCh] = int(v);
-          this._psgWrites(this._lane(psgCh, (e, ch) => e.mix(ch, this._ssgMixBase[psgCh], t)), t);
+          this._ssgMixBase[lane] = int(v);
+          this._psgWrites(this._lane(lane, (e, ch) => e.mix(ch, this._ssgMixBase[lane], t)), t);
         },
       };
       // :lfo-sync: the lane's key-ons start the chip's LFO over.
       case "LFO_SYNC": return {
-        read: () => (this._laneLfoSync[psgCh] ? 1 : 0),
-        write: (v) => { this._laneLfoSync[psgCh] = Number(v) >= 0.5; },
+        read: () => (this._laneLfoSync[lane] ? 1 : 0),
+        write: (v) => { this._laneLfoSync[lane] = Number(v) >= 0.5; },
       };
       // Channel 1 taking the wave chip's LFO (chips/huc6280.js).
       case "FM_FMS": return {
-        read: () => this._laneFms?.[psgCh] ?? 0,
+        read: () => this._laneFms?.[lane] ?? 0,
         write: (v, t) => {
-          (this._laneFms ??= [])[psgCh] = Number(v);
-          this._psgWrites(this._lane(psgCh, (e, ch) => e.lfo?.(ch, Number(v)) ?? []), t);
+          (this._laneFms ??= [])[lane] = Number(v);
+          this._psgWrites(this._lane(lane, (e, ch) => e.lfo?.(ch, Number(v)) ?? []), t);
         },
       };
       // A pulse's duty in sixteenths; the encoder takes the nearest the
       // chip has. Its sweep steps in the driver's integers.
       case "DUTY": {
-        const read = () => this._psgDuty[psgCh] ?? 8;
-        const write = (v, t) => this._psgSetDuty(psgCh, v, t);
+        const read = () => this._toneDuty[lane] ?? 8;
+        const write = (v, t) => this._toneSetDuty(lane, v, t);
         return { read, write, sweep: (ev, when) => this._sweepUnits(ev, when, read(), write) };
       }
       // A wave channel's def-wave (metadata.waves): its memory written
       // whole (chips/k051649.js — channels 4 and 5 share one).
       case "WAVE": return {
-        read: () => this._laneWaveAt?.[psgCh] ?? -1,
+        read: () => this._laneWaveAt?.[lane] ?? -1,
         write: (v, t) => {
-          this._laneExpr[psgCh] = null;
-          (this._laneWaveAt ??= [])[psgCh] = v;
-          this._writeLaneWaveIndex(psgCh, v, t);
+          this._laneExpr[lane] = null;
+          (this._laneWaveAt ??= [])[lane] = v;
+          this._writeLaneWaveIndex(lane, v, t);
         },
       };
       // The persistent noise mode, re-asserted on every noise NOTE_ON; a
@@ -414,7 +414,7 @@ export const wordMethods = {
         read: () => this._psgNoiseMode,
         write: (v, t) => {
           this._psgNoiseMode = this._snapMacroOutput("NOISE_MODE", v);
-          if (this._psgSounding[psgCh]) this._psgSetNoiseCfg(this._psgNoiseMode, t, psgCh);
+          if (this._toneSounding[lane]) this._psgSetNoiseCfg(this._psgNoiseMode, t, lane);
         },
       };
       default: return null;

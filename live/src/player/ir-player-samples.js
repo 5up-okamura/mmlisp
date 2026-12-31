@@ -520,7 +520,7 @@ export const sampleMethods = {
   // timer tick to the channel's $06 from its key-on to its end: the
   // sample's, the track's next note's, a gate's or loop's at its gate, or
   // the next note of any of the channel's names (wave5 under pcm5, which
-  // ends it where it starts: _dispatchPsgEvent). The bytes go out a frame
+  // ends it where it starts: _dispatchToneEvent). The bytes go out a frame
   // at a time with its level (_chipPcmWrite, _ddaFrame), then the channel
   // off; its pan is written at its key-on.
   _ddaNote(ev, when, st) {

@@ -591,14 +591,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 
 **Not read.** Not read closely: ir-player.js lines 490-830 (trackClock / playFromLine / seek / _chase / the public mute and solo API), the body of captureRegisterLog (lines 1476-1640; only confirmed by grep that it has no name branches), the body of ir-player-work.js (only the comments and the methods' headings), time-worker.js. Not looked at: the cross-check against drv-player.js's `_paramSet` (the first pass's point that the word rule exists three times was not re-confirmed), the worklet.js side's pcm-ev / pcm8 receivers, how app.js calls the player, which exceptions check:words / check:panel / check:note-path pin down. All that was run is 2 read-only probes of compileMMLisp; no gates were run. ADPCM-B's state surviving across runs, `_fmNoteSilent` and the DDA limit are judgments made from reading the code alone.
 
-### player 1 — The core name "psg" means every chip's tone / noise / wave lanes [history]
-
-- Where: live/src/player/ir-player-shared.js:27-28(CORE_OF_KIND, PSG_LANES); the identifiers are all over the player(psgCh 122 times, _psg*  methods, about 30, site "psg:N" 25 times)
-- Rule: A lane is machine/targets.js's "tone lane" (toneLaneOf, TONE_LANES), whatever the chip.
-- Exception: Only the player calls the same thing "psg". The waves of the SCC, HuC6280, 2A03 and N163 also go through `_psgCh` / `psg:N` / `_psgSetAtt`. `PSG_LANES = TONE_LANES` is no more than an alias.
-- Evidence: The comment at shared.js:20-24 itself rephrases it as "The PSG core plays the tone lanes". Outside the player, "psg" / "psg:" is read in 1 place across app.js, export, midi and drv-player together (grep).
-- Proposal: Rename the core name and the site prefix to "tone", and `_psgCh` to lane. It is a cleanup that does not change the output, so it can be checked by comparing check-snapshot --dump before and after. Do it together with #3 (the lane held twice).
-
 ### player 2 — A track with no channel name plays on an FM channel [history]
 
 - Where: live/src/player/ir-player.js (_assignChannel's fallback)

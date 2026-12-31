@@ -12,17 +12,17 @@ export const DMC_LOAD_LEAD_SECS = 0.0005;
 // chip.
 export const FM_CHANNELS = Math.max(
   ...Object.values(TARGETS).map((t) => t.chipForKind("fm")?.fmEncoder().channels ?? 0));
-// The player's cores, by a part's kind (chips/parts.js): the FM core, the PSG
-// core and the sample core. The PSG core plays the tone lanes (targets.js
-// toneLaneOf), each through its chip's encoder: the PSG's tones at 0-2 and
+// The player's cores, by a part's kind (chips/parts.js): the FM core, the tone
+// core and the sample core. The tone core plays the tone lanes (targets.js
+// toneLaneOf, TONE_LANES), each through its chip's encoder: the PSG's tones at 0-2 and
 // its noise at 3 (chips/: psgEncoder), the wave channels from 4 (waveEncoder).
 // A part of another kind has no core yet.
 // A MIDI channel has no chip to write (chips/midi.js): the `none` core keeps
 // its events on the clock and writes nothing — every track's, its drums'
 // too, on a machine whose sound is not its chips' (IRPlayer._coreOf).
-export const CORE_OF_KIND = { fm: "fm", tone: "psg", noise: "psg", wave: "psg", sample: "sample", midi: "none" };
-export const PSG_LANES = TONE_LANES; // the PSG core's
-// Where a PSG or sample track's song-wide LFO write goes: the FM core's
+export const CORE_OF_KIND = { fm: "fm", tone: "tone", noise: "tone", wave: "tone", sample: "sample", midi: "none" };
+export { TONE_LANES };
+// Where a tone or sample track's song-wide LFO write goes: the FM core's
 // channel 0, as the driver takes it from any track.
 export const FM_LFO_ROUTE = { core: "fm", part: null, lane: 0 };
 // A frame's order (driver.md §4): the places work takes in it (IRPlayer._at).

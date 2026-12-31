@@ -38,8 +38,8 @@ export const keyMethods = {
    */
   keyTone(lane, midi, vel = null, when = this._keyNow()) {
     if (this._isNoiseLane(lane)) this._psgTriggerNoise(when, lane);
-    else this._psgSetPitch(lane, midi, 0, when);
-    const L = this._lv(`psg:${lane}`);
+    else this._toneSetPitch(lane, midi, 0, when);
+    const L = this._lv(`tone:${lane}`);
     this.keyToneLevel(lane, vel ?? L.liveVel ?? L.vel, when);
   },
 
@@ -47,18 +47,18 @@ export const keyMethods = {
   keyToneLevel(lane, vel, when = this._keyNow()) {
     // The key has the lane's level until it is let go (_lvVel); the song's
     // note there stays the song's, and has the lane back then.
-    this._lv(`psg:${lane}`).key = { vel: Math.max(0, Math.min(15, vel)) };
-    this._psgRecompose(lane, when);
+    this._lv(`tone:${lane}`).key = { vel: Math.max(0, Math.min(15, vel)) };
+    this._toneRecompose(lane, when);
   },
 
   /** The velocity a key holds the lane at (keyTone), 15 with none held. */
   keyToneVel(lane) {
-    return this._lv(`psg:${lane}`).key?.vel ?? 15;
+    return this._lv(`tone:${lane}`).key?.vel ?? 15;
   },
 
   keyToneOff(lane, when = this._keyNow()) {
-    this._lv(`psg:${lane}`).key = null;
-    this._psgSetAtt(lane, this._psgOff(lane), when);
+    this._lv(`tone:${lane}`).key = null;
+    this._toneSetAtt(lane, this._toneOff(lane), when);
   },
 
   /** An FM channel's carriers at a key's `vel`, composed as a note's are, until keyFmOff. */

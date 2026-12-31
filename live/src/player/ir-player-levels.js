@@ -11,7 +11,7 @@ import { VOL_UNITY, VEL_FINE } from "../ir/levels.js";
 import { KEYON, MACRO, LFO_TARGETS, LFO_WORDS, WORD_MACROS } from "./ir-player-shared.js";
 
 // ---- a voice's kind ----
-// Every voice's site names its kind ("fm:0", "fm3op:1", "psg:2",
+// Every voice's site names its kind ("fm:0", "fm3op:1", "tone:2",
 // "voice:adpcm", "strk:4", "pcm:0", "mtrk:3"); what its level, pitch, pan
 // and silence are on its chip is its kind's, here, one entry a kind — a
 // kind's whole surface in one place (IRPlayer._onVoice). Each takes the
@@ -59,19 +59,19 @@ export const VOICE_KINDS = {
   // lane keyed at its cursor, not at the chip's now; stopped, the keys'
   // lane is live); its period; its own pan (the PC Engine's $05, the Game
   // Boy's NR51); its attenuation off, the lane no longer keyed.
-  psg: {
+  tone: {
     level: (p, n, at, when, why) => {
-      if (why === "hand" && p._playing && !p._lv(`psg:${at}`).key && !(when != null && when >= p._writeCursor - 1e-9)) return;
-      if (!step(why) && !p._psgKeyed(n, when)) return;
-      p._psgRecompose(n, when);
+      if (why === "hand" && p._playing && !p._lv(`tone:${at}`).key && !(when != null && when >= p._writeCursor - 1e-9)) return;
+      if (!step(why) && !p._toneKeyed(n, when)) return;
+      p._toneRecompose(n, when);
     },
-    pitch: (p, n, at, when, { note, cents }) => p._psgSetPitch(n, note, cents, when),
-    pan: (p, n) => p._psgPan[n] ?? 0,
-    setPan: (p, n, at, pan, when) => { p._psgPan[n] = pan; p._psgWrites(p._lane(n, (e, ch) => e.pan?.(ch, pan, when) ?? []), when); },
+    pitch: (p, n, at, when, { note, cents }) => p._toneSetPitch(n, note, cents, when),
+    pan: (p, n) => p._tonePan[n] ?? 0,
+    setPan: (p, n, at, pan, when) => { p._tonePan[n] = pan; p._psgWrites(p._lane(n, (e, ch) => e.pan?.(ch, pan, when) ?? []), when); },
     panUnits: 15, // fifteenths of a side, as its driver steps it
     silence: (p, n, at, when) => {
-      p._psgKeyedUntil[n] = Math.min(p._psgKeyedUntil[n], when);
-      p._psgSetAtt(n, p._psgOff(n), when);
+      p._toneKeyedUntil[n] = Math.min(p._toneKeyedUntil[n], when);
+      p._toneSetAtt(n, p._toneOff(n), when);
     },
   },
   // A chip's sample voice (`at` its name: "adpcm", a rhythm sound, "pcm8-0",
@@ -133,7 +133,7 @@ export const levelMethods = {
 
   // ---- a voice's level ----
   // One model for every voice whose level the player composes — an FM
-  // channel ("fm:0"), an fm3 operator ("fm3op:1"), a tone lane ("psg:0") —
+  // channel ("fm:0"), an fm3 operator ("fm3op:1"), a tone lane ("tone:0") —
   // kept by the site its strip's :vol names (_volSites):
   //
   //   vel, vol          the score's: its note's velocity, its fader
@@ -175,7 +175,7 @@ export const levelMethods = {
   // score's fader ("fader", _volWord), the panel's hand ("hand"). Only
   // where it is written differs by kind:
   //   fm, fm3op  the carriers' / the operator's TL
-  //   psg        the lane's attenuation — a fader or the panel moves a keyed
+  //   tone       the lane's attenuation — a fader or the panel moves a keyed
   //              lane's only (an idle one's would drone a tone; its next
   //              note composes from it)
   //   voice      a chip's sample voice's sounding hit (_chipPcmWrite)
@@ -289,7 +289,7 @@ export const levelMethods = {
 
   // ---- a voice's pitch ----
   // One model for every pitched voice — an FM channel ("fm:0"), an fm3
-  // operator ("fm3op:1"), a tone lane ("psg:0"), a chip's sample voice
+  // operator ("fm3op:1"), a tone lane ("tone:0"), a chip's sample voice
   // ("voice:adpcm") — as the driver keeps a channel's (driver.md §8, §13):
   //
   //   midi     the note sounding
@@ -374,29 +374,29 @@ export const levelMethods = {
 
   // ---- a tone lane's level ----
   // Its attenuation, from the lane's level as it is (_lv).
-  _psgRecompose(lane, when) {
-    const L = this._lv(`psg:${lane}`);
+  _toneRecompose(lane, when) {
+    const L = this._lv(`tone:${lane}`);
     if (!L.note && !L.key) return;
-    this._psgSetAtt(lane, this._composePsgAtt(lane, this._lvVel(L), this._lvVol(L), this._masterVol ?? VOL_UNITY), when);
+    this._toneSetAtt(lane, this._composePsgAtt(lane, this._lvVel(L), this._lvVol(L), this._masterVol ?? VOL_UNITY), when);
   },
 
   // Whether the lane's note is keyed at `t` (now when absent): a :vol, a
   // :master or a sweep moves a keyed lane's level only — written to an idle
   // lane, a level would drone a tone.
-  _psgKeyed(lane, t) {
-    const L = this._lv(`psg:${lane}`);
+  _toneKeyed(lane, t) {
+    const L = this._lv(`tone:${lane}`);
     if (L.key) return true; // a key of Live's holds it
-    return L.note != null && (t ?? -Infinity) < (this._psgKeyedUntil[lane] ?? 0) - 1e-6;
+    return L.note != null && (t ?? -Infinity) < (this._toneKeyedUntil[lane] ?? 0) - 1e-6;
   },
 
   // A tone lane's silence at the end of its note's gate `off`: there, or
   // with a level macro at its tail.
-  _psgSilence(psgCh, ti, macros, off) {
-    if (!macros) return void this._psgSetAtt(psgCh, this._psgOff(psgCh), off);
-    this._lvEnded(`psg:${psgCh}`, (end) => {
+  _toneSilence(lane, ti, macros, off) {
+    if (!macros) return void this._toneSetAtt(lane, this._toneOff(lane), off);
+    this._lvEnded(`tone:${lane}`, (end) => {
       // (a tail done before the gate closed, or none written: at its close)
       const at = Math.max(end ?? off, off);
-      this._whileNote(ti, at, () => this._psgSetAtt(psgCh, this._psgOff(psgCh), at));
+      this._whileNote(ti, at, () => this._toneSetAtt(lane, this._toneOff(lane), at));
     });
   },
 

@@ -771,7 +771,7 @@ the SSG's).
   cut 5 ms before the next note-on on the same channel (monophonic priority).
 - **Holds.** `length: 0` or `gate: 0` = hold indefinitely; the channel is
   parked in a hold set until the host calls `triggerKeyOff(key)`, the held
-  channel's core and lane (`"fm:2"`, `"psg:3"`, `"sample:0"`). Macro budgets use the `HOLD_FRAMES` sentinel.
+  channel's core and lane (`"fm:2"`, `"tone:3"`, `"sample:0"`). Macro budgets use the `HOLD_FRAMES` sentinel.
 - **TEMPO_SET re-anchoring.** Tempo changes re-anchor every track's
   tick→audio-time base so the change tick's audio time is preserved — tick
   durations before and after differ, absolute positions never jump.

@@ -26,7 +26,7 @@ import { KEY_OFF_LEAD_SECS, KEY_ORDER_EPS_SECS, HOLD_FRAMES, expandLoops, trackF
 import { toneLaneOf, targetProfile, notYet } from "../machine/targets.js";
 import { sweepFrameAsWritten, bpmToTickIncrement, tickIncrementToBpm } from "../driver/mmb.js";
 import { FM_OPS, FM_OP_REGS, fmInitVoice, fmOpWord, fmChannelWord } from "../ir/fm-words.js";
-import { FM_CHANNELS, CORE_OF_KIND, PSG_LANES, FM_LFO_ROUTE, TIMED_CMDS, KEYED, FM3_KEYS, LFO_TARGETS, LFO_WORDS, HAND_PARAMS, writesVol, handWordOf, LFO_RESET_GAP, OP_MACRO_MAP, songOrEffectIr, drvBpm, PLAYHEAD_SKIP_CMDS, lcm, NO_FM, SWEEP, MACRO, SONG, FM3_TL } from "./ir-player-shared.js";
+import { FM_CHANNELS, CORE_OF_KIND, TONE_LANES, FM_LFO_ROUTE, TIMED_CMDS, KEYED, FM3_KEYS, LFO_TARGETS, LFO_WORDS, HAND_PARAMS, writesVol, handWordOf, LFO_RESET_GAP, OP_MACRO_MAP, songOrEffectIr, drvBpm, PLAYHEAD_SKIP_CMDS, lcm, NO_FM, SWEEP, MACRO, SONG, FM3_TL } from "./ir-player-shared.js";
 import { workMethods } from "./ir-player-work.js";
 import { panelMethods } from "./ir-player-panel.js";
 import { keyMethods } from "./ir-player-keys.js";
@@ -40,11 +40,11 @@ export { songOrEffectIr } from "./ir-player-shared.js";
 // An operator word's IR target: the word and its operator (FM_TL1, FM_DT2_3).
 // A core's events: the handler of each. The none core keeps the panel's
 // reading of a note's level.
-const CORE_EVENTS = { fm: "_dispatchFmEvent", psg: "_dispatchPsgEvent", sample: "_dispatchSampleEvent", none: "_midiLevel" };
+const CORE_EVENTS = { fm: "_dispatchFmEvent", tone: "_dispatchToneEvent", sample: "_dispatchSampleEvent", none: "_midiLevel" };
 // A core's word for a word's event (PARAM_*): `{ read, write }` for _word — null
 // where its channel has none by that name — or WRITTEN where the core wrote
 // the event whole (a wave's expression).
-const CORE_WORDS = { fm: "_fmEventWord", psg: "_psgEventWord", sample: "_sampleEventWord" };
+const CORE_WORDS = { fm: "_fmEventWord", tone: "_toneEventWord", sample: "_sampleEventWord" };
 const WRITTEN = Symbol("written");
 const OP_TARGET = /^(FM_[A-Z]+(?:2_)?)([1-4])$/;
 // A channel word's register, by its entry's `reg` (ir/fm-words.js).
@@ -161,19 +161,19 @@ export class IRPlayer {
     // model the worklet runs (src/driver/pcm-voices.js) — so this side only forwards
     // the score's events, in time order.
 
-    this._levels = new Map(); // a voice's level, by its site ("fm:0", "fm3op:1", "psg:0" …): _lv
+    this._levels = new Map(); // a voice's level, by its site ("fm:0", "fm3op:1", "tone:0" …): _lv
     this._pitches = new Map(); // a voice's pitch, by its site: _pt
-    this._psgKeyedUntil = new Array(PSG_LANES).fill(0); // when the current note keys off
+    this._toneKeyedUntil = new Array(TONE_LANES).fill(0); // when the current note keys off
     // drones whenever its attenuation is non-silent, regardless of frequency, so
     // master/vol recomputes must NOT re-write a non-silent att to an idle channel
-    // (that would un-silence it into a tone). Updated on every _psgSetAtt.
-    this._psgSounding = new Array(PSG_LANES).fill(false);
-    this._laneWave = new Array(PSG_LANES).fill(null); // the def-wave each wave lane plays (by name)
-    this._psgPan = new Array(PSG_LANES).fill(0); // each lane's pan as last written (a chip with a pan per channel: the PC Engine's)
-    this._psgDuty = new Array(PSG_LANES).fill(8); // each lane's duty in sixteenths (the 2A03's pulses)
-    this._laneLfoSync = new Array(PSG_LANES).fill(false); // a lane's :lfo-sync (the PC Engine's, the FDS's)
+    // (that would un-silence it into a tone). Updated on every _toneSetAtt.
+    this._toneSounding = new Array(TONE_LANES).fill(false);
+    this._laneWave = new Array(TONE_LANES).fill(null); // the def-wave each wave lane plays (by name)
+    this._tonePan = new Array(TONE_LANES).fill(0); // each lane's pan as last written (a chip with a pan per channel: the PC Engine's)
+    this._toneDuty = new Array(TONE_LANES).fill(8); // each lane's duty in sixteenths (the 2A03's pulses)
+    this._laneLfoSync = new Array(TONE_LANES).fill(false); // a lane's :lfo-sync (the PC Engine's, the FDS's)
     this._fmKeyMask = new Array(FM_CHANNELS).fill(0);
-    this._laneExpr = new Array(PSG_LANES).fill(null); // a lane's wave expression with $slots: { tree, slots, vals }
+    this._laneExpr = new Array(TONE_LANES).fill(null); // a lane's wave expression with $slots: { tree, slots, vals }
     this._drawnWaves = new Map(); // def-wave name → the steps the editor drew over it (setWave)
     // Persistent PSG noise mode (FB+NF bits 0-7). A noise NOTE_ON re-asserts this
     // current value; PARAM_SET NOISE_MODE and a mode macro's steps update it.
@@ -184,19 +184,19 @@ export class IRPlayer {
     // macro write alike — the shape the chip runs (the last R13 written),
     // and the lane whose notes the period the lanes share follows
     // (`:env-rate note`), or null.
-    this._psgEnv = new Array(PSG_LANES).fill(-1);
+    this._psgEnv = new Array(TONE_LANES).fill(-1);
     this._envShapeNow = -1;
     this._envFollow = null;
     this._envRate = 0; // the song's envelope rate (ENV_RATE; 0: following a lane's notes)
     // Each lane's moves on the period it gives (:env-semi semitones,
     // :env-detune steps), and the pitch it last wrote, which a following
     // envelope's period is rewritten from when they change.
-    this._envSemi = new Array(PSG_LANES).fill(0);
-    this._envDetune = new Array(PSG_LANES).fill(0);
-    this._psgHz = new Array(PSG_LANES).fill(0);
+    this._envSemi = new Array(TONE_LANES).fill(0);
+    this._envDetune = new Array(TONE_LANES).fill(0);
+    this._toneHz = new Array(TONE_LANES).fill(0);
     // The SSG's mixer each lane's :mode or a :mode macro's step sets, and the
     // song's noise period (_songMacros).
-    this._ssgMixBase = new Array(PSG_LANES).fill(null);
+    this._ssgMixBase = new Array(TONE_LANES).fill(null);
     this._noiseRateBase = null;
 
     // Mute / solo state keyed by track index (a track == one sounding channel,
@@ -332,9 +332,9 @@ export class IRPlayer {
     // Each PSG lane's level ladder: its part's, from the target's channel
     // table — every lane the machine has, not only the score's, since the
     // keys play any of them.
-    this._psgLevel = new Array(PSG_LANES).fill(null);
+    this._toneLevel = new Array(TONE_LANES).fill(null);
     for (const c of Object.values(target.channels))
-      if (CORE_OF_KIND[c.part.kind] === "psg") this._psgLevel[toneLaneOf(c)] = c.part.level;
+      if (CORE_OF_KIND[c.part.kind] === "tone") this._toneLevel[toneLaneOf(c)] = c.part.level;
     this._sampleStates = null; // a sample track's range and loop, the run's (_dispatchSampleEvent)
     for (let i = 0; i < (irObj.tracks?.length ?? 0); i++) {
       this._assignChannel(i, irObj.tracks[i]);
@@ -398,8 +398,8 @@ export class IRPlayer {
       this._fmKey(ch, 0);
     }
     // Silence all PSG channels
-    for (let psgCh = 0; psgCh < PSG_LANES; psgCh++) {
-      this._psgSetAtt(psgCh, this._psgOff(psgCh));
+    for (let lane = 0; lane < TONE_LANES; lane++) {
+      this._toneSetAtt(lane, this._toneOff(lane));
     }
     // CSM keys CH3 from Timer A, which no key-off reaches: clear the mode
     // and the timer, or a stopped CSM voice keeps buzzing. Its operators were
@@ -449,8 +449,8 @@ export class IRPlayer {
     this._masterVol = VOL_UNITY;
     this._chipPcm = null; // the chips' own sample voices (_chipPcmState)
     this._laneExpr?.fill(null); // a wave expression is its run's (_waveExprFrame)
-    this._psgPan?.fill(0);
-    this._psgDuty?.fill(8);
+    this._tonePan?.fill(0);
+    this._toneDuty?.fill(8);
     this._laneLfoSync?.fill(false);
     this._fmKeyMask = new Array(FM_CHANNELS).fill(0); // each FM channel's key bits as last written (_fmKey)
     this._pcmPointNow = null;
@@ -464,12 +464,12 @@ export class IRPlayer {
     this._envRate = 0;
     this._envSemi.fill(0);
     this._envDetune.fill(0);
-    this._psgHz.fill(0);
+    this._toneHz.fill(0);
     this._ssgMixBase.fill(null);
     this._noiseRateBase = null;
     this._songMoved = null; // (_songMacros)
     this._loopCount.clear();
-    this._psgKeyedUntil.fill(0);
+    this._toneKeyedUntil.fill(0);
     this._slots = new Map(); // a sweep's slot (_slotKey) → the sweep whose frames may still write
   }
 
@@ -619,7 +619,7 @@ export class IRPlayer {
       if (k === "vol" || k === "vel" || k === "master") this._write({ ...w.msg, when: at });
     }
     for (let ch = 0; ch < this._fmEnc.channels; ch++) this._fmKey(ch, 0);
-    for (let psgCh = 0; psgCh < PSG_LANES; psgCh++) this._psgSetAtt(psgCh, this._psgOff(psgCh), at);
+    for (let lane = 0; lane < TONE_LANES; lane++) this._toneSetAtt(lane, this._toneOff(lane), at);
     for (let v = 0; v < pcmVoices; v++) this._pcmEv(at, { kind: "off", voice: v });
     this._silenceChipPcm(at);
 
@@ -826,7 +826,7 @@ export class IRPlayer {
     this._soloVoices.clear();
     // No note is sounding on a freshly (re)configured player, so a subsequent
     // master/vol preamble must not re-write a non-silent att to any PSG channel.
-    this._psgSounding.fill(false);
+    this._toneSounding.fill(false);
   }
 
   /** Whether a track currently sounds (solo overrides mute). */
@@ -882,7 +882,7 @@ export class IRPlayer {
   //   fm      its key off (under CSM Timer A keys CH3: none)
   //   fm3op   its operator's key off, its key-ons waiting dropped; under
   //           CSM its level (TL 127 until its next note)
-  //   psg     its attenuation off, the lane no longer keyed
+  //   tone    its attenuation off, the lane no longer keyed
   //   pcm     a Mega Drive PCM voice released (the DAC mix has no key)
   //   voice   a chip's sample voice: a rhythm sound dumped, the ADPCM-B
   //           stopped, a PCM8 voice cut from the mix, a DDA channel off and
@@ -916,7 +916,7 @@ export class IRPlayer {
 
   /**
    * Trigger KEY-OFF for a hold note (len=0) on the given channel.
-   * @param {string} key  the held channel (_holdKey): "fm:2", "psg:3", "sample:0"
+   * @param {string} key  the held channel (_holdKey): "fm:2", "tone:3", "sample:0"
    */
   triggerKeyOff(key) {
     const tIdx = this._open.findIndex((o) => o?.gate.hold && o.key === key);
@@ -1203,10 +1203,10 @@ export class IRPlayer {
     if (!core) throw new Error(`the IR player cannot play ${track.channel} yet (${c.part.label})`);
     if (core === "sample" && !SAMPLE_VOICES[c.part.name])
       throw new Error(`the IR player cannot play ${track.channel} yet (${c.part.label})`);
-    const lane = core === "psg" ? toneLaneOf(c) : c.voice;
+    const lane = core === "tone" ? toneLaneOf(c) : c.voice;
     const op = core === "fm" ? this._target.channels[track.scoreChannel]?.op ?? 0 : 0;
     const claims = c.part.claims;
-    const own = core === "fm" ? `fm:${lane}` : core === "psg" ? `psg:${lane}` : `strk:${trackIndex}`;
+    const own = core === "fm" ? `fm:${lane}` : core === "tone" ? `tone:${lane}` : `strk:${trackIndex}`;
     const site = core === "none" ? `mtrk:${trackIndex}`
       : op ? `fm3op:${op}` : claims ? `pcm:${lane}` : own;
     const panSite = core === "none" ? null : claims ? `${claims.kind}:${claims.voice}` : own;
@@ -2452,7 +2452,7 @@ export class IRPlayer {
     for (let ci = 0; ci < this._fmEnc.channels; ci++) this._lvWrite(`fm:${ci}`, when, "master");
     // (A lane the level has silenced stays so until its note's own level
     // moves: the driver re-applies the master to sounding lanes.)
-    for (let lane = 0; lane < PSG_LANES; lane++) if (this._psgSounding[lane]) this._psgRecompose(lane, when);
+    for (let lane = 0; lane < TONE_LANES; lane++) if (this._toneSounding[lane]) this._toneRecompose(lane, when);
     // PCM voices ride master too: the voice model recomposes every voice;
     // the chips' own sample voices, each sounding hit.
     this._pcmEv(when, { kind: "master", value: this._masterVol });
@@ -2694,10 +2694,10 @@ export class IRPlayer {
   // `used`: each chip's voices the score plays (_voicesOf), which an encoder
   // may lay the chip out by (the N163's channel count, chips/n163.js).
   _toneEncodersOf(target, psg, used = new Map()) {
-    const lanes = new Array(PSG_LANES).fill(null);
+    const lanes = new Array(TONE_LANES).fill(null);
     if (psg)
       for (let l = 0; l < 4; l++) {
-        const c = Object.values(target.channels).find((c) => CORE_OF_KIND[c.part.kind] === "psg" && !c.part.toneLane && toneLaneOf(c) === l);
+        const c = Object.values(target.channels).find((c) => CORE_OF_KIND[c.part.kind] === "tone" && !c.part.toneLane && toneLaneOf(c) === l);
         lanes[l] = { enc: psg.lanes?.[l] ?? psg, ch: l, chip: null, part: c?.part };
       }
     const waveEnc = new Map();
@@ -2755,8 +2755,8 @@ export class IRPlayer {
   // A noise lane the PSG core plays as one (its mode, no pitch): a noise
   // part's — the PSG's, a tone chip's beside it (the 5B's) — but one its part
   // says is pitched as a tone (chips/parts.js `pitched`: the PC Engine's).
-  _isNoiseLane(psgCh) {
-    const part = this._toneEnc[psgCh]?.part;
+  _isNoiseLane(lane) {
+    const part = this._toneEnc[lane]?.part;
     return part?.kind === "noise" && !part.pitched;
   }
   // A cartridge's start: its encoder's for the score where it lays the chip
@@ -2780,8 +2780,8 @@ export class IRPlayer {
   // a lane the target lacks. An optional chip (the SCC cartridge) is started
   // with its first write of the run — unless that write is a silence, which
   // a chip never started already is: a score that plays none has none.
-  _lane(psgCh, encode, silence = false) {
-    const l = this._toneEnc[psgCh];
+  _lane(lane, encode, silence = false) {
+    const l = this._toneEnc[lane];
     if (!l) return [];
     if (l.chip?.optional && !this._chipsStarted.has(l.chip)) {
       if (silence) return [];
@@ -2842,9 +2842,9 @@ export class IRPlayer {
   }
 
   // A lane's duty, in sixteenths (chips/rp2a03.js).
-  _psgSetDuty(psgCh, v, when) {
-    this._psgDuty[psgCh] = Math.max(0, Math.min(16, Number(v) || 0));
-    this._psgWrites(this._lane(psgCh, (e, ch) => e.duty?.(ch, this._psgDuty[psgCh], when) ?? []), when);
+  _toneSetDuty(lane, v, when) {
+    this._toneDuty[lane] = Math.max(0, Math.min(16, Number(v) || 0));
+    this._psgWrites(this._lane(lane, (e, ch) => e.duty?.(ch, this._toneDuty[lane], when) ?? []), when);
   }
 
 
@@ -2906,36 +2906,36 @@ export class IRPlayer {
   // attReg: 0=max volume, 15=silent (hardware convention). A sounding SSG
   // lane on the envelope (:env) has the envelope for its level.
   // The lane's silence: the last step of its part's ladder (the PSG's 15,
-  // the PC Engine's 31), which `_psgSetAtt` takes as the key-off.
-  _psgOff(psgCh) {
-    return (this._psgLevel[psgCh]?.steps ?? 16) - 1;
+  // the PC Engine's 31), which `_toneSetAtt` takes as the key-off.
+  _toneOff(lane) {
+    return (this._toneLevel[lane]?.steps ?? 16) - 1;
   }
   // A step of a note's `:env` macro at `t` (the note keyed on at `keyOn`):
   // the lane on the envelope's `shape` or, -1, on its own level. The shape
   // is written — the envelope started over — where the chip runs another,
   // and at the key-on, as every key-on on the envelope starts it (a slur's
   // goes on).
-  _psgEnvStep(psgCh, v, t, keyOn, legato = false) {
+  _psgEnvStep(lane, v, t, keyOn, legato = false) {
     const shape = v >= 0 ? Math.min(15, Math.round(v)) : -1;
     // (the lane's from here, as any channel word's macro step: language.md §10)
-    this._psgEnv[psgCh] = shape;
+    this._psgEnv[lane] = shape;
     if (shape >= 0 && (shape !== this._envShapeNow || (!legato && t <= keyOn + 1e-9))) {
-      this._psgWrites(this._psg((c) => c.envShape?.(shape) ?? [], null, psgCh), t);
+      this._psgWrites(this._psg((c) => c.envShape?.(shape) ?? [], null, lane), t);
       this._envShapeNow = shape;
     }
-    if (this._psgSounding[psgCh] && this._psgKeyed(psgCh, t)) this._psgRecompose(psgCh, t);
+    if (this._toneSounding[lane] && this._toneKeyed(lane, t)) this._toneRecompose(lane, t);
   }
 
-  _psgSetAtt(psgCh, attReg, when) {
+  _toneSetAtt(lane, attReg, when) {
     // A level ahead (a gate's end) is its time's to write: the lane's
     // sounding flag and its encoder see the song in order.
-    if (this._isAhead(when)) return void this._at(when, () => this._psgSetAtt(psgCh, attReg, when), KEYED);
-    const off = this._psgOff(psgCh);
+    if (this._isAhead(when)) return void this._at(when, () => this._toneSetAtt(lane, attReg, when), KEYED);
+    const off = this._toneOff(lane);
     const att = Math.max(0, Math.min(off, attReg | 0));
     // Track sounding state so master/vol recomputes don't un-silence idle channels.
-    this._psgSounding[psgCh] = att < off;
-    const env = att < off && this._psgEnv[psgCh] >= 0;
-    this._psgWrites(this._lane(psgCh, (e, ch) => (env ? e.envLevel(ch) : e.att(ch, att, when)), att === off), when);
+    this._toneSounding[lane] = att < off;
+    const env = att < off && this._psgEnv[lane] >= 0;
+    this._psgWrites(this._lane(lane, (e, ch) => (env ? e.envLevel(ch) : e.att(ch, att, when)), att === off), when);
   }
 
   // The SSG envelope's period for a cycle of `shape` at `hz`, moved `semi`
@@ -2952,10 +2952,10 @@ export class IRPlayer {
   // 15=silent) via the same additive dB-offset model as FM, quantized once to
   // the 16-step attenuator as the driver does. vol or master 0 is a hard mute.
   // A PSG lane's attenuation, 0 loud .. 15 off, on its part's level ladder.
-  _composePsgAtt(psgCh, vel, vol, master) {
+  _composePsgAtt(lane, vel, vol, master) {
     master = this._handMaster() ?? master;
-    const level = this._psgLevel[psgCh];
-    if (!level || vol <= 0 || master <= 0) return this._psgOff(psgCh); // no such lane here: silent
+    const level = this._toneLevel[lane];
+    if (!level || vol <= 0 || master <= 0) return this._toneOff(lane); // no such lane here: silent
     return levelSteps(level, { vel, faders: [vol, master] });
   }
 
@@ -2976,14 +2976,14 @@ export class IRPlayer {
 
   // Set tone period for a PSG tone channel (ch 0-2): the note through the
   // channel's `:snap` mask, the cents on top (as _writeFmNote).
-  _psgSetPitch(psgCh, note, cents, when) {
-    const midi = snapNote(note, this._snap(`psg:${psgCh}`).snap) + cents / 100;
+  _toneSetPitch(lane, note, cents, when) {
+    const midi = snapNote(note, this._snap(`tone:${lane}`).snap) + cents / 100;
     const hz = midiToHz(midi);
     // The period is the encoder's rule (chips/: period(hz, midi)).
-    this._psgWrites(this._lane(psgCh, (e, ch) => e.tone(ch, e.period(hz, midi), when)), when);
+    this._psgWrites(this._lane(lane, (e, ch) => e.tone(ch, e.period(hz, midi), when)), when);
     // `:env-rate note`: the envelope's period on this lane's pitch.
-    this._psgHz[psgCh] = hz;
-    if (this._envFollow === psgCh) this._writeEnvPeriod(hz, this._envBy(psgCh), when);
+    this._toneHz[lane] = hz;
+    if (this._envFollow === lane) this._writeEnvPeriod(hz, this._envBy(lane), when);
   }
 
   // Trigger the noise channel, re-asserting the current persistent noise mode.
@@ -2991,20 +2991,20 @@ export class IRPlayer {
     this._psgSetNoiseCfg(this._psgNoiseMode, when, lane);
   }
 
-  _dispatchPsgEvent(ev, when) {
-    const psgCh = ev._route.lane;
+  _dispatchToneEvent(ev, when) {
+    const lane = ev._route.lane;
 
     switch (ev.cmd) {
       case "NOTE_ON": {
         // The note's path is every voice's (_playNote).
         // The PSG's noise lane is unpitched — but for a noise whose note is
         // its rate (the 2A03's: `rateNote`), pitched as a tone.
-        const rateNote = this._isNoiseLane(psgCh) && this._toneEnc[psgCh]?.part?.rateNote;
-        const isNoise = this._isNoiseLane(psgCh) && !rateNote;
-        const site = `psg:${psgCh}`;
+        const rateNote = this._isNoiseLane(lane) && this._toneEnc[lane]?.part?.rateNote;
+        const isNoise = this._isNoiseLane(lane) && !rateNote;
+        const site = `tone:${lane}`;
         this._playNote(ev, when, {
           level: site, pitch: isNoise ? null : site,
-          key: (n) => this._psgNoteKey(ev, when, psgCh, isNoise, rateNote, n),
+          key: (n) => this._toneNoteKey(ev, when, lane, isNoise, rateNote, n),
         });
         break;
       }
@@ -3015,26 +3015,26 @@ export class IRPlayer {
   }
 
   // A tone lane's word for its event.
-  _psgEventWord(ev, when) {
-    const psgCh = ev._route.lane;
+  _toneEventWord(ev, when) {
+    const lane = ev._route.lane;
     // A wave expression (`expr`) is written now, and again in each
     // frame its $slots have moved (_waveExprFrame). `:wave+` / `:wave*`
     // put it beside the wave the lane has: its expression, or its steps
     // (a square until one is written).
     if (ev.args?.expr && String(ev.args.target).toUpperCase() === "WAVE") {
       const op = ev.cmd === "PARAM_ADD" ? "+" : ev.cmd === "PARAM_MUL" ? "*" : null;
-      const has = this._laneExpr[psgCh]?.tree ?? { data: this._laneData?.[psgCh] ?? squareWave() };
+      const has = this._laneExpr[lane]?.tree ?? { data: this._laneData?.[lane] ?? squareWave() };
       const tree = op ? { op, args: [has, ev.args.expr] } : ev.args.expr;
-      this._laneWave[psgCh] = null;
+      this._laneWave[lane] = null;
       const slots = [...waveSlots(tree)];
       const vals = slots.map((n) => this._resolveSrc(n, when));
-      const x = (this._laneExpr[psgCh] = { tree, slots, vals });
-      this._writeWaveExpr(psgCh, when);
-      if (slots.length) this._waveExprFrame(psgCh, x, this._eventFrame(when) + 1);
-      else this._laneExpr[psgCh] = null; // its steps are the wave it has
+      const x = (this._laneExpr[lane] = { tree, slots, vals });
+      this._writeWaveExpr(lane, when);
+      if (slots.length) this._waveExprFrame(lane, x, this._eventFrame(when) + 1);
+      else this._laneExpr[lane] = null; // its steps are the wave it has
       return WRITTEN;
     }
-    return this._psgWord(psgCh, String(ev.args?.target ?? "").toUpperCase());
+    return this._toneWord(lane, String(ev.args?.target ?? "").toUpperCase());
   }
 
   // An FM note's key-on (_playNote's adapter): its level and pitch written
@@ -3161,13 +3161,13 @@ export class IRPlayer {
   // what a :keyon retrigger is (the LFO's reset). `isNoise`: the PSG's noise
   // lane, unpitched; `rateNote`: a noise whose note is its rate (the 2A03's),
   // pitched as a tone, its mode re-asserted.
-  _psgNoteKey(ev, when, psgCh, isNoise, rateNote, n) {
+  _toneNoteKey(ev, when, lane, isNoise, rateNote, n) {
     // A note starting: a chip that keys something on it hears it.
-    this._psgWrites(this._lane(psgCh, (e, ch) => e.keyOn?.(ch, when, !!ev.args?.legato) ?? []), when);
+    this._psgWrites(this._lane(lane, (e, ch) => e.keyOn?.(ch, when, !!ev.args?.legato) ?? []), when);
     // A DDA note on this channel (another of its names) still sounding
     // ends here, its channel off a key-order lead before this key-on.
-    if (this._toneEnc[psgCh]?.part?.sharePrio != null && this._ddaEncoder()) {
-      const h = this._chipPcm?.owner.get(`dda-${this._toneEnc[psgCh].ch}`);
+    if (this._toneEnc[lane]?.part?.sharePrio != null && this._ddaEncoder()) {
+      const h = this._chipPcm?.owner.get(`dda-${this._toneEnc[lane].ch}`);
       if (h && h.t < when - 1e-9 && h.end > when + 1e-9 && !h.dumped) { h.end = when; h.cut = true; }
     }
 
@@ -3176,23 +3176,23 @@ export class IRPlayer {
     // no hardware one, that is the whole of it) — and with :lfo-sync, as the
     // note's key-on does, starts the chip's LFO over (the PC Engine's $09
     // reset, the FDS's counter).
-    const sync = this._laneLfoSync[psgCh] && !ev.args?.legato;
-    const resetLfo = (t) => this._psgWrites(this._lane(psgCh, (e, ch) => e.lfoReset?.(ch) ?? []), t);
+    const sync = this._laneLfoSync[lane] && !ev.args?.legato;
+    const resetLfo = (t) => this._psgWrites(this._lane(lane, (e, ch) => e.lfoReset?.(ch) ?? []), t);
     if (sync) resetLfo(when);
     const retrigger = (t) => { if (sync) resetLfo(t); };
     // Its macros on the lane's words (_noteMacro).
     // (A :mode step is the channel's mode, which stays: language.md §10.)
-    const mode = (v, t) => this._psgSetNoiseCfg((this._psgNoiseMode = this._snapMacroOutput("NOISE_MODE", v)), t, psgCh);
+    const mode = (v, t) => this._psgSetNoiseCfg((this._psgNoiseMode = this._snapMacroOutput("NOISE_MODE", v)), t, lane);
     if (rateNote) {
       // Its mode re-asserted, and the note's :mode macro, as the PSG's
       // noise has them; its rate is the pitch below.
-      this._psgTriggerNoise(when, psgCh);
+      this._psgTriggerNoise(when, lane);
       this._noteMacro(ev.args?.noise_mode, n, when, mode);
     }
     // Its pitch as on FM (_pt): from its onset, written once.
-    if (!isNoise) this._ptWrite(`psg:${psgCh}`, when);
+    if (!isNoise) this._ptWrite(`tone:${lane}`, when);
     else {
-      this._psgTriggerNoise(when, psgCh);
+      this._psgTriggerNoise(when, lane);
       this._noteMacro(ev.args?.noise_mode, n, when, mode);
     }
     // The SSG's mixer stepped by the note's `:mode` macro, frame by frame;
@@ -3204,21 +3204,21 @@ export class IRPlayer {
     // A note's (macro :pan …) where the channel has a pan of its own; its
     // def-waves a step at a time; a pulse's duty (chips/rp2a03.js); the SSG's
     // mixer, written where it moves.
-    this._noteMacro(ev.args?.pan, n, when, (v, t) => this._setPan(`psg:${psgCh}`, v, t), { runsOn: true });
-    if (ev.args?.wave) this._laneExpr[psgCh] = null;
-    this._noteMacro(ev.args?.wave, n, when, (v, t) => this._writeLaneWaveIndex(psgCh, v, t, true));
-    this._noteMacro(ev.args?.duty, n, when, (v, t) => this._psgSetDuty(psgCh, v, t));
-    this._noteMacro(mixMacro, n, when, (v, t) => this._psgWrites(this._lane(psgCh, (e, ch) => e.mix?.(ch, (this._ssgMixBase[psgCh] = v), t) ?? []), t), { moved: true });
+    this._noteMacro(ev.args?.pan, n, when, (v, t) => this._setPan(`tone:${lane}`, v, t), { runsOn: true });
+    if (ev.args?.wave) this._laneExpr[lane] = null;
+    this._noteMacro(ev.args?.wave, n, when, (v, t) => this._writeLaneWaveIndex(lane, v, t, true));
+    this._noteMacro(ev.args?.duty, n, when, (v, t) => this._toneSetDuty(lane, v, t));
+    this._noteMacro(mixMacro, n, when, (v, t) => this._psgWrites(this._lane(lane, (e, ch) => e.mix?.(ch, (this._ssgMixBase[lane] = v), t) ?? []), t), { moved: true });
     // Its envelope macro a step a frame: the lane on the envelope or off it,
     // the shape written only where it is not the one the chip runs (R13
     // starts the envelope over), so a step back onto the same shape rides
     // the envelope as it runs. Its first step is the key-on's.
-    this._noteMacro(envMacro, n, when, (v, t) => this._psgEnvStep(psgCh, v, t, when, !!ev.args?.legato), { moved: true });
+    this._noteMacro(envMacro, n, when, (v, t) => this._psgEnvStep(lane, v, t, when, !!ev.args?.legato), { moved: true });
     // A lane on the envelope starts it over at a key-on (a slur's goes on);
     // a note with an envelope macro, at its first step.
-    const envShape = this._psgEnv[psgCh];
+    const envShape = this._psgEnv[lane];
     if (envShape >= 0 && !ev.args?.legato && !envMacro) {
-      this._psgWrites(this._psg((c) => c.envShape?.(envShape) ?? [], null, psgCh), when);
+      this._psgWrites(this._psg((c) => c.envShape?.(envShape) ?? [], null, lane), when);
       this._envShapeNow = envShape;
     }
     const velMacro = ev.args?.velMacro ?? null;
@@ -3230,12 +3230,12 @@ export class IRPlayer {
     const macros = !!(velMacro || ev.args?.vol);
     const close = (t, how) => {
       if (how.next) return;
-      this._psgKeyedUntil[psgCh] = Math.min(this._psgKeyedUntil[psgCh], t);
-      this._psgSilence(psgCh, ti, macros, t);
+      this._toneKeyedUntil[lane] = Math.min(this._toneKeyedUntil[lane], t);
+      this._toneSilence(lane, ti, macros, t);
     };
-    this._psgKeyedUntil[psgCh] = gate.timed ? gate.end : Infinity;
+    this._toneKeyedUntil[lane] = gate.timed ? gate.end : Infinity;
     // Its level from its onset (_playNote).
-    this._psgRecompose(psgCh, when);
+    this._toneRecompose(lane, when);
     return { close, retrigger };
   }
 
@@ -3300,7 +3300,7 @@ export class IRPlayer {
   _initDefaultVoices() {
     // No PSG note is sounding at the start of a run; clear the flags so the
     // master/vol preamble writes don't drone idle channels.
-    this._psgSounding.fill(false);
+    this._toneSounding.fill(false);
     // A chip's own start (chips/: the YM2608's $29, its rhythm and SSG),
     // before any voice is written; an optional chip's, at its first write
     // (_lane).

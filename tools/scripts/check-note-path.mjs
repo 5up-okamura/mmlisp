@@ -43,7 +43,7 @@ function score(name, samples) {
   const heads = samples
     ? Object.keys(channels).filter((h) => channels[h].part?.kind === "sample")
     : [...newScoreSource(name).matchAll(/^\(([a-z0-9-]+)\b/gm)].map((m) => m[1])
-      .filter((h) => ["fm", "psg", "none"].includes(CORE_OF_KIND[channels[h]?.part?.kind]));
+      .filter((h) => ["fm", "tone", "none"].includes(CORE_OF_KIND[channels[h]?.part?.kind]));
   if (!heads.length) return null;
   const voice = (h) => (!samples ? "" : RHYTHM.has(channels[h].part.name) ? ` ${sounds.get(h) ?? "kick"}` : " blip");
   return `(def-score :target ${name})\n${samples ? '(def-pcm blip :file "blip.wav")\n' : ""}`

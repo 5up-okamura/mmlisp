@@ -236,7 +236,7 @@ export const panelMethods = {
       // An fm3 part's :vol is its operator's own (driver.md §13.4).
       if (c?.op) sites.add(`fm3op:${c.op}`);
       else if (core === "fm") sites.add(`fm:${c.voice}`);
-      else if (core === "psg") sites.add(`psg:${toneLaneOf(c)}`);
+      else if (core === "tone") sites.add(`tone:${toneLaneOf(c)}`);
       else if (c?.part.claims) sites.add(`pcm:${c.voice}`);
       else if (c?.part.mixVoice) sites.add(`voice:${c.part.mixVoice(c.voice)}`);
     }

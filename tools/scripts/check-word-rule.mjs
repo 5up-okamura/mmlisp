@@ -105,7 +105,7 @@ for (const name of Object.keys(TARGETS)) {
   const sounds = new Map([...newScoreSource(name).matchAll(/^\((rhythm\d) (\S+)$/gm)].map((m) => [m[1], m[2]]));
   const heads = [
     ...[...newScoreSource(name).matchAll(/^\(([a-z0-9-]+)\b/gm)].map((m) => m[1])
-      .filter((h) => ["fm", "psg"].includes(CORE_OF_KIND[channels[h]?.part?.kind])).map((h) => [h, null]),
+      .filter((h) => ["fm", "tone"].includes(CORE_OF_KIND[channels[h]?.part?.kind])).map((h) => [h, null]),
     ...Object.keys(channels).filter((h) => channels[h].part?.kind === "sample")
       .map((h) => [h, RHYTHM.has(channels[h].part.name) ? (sounds.get(h) ?? "kick") : "blip"]),
   ];
