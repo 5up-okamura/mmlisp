@@ -60,6 +60,7 @@ import {
 } from "./mmb.js";
 import { PCM_BANK_SIZE, PCM_BANK_DATA, PCM_IMAGE_MAX, parsePcmBank, pcmPointBytes, sampleEntryAt } from "./pcm-model.js";
 import { pitchToMidi, timerAOf } from "../ir/pitch.js";
+import { targetProfile } from "../machine/targets.js";
 import { LOOP_COUNT_MAX } from "../ir/ranges.js";
 import { clampForTarget, isSongWord, isPcmPoint, wordOf, macroArgKey, macroArgTarget } from "../ir/words.js";
 import { sampleCurveUnit } from "../ir/curves.js";
@@ -148,6 +149,8 @@ export function planLoopHoists(ir, plans) {
 // §2.5). The register trace is unchanged — the ab-gate asserts it.
 //
 // Returns Map<trackIndex, Set<voiceEmitEventIndex>> of the VOICE_SETs to drop.
+// MMB is the Mega Drive driver's: a track's roles are its channel table's.
+const MD = targetProfile("md");
 const VOICE_FLOW_CMDS = new Set(["MARKER", "JUMP", "LOOP_BEGIN", "LOOP_END", "LOOP_BREAK"]);
 export function planVoiceRepeats(ir, plans) {
   const tracks = ir.tracks ?? [];
@@ -784,12 +787,8 @@ export function encodeMmb(ir, opts = {}) {
 
     const eventOffset = stream.length;
     let flags = 0;
-    if (
-      track.scoreChannel === "fm3-csm" ||
-      track.scoreChannel === "fm3-csm-rate"
-    ) {
-      flags |= TRACK_FLAG.isCsm;
-    }
+    const entry = MD.channels[track.scoreChannel];
+    if (entry?.csm || entry?.rateOf) flags |= TRACK_FLAG.isCsm;
     if (channelId >= 16 && channelId <= 19) flags |= TRACK_FLAG.isFm3Op;
     if (track.se) flags |= TRACK_FLAG.isSe;
 
@@ -808,12 +807,13 @@ export function encodeMmb(ir, opts = {}) {
     // the state at the break, not the tail's. loop id → { entry, breaks }.
     const loopState = new Map();
 
-    // A rest's opcode. The fm3-csm-rate track shares CH3 with the formant
+    // A rest's opcode. The rate track (fm3-csm-rate: the channel table's
+    // `rateOf`) shares CH3 with the formant
     // track and plays no note of its own: its time passes as TIE, which only
     // waits, for a REST would key CH3 off — the formant's note and its macros
     // with it (driver.md §9). Its rests that rest the buzz are CSM_RATE's gate
     // form, not this.
-    const restOp = track.scoreChannel === "fm3-csm-rate" ? OPCODE.TIE : OPCODE.REST;
+    const restOp = entry?.rateOf ? OPCODE.TIE : OPCODE.REST;
     // A duration is one u16 of ticks (mmb.md §7.2). Time that only passes — a
     // rest, a tie — longer than that goes as several; a note has one, so a
     // longer note is an error (no file: it would end early).

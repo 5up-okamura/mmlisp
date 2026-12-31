@@ -297,8 +297,10 @@ export class IRPlayer {
     this._fmLevel = fmPart?.level ?? null;
     this._fmModLevel = fmPart?.modLevel ?? this._fmLevel;
     this._fmRanges = fmPart?.ranges ?? null;
-    // The fm3-csm voice: the track that turns CSM on. Timer A keys it, so the
-    // mixer's mute has to hold the timer rather than key the channel off.
+    // The CSM voice: the track that turns CSM on — the IR's to say (the
+    // fm3-csm track, or beside fm3-1..fm3-4 the rate track, which owns the
+    // mode). Timer A keys it, so the mixer's mute has to hold the timer
+    // rather than key the channel off.
     this._csmTrack = (irObj.tracks ?? []).findIndex((t) =>
       (t.events ?? []).some((e) => e.cmd === "CSM_ON"));
     this._ppqn = irObj.ppqn;

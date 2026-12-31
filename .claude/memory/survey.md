@@ -667,14 +667,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: No path was found by which the compiler emits a track with no channel.
 - Proposal: The same error as an unknown kind's (needs confirming as the IR's spec: ir.md does not say a track's channel is required).
 
-### player 9 — The CSM voice's track is found by a scan of the IR [chip]
-
-- Where: live/src/player/ir-player.js (`_csmTrack`: the first track with a CSM_ON); `ch === 2` and `_chRegs[2]` in many places
-- Rule: The channel table (targets/) gives name → chip, part, voice — and an fm3-N entry's `op`, which the route carries (the player reads the operator nowhere else).
-- Exception: The track that turns CSM on is still found by scanning every track's events; the table's "fm3-csm" entry says nothing of the role.
-- Evidence: CH3's special mode is a fact of the OPN (driver.md §13.4, §9).
-- Proposal: Have the table's entry hold the csm role and put it on the route; `_csmTrack`'s scan goes away.
-
 ### player 10 — The song's LFO words go through two paths and three tables [copy]
 
 - Where: ir-player.js:2176-2180, 2196-2203(rerouted to FM ch0 by FM_LFO_ROUTE), 2362-2369(_readParam), 2426-2450(four like cases in _applyParam), 2642-2648, 2657-2663; ir-player-words.js:158-167; ir-player-panel.js:126-135; ir-player-shared.js:31, 57-62
@@ -1074,14 +1066,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Exception: 'FM at 0-5, tone lanes from 6' is written as PSG_LANE = 6, WAVE_LANE = 10, SCC_LANE = 10, SCOPE_OF = [6, 7, 10, 9], OPLL_LANE = [… 15, 16, 17] in the synths and as running totals in four chip comments ('after the VRC6's lanes: 12, 13').
 - Evidence: scope-pitch.js:3-4 cites 'targets.js scopeLane', which does not exist (toneLaneOf does).
 - Proposal: One `scopeLaneOf(c)` in machine/targets.js (FM voice, or FM_LANES + toneLaneOf) and the synths read their lanes from their target's channel table; the constants go. Synth internals were read at interface depth only — check each synth's taps before proposing the edit.
-
-### outputs 17 — fm3-csm-rate is known by name in three layers [chip]
-
-- Where: live/src/export/stems.js:33;  live/src/port/score-port.js:492, 617, 717, 765, 789, 1555;  live/src/driver/mmb.js:96, export-mmb.js:756, 788
-- Rule: A channel's facts are its channel table entry's or its part's.
-- Exception: The Timer A rate track (no notes of its own, no mixer strip, never a conversion row, a rest is a TIE) is tested as the literal 'fm3-csm-rate' ten times.
-- Evidence: language-open.md: '`:csm-rate` and the `fm3-csm-rate` track both stay' — the track stays; only where its nature is written is in question.
-- Proposal: Keep the track; declare it on the channel entry in targets/md.js and pc88.js (e.g. `rateOf: "fm3-csm"`), and have stems, score-port and the MMB export read the property.
 
 ### outputs 19 — Noise models and tone shapes keyed by part name [convenience]
 

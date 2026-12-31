@@ -349,6 +349,9 @@ function channelsOf(target, kind, { kit = false } = {}) {
 
 // The kind of sound a row is.
 const kindOf = (from, key) => (isSplit(key) ? "noise" : from.partOf(key)?.kind);
+// A track that is another's rate and nothing else (fm3-csm-rate, Timer A:
+// the channel table's `rateOf`): no notes of its own, never a row to place.
+const isRate = (from, key) => !!from.channels[key]?.rateOf;
 // The channels a machine's drivers stream samples on, a sample part that
 // says so each (the PC Engine's DDA: one); none says so: [].
 const sampleStreams = (target) => target.parts.filter((p) => p.kind === "sample" && p.streams).map((p) => p.streams);
@@ -535,7 +538,7 @@ function planRows(s, from, to, loopOf = () => null) {
   // (the user, 2026-11-08): past its melodic channels — FM and squares, less
   // a square its noise is and fm6 under the Mega Drive's PCM — and past its
   // noises, the parts with fewer notes are dropped before anything is placed.
-  const melodic = (k) => MELODIC_KINDS.includes(kindOf(from, k)) && k !== "fm3-csm-rate";
+  const melodic = (k) => MELODIC_KINDS.includes(kindOf(from, k)) && !isRate(from, k);
   // The score's bass: the melodic part whose notes sit lowest, a fifth or
   // more under the next (import-to-midi.js's reading of a song's bass line),
   // read off the compiled score when the rows are short or the machine has a
@@ -660,7 +663,7 @@ function planRows(s, from, to, loopOf = () => null) {
     [(k) => kindOf(from, k) === "sample" && !rolesHere(s.heads.get(k)),
       Math.min(channelsOf(to, "sample").length, ...sampleStreams(to))],
   ];
-  if (shared) pools.push([(k) => !isKitRow(k) && k !== "fm3-csm-rate", voiceKeysOf(["fm", "tone", "wave", "noise", "sample"]).size - reserved.length]);
+  if (shared) pools.push([(k) => !isKitRow(k) && !isRate(from, k), voiceKeysOf(["fm", "tone", "wave", "noise", "sample"]).size - reserved.length]);
   // A sample row's place among the drums (drumRank: the kick and snare
   // first, the hats last), for which keeps a channel of its own.
   const isSampleRow = (k) => kindOf(from, k) === "sample" && !rolesHere(s.heads.get(k));
@@ -760,7 +763,7 @@ function planRows(s, from, to, loopOf = () => null) {
   {
     const live = (k) => !(k in dest) && notesOf(k) > 0;
     const voices = (ks) => new Set(ks.map((k) => from.voiceKey(k) ?? k)).size;
-    const fmRows = keys.filter((k) => kindOf(from, k) === "fm" && k !== "fm3-csm-rate" && live(k));
+    const fmRows = keys.filter((k) => kindOf(from, k) === "fm" && !isRate(from, k) && live(k));
     const freeOf = (kinds) => kinds.flatMap((kind) => channelsOf(to, kind)).filter((h) => !takenBy.has(to.voiceKey(h))).length;
     let excess = voices(fmRows) - freeOf(["fm"]);
     const room = freeOf(["wave", "tone"]) - voices(keys.filter((k) => ["wave", "tone"].includes(kindOf(from, k)) && live(k)));
@@ -808,7 +811,7 @@ function planRows(s, from, to, loopOf = () => null) {
     if (k in dest) continue;
     const kind = kindOf(from, k);
     let cands = [];
-    if (k === "fm3-csm-rate") cands = [];
+    if (isRate(from, k)) cands = [];
     else if (kind === "fm") cands = yielding.has(k) ? [...waves, ...tones, ...lastWaves, ...fmFirst(k)] : [...fmFirst(k), ...waves, ...tones, ...lastWaves];
     else if (kind === "tone") cands = [...tones, ...waves, ...fmFirst(k), ...lastWaves];
     else if (kind === "wave") cands = [...waves, ...fmFirst(k), ...tones, ...lastWaves];
@@ -832,7 +835,7 @@ function planRows(s, from, to, loopOf = () => null) {
   const choicesOf = (k) => {
     const kind = kindOf(from, k);
     if (to.partOf(k)?.kind === kind && !to.partOf(k).kit && to.channelNames.includes(k) && !channelsOf(to, kind).includes(k)) return [k, "drop"]; // fm3-1 … as they are
-    if (k === "fm3-csm-rate") return ["drop"];
+    if (isRate(from, k)) return ["drop"];
     if (["fm", "tone", "wave"].includes(kind)) return [...channelsOf(to, "fm"), ...channelsOf(to, "wave").filter((h) => !reserved.includes(h)), ...channelsOf(to, "tone"), "drop"];
     if (kind === "noise") return [...channelsOf(to, "noise"), "drop"];
     if (drumNoise && kind === "sample") return [...channelsOf(to, "noise"), "drop"];
@@ -1598,7 +1601,7 @@ class Porter {
     }
     if (this.map[head] === "drop" || this.map[head] == null) {
       this.carrySongWords(n, head);
-      const why = head === "fm3-csm-rate" ? `: the ${this.to.system} has no CSM` : this.loopWhy(head);
+      const why = isRate(this.from, head) ? `: the ${this.to.system} has no CSM` : this.loopWhy(head);
       this.say(`${this.nameOf(head)} (${notes(this.s.heads.get(head)?.notes ?? 0)}) is not converted${why}`);
       return null;
     }

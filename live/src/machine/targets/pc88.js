@@ -33,7 +33,7 @@ export default {
   channels: {
     fm1: fm(0), fm2: fm(1), fm3: fm(2),
     "fm3-1": fm3op(1), "fm3-2": fm3op(2), "fm3-3": fm3op(3), "fm3-4": fm3op(4),
-    "fm3-csm": { ...fm(2), words: ["CSM_RATE"] }, "fm3-csm-rate": fm(2),
+    "fm3-csm": { ...fm(2), words: ["CSM_RATE"], csm: true }, "fm3-csm-rate": { ...fm(2), rateOf: "fm3-csm" },
     fm4: fm(3), fm5: fm(4), fm6: fm(5),
     sqr1: on(ssgTone, 0), sqr2: on(ssgTone, 1), sqr3: on(ssgTone, 2),
     noise: on(ssgNoise, 2), // sqr3 with its mixer on noise

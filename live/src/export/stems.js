@@ -5,8 +5,9 @@
 // plays, in its machine's channel order (targets/) — or, where the chip's
 // own sample voices are the mixer's (the YM2608's and the OPLL's ROM rhythm,
 // one strip a sound the score plays, whichever track hits it; a part's
-// `mixVoice`: the ADPCM-B, PCM8's voices, the DMC), that voice. fm3-csm-rate
-// (Timer A) has no strip: it folds into fm3-csm's. `mixerStrips` is the
+// `mixVoice`: the ADPCM-B, PCM8's voices, the DMC), that voice. A rate track
+// (fm3-csm-rate, Timer A: the channel table's `rateOf`) has no strip: it
+// folds into its voice's. `mixerStrips` is the
 // mixer's model without its look (app.js buildChStripModel adds it).
 //
 // A stem is a strip soloed and rendered as the WAV export renders the score
@@ -30,7 +31,7 @@ import { encodeWav } from "../audio/wav-encode.js";
 export function mixerStrips(ir) {
   const tracks = ir?.tracks ?? [];
   const target = targetProfile(ir?.metadata?.target);
-  const order = target.channelNames.filter((h) => h !== "fm3-csm-rate");
+  const order = target.channelNames.filter((h) => !target.channels[h].rateOf);
   const headToTrack = new Map();
   tracks.forEach((t, ti) => {
     const head = t.scoreChannel ?? t.channel;
