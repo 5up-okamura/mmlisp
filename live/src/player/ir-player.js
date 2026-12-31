@@ -437,7 +437,7 @@ export class IRPlayer {
     this._masterHand = null;
     // A sample track's range, loop and pan are its run's: a second run, or
     // the score reloaded, starts from the track's own again.
-    this._pcm8State = this._ddaState = this._dpcmState = null;
+    this._adpcmState = this._rhythmState = this._pcm8State = this._ddaState = this._dpcmState = null;
     this._chRegs = Array.from({ length: FM_CHANNELS }, (_, i) => buildChannelRegState(i));
     this._pcmSample = new Array(PCM_VOICES).fill(null);
     this._lfoRate = 0;
