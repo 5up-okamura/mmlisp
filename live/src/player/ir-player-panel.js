@@ -6,7 +6,7 @@
 // `this` is the player.
 import { VOL_UNITY } from "../ir/levels.js";
 import { toneLaneOf } from "../machine/targets.js";
-import { CORE_OF_KIND, WAVE_LFO_WORDS } from "./ir-player-shared.js";
+import { WAVE_LFO_WORDS } from "./ir-player-shared.js";
 
 // ---- the panel's controls ----
 // A control is one thing the panel shows and can take in hand:
@@ -225,14 +225,14 @@ export const panelMethods = {
     if (strip.voice != null) return [`voice:${strip.voice}`];
     const sites = new Set();
     for (const head of strip.heads ?? []) {
+      const c = this._target.channels[head];
+      const core = c && this._coreOf(c.part);
       // A MIDI channel's :vol, the drums' too, is its output's (midi-output.js),
       // which reads the hand.
-      if (this._target?.name === "midi") {
+      if (core === "none") {
         sites.add(`midi:${head}`);
         continue;
       }
-      const c = this._target.channels[head];
-      const core = c && CORE_OF_KIND[c.part.kind];
       // An fm3 part's :vol is its operator's own (driver.md §13.4).
       if (c?.op) sites.add(`fm3op:${c.op}`);
       else if (core === "fm") sites.add(`fm:${c.voice}`);

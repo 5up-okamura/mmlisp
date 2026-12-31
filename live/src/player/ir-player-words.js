@@ -433,7 +433,7 @@ export const wordMethods = {
     // A chip's sample track keeps its words (_sampleWord), and so its slots;
     // the Mega Drive's PCM's pan is fm6's (_panSite), in fm6's slot.
     const claims = r?.part?.claims;
-    if (r?.core === "sample" && !claims) return `strk${ev._trackIndex}:${target}`;
+    if (r?.part?.kind === "sample" && !claims) return `strk${ev._trackIndex}:${target}`;
     if (claims && target === "PAN") return `${claims.kind}${claims.voice}:0:PAN`;
     return `${r?.core}${r?.lane}:${this._fm3OpOf(ev)}:${target}`;
   },

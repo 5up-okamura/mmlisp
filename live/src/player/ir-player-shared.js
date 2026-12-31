@@ -20,7 +20,8 @@ export const FM_CHANNELS = Math.max(
 // its noise at 3 (chips/: psgEncoder), the wave channels from 4 (waveEncoder).
 // A part of another kind has no core yet.
 // A MIDI channel has no chip to write (chips/midi.js): the `none` core keeps
-// its events on the clock and writes nothing.
+// its events on the clock and writes nothing — every track's, its drums'
+// too, on a machine whose sound is not its chips' (IRPlayer._coreOf).
 export const CORE_OF_KIND = { fm: "fm", tone: "psg", noise: "psg", wave: "psg", sample: "sample", midi: "none" };
 export const PSG_LANES = TONE_LANES; // the PSG core's
 // Where a PSG or sample track's song-wide LFO write goes: the FM core's

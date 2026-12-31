@@ -127,7 +127,6 @@ export const SAMPLE_VOICES = {
     stopAll: (p, part, write) => write(p._target.chipFor("fc-dpcm").dmc.stop()),
   },
   dac: { event: "_dispatchDacEvent" },
-  "midi-drums": { event: "_dispatchNothing" },
 };
 
 export const sampleMethods = {
@@ -137,7 +136,6 @@ export const sampleMethods = {
   // timed, in the order the driver's sequencer would act on them. Global
   // events (tempo/markers/loops) are handled by _dispatchGlobalEvent first.
   // A sample part whose sound is elsewhere (the MIDI drums): nothing to write.
-  _dispatchNothing() {},
 
   _dispatchDacEvent(ev, when) {
     const voice = ev._route.lane;

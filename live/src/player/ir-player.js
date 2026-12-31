@@ -38,6 +38,9 @@ import { sampleMethods, SAMPLE_VOICES } from "./ir-player-samples.js";
 export { songOrEffectIr } from "./ir-player-shared.js";
 
 // An operator word's IR target: the word and its operator (FM_TL1, FM_DT2_3).
+// A core's events: the handler of each (a sample track's is its part's,
+// SAMPLE_VOICES). The none core keeps the panel's reading of a note's level.
+const CORE_EVENTS = { fm: "_dispatchFmEvent", psg: "_dispatchPsgEvent", none: "_midiLevel" };
 const OP_TARGET = /^(FM_[A-Z]+(?:2_)?)([1-4])$/;
 // A channel word's register, by its entry's `reg` (ir/fm-words.js).
 const CHANNEL_WRITE = {
@@ -1193,7 +1196,7 @@ export class IRPlayer {
       this._routes.set(trackIndex, { core: "fm", part: null, lane, op: 0, site: `fm:${lane}`, panSite: `fm:${lane}` });
       return;
     }
-    const core = CORE_OF_KIND[c.part.kind];
+    const core = this._coreOf(c.part);
     if (!core) throw new Error(`the IR player cannot play ${track.channel} yet (${c.part.label})`);
     if (core === "sample" && !SAMPLE_VOICES[c.part.name])
       throw new Error(`the IR player cannot play ${track.channel} yet (${c.part.label})`);
@@ -1201,10 +1204,17 @@ export class IRPlayer {
     const op = core === "fm" ? this._target.channels[track.scoreChannel]?.op ?? 0 : 0;
     const claims = c.part.claims;
     const own = core === "fm" ? `fm:${lane}` : core === "psg" ? `psg:${lane}` : `strk:${trackIndex}`;
-    const site = this._target.name === "midi" || core === "none" ? `mtrk:${trackIndex}`
+    const site = core === "none" ? `mtrk:${trackIndex}`
       : op ? `fm3op:${op}` : claims ? `pcm:${lane}` : own;
     const panSite = core === "none" ? null : claims ? `${claims.kind}:${claims.voice}` : own;
     this._routes.set(trackIndex, { core, part: c.part, lane, op, site, panSite });
+  }
+
+  // The core that plays a part: its kind's — none where the machine's sound
+  // is not its chips' (`:target midi`: the output's, which plays the plan;
+  // the clock runs and nothing is written).
+  _coreOf(part) {
+    return this._target.sound === "chips" ? CORE_OF_KIND[part.kind] : "none";
   }
 
   // [trackIndex, lane] of every track the `core` plays (a sample core's: of
@@ -2104,13 +2114,11 @@ export class IRPlayer {
   // plan does the same, midi-plan.js); the song's :master is every
   // machine's (_songWord).
   _midiLevel(ev, when) {
-    const ti = ev._trackIndex;
-    if (ti == null) return;
-    const site = `mtrk:${ti}`;
+    if (ev._trackIndex == null) return;
     if (ev.cmd === "NOTE_ON" || ev.cmd === "PCM_NOTE_ON") {
       // (its note's path every voice's, _playNote: the output's plan plays
       // its :vel, the level here is the panel's reading of its :vol)
-      this._playNote(ev, when, { level: site, levelArgs: ev.args?.vol ? { vol: ev.args.vol } : {} });
+      this._playNote(ev, when, { level: ev._route.site, levelArgs: ev.args?.vol ? { vol: ev.args.vol } : {} });
     }
   }
 
@@ -2144,10 +2152,6 @@ export class IRPlayer {
       && String(ev.args?.target ?? "").toUpperCase() === "MASTER") this._masterHand = null;
     if (ev._trackIndex != null && writesVol(ev)) this._volTakeBack(ev._trackIndex, when);
     if (!ev._macroStep) this._freeSlot(ev); // (a macro's step leaves the word's sweep running, as the driver's)
-    // `:target midi`: its sound is the output's, which the plan writes; what
-    // the panel shows of its levels is the score's, kept here (the output
-    // reads the panel's hand beside it: read's `score`).
-    if (this._target?.name === "midi") this._midiLevel(ev, when);
     // A song-wide word is the song's, written on any track: one table,
     // whatever the track's kind (_songWord) — MASTER, a value slot, the
     // SSG's noise period and envelope rate, a wave chip's own LFO words.
@@ -2169,7 +2173,8 @@ export class IRPlayer {
     // (_volWord): its voice's level written again; :pan every track's pan
     // that has one (_panWord); :pitch and :snap every pitched track's
     // (_pitchWord, _snapWord).
-    // (A MIDI channel's :pan and :pitch are its output's.)
+    // (A MIDI channel's :pan and :pitch are its output's: its route has no
+    // site for them.)
     let word = ev.cmd.startsWith("PARAM_") ? String(ev.args?.target ?? "").toUpperCase() : null;
     // An inline :semi that reads a slot: semitones, ×100 onto the pitch (the
     // driver's, opcodes.md §7).
@@ -2184,7 +2189,7 @@ export class IRPlayer {
       }
     }
     const SHARED = { VOL: "_volWord", PAN: "_panWord", NOTE_PITCH: "_pitchWord", SNAP: "_snapWord" };
-    if (SHARED[word] && (word === "VOL" || this._target?.name !== "midi")) {
+    if (SHARED[word]) {
       this._word(ev, when, this[SHARED[word]](ev));
       return;
     }
@@ -2197,22 +2202,14 @@ export class IRPlayer {
       this._waveLfoRoute(ev.args.target).write(ev.args.table ?? [], when);
       return;
     }
-    if (core === "none") return; // a MIDI channel's: its sound is the MIDI output's
-    if (core !== "fm" && LFO_TARGETS.has(ev.args?.target) && /^PARAM_/.test(ev.cmd))
+    if (core !== "fm" && core !== "none" && LFO_TARGETS.has(ev.args?.target) && /^PARAM_/.test(ev.cmd))
       ev = { ...ev, _route: FM_LFO_ROUTE };
+    // The event is its core's — a sample track's its part's (SAMPLE_VOICES).
+    const r = ev._route;
+    this[CORE_EVENTS[r.core] ?? SAMPLE_VOICES[r.part.name].event](ev, when);
+  }
 
-    // The PSG core.
-    if (ev._route.core === "psg") {
-      this._dispatchPsgEvent(ev, when);
-      return;
-    }
-
-    // The sample core, by the track's part (SAMPLE_VOICES).
-    if (ev._route.core === "sample") {
-      this[SAMPLE_VOICES[ev._route.part.name].event](ev, when);
-      return;
-    }
-
+  _dispatchFmEvent(ev, when) {
     const ch = ev._route.lane;
 
     switch (ev.cmd) {

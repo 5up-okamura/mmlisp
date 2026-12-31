@@ -659,21 +659,13 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: The comment at shared.js:20-24 itself rephrases it as "The PSG core plays the tone lanes". Outside the player, "psg" / "psg:" is read in 1 place across app.js, export, midi and drv-player together (grep).
 - Proposal: Rename the core name and the site prefix to "tone", and `_psgCh` to lane. It is a cleanup that does not change the output, so it can be checked by comparing check-snapshot --dump before and after. Do it together with #3 (the lane held twice).
 
-### player 2 — _dispatchEvent has FM as its default fall-through [history]
+### player 2 — A track with no channel name plays on an FM channel [history]
 
-- Where: live/src/player/ir-player.js:2195-2284; 1198-1201(_assignChannel's fallback)
-- Rule: route.core decides where an event goes (core → handler).
-- Exception: "none" returns, "psg" and "sample" branch by if, and the rest falls unconditionally into FM's switch (NOTE_ON, PARAM_*, CSM_*, FM3_*). A track with no channel name is assigned to "FM's channel = the track number (clamped at the upper limit)". The comment at 2211-2214 records a past where a sample's PARAM fell into FM and broke TL.
-- Evidence: The if chain at 2201-2218 and the unconditional FM switch from 2220 on. 1204-1206 already throws on an unknown kind, yet only the no-channel case is sent to FM. No path was found by which the compiler emits a track with no channel.
-- Proposal: Make it a table of core → { note, word, other cmds } (fm / tone / sample / none). CSM_* and FM3_* go inside the FM handler. A track with no channel gets the same error as 1204 (needs confirming as the IR's spec).
-
-### player 4 — :target midi is expressed by 4 name branches and two kinds of "do nothing" [history]
-
-- Where: live/src/player/ir-player-levels.js:175; ir-player.js:2169, 2188, 2201; ir-player-panel.js:230; ir-player-samples.js:116, 126("midi-drums": _dispatchNothing)
-- Rule: A track whose sound is on the output side is core "none": only the clock advances and nothing is written (shared.js:25-27).
-- Exception: MIDI drums' part has kind "sample", so its core becomes "sample" and it does not ride the none rule. So `_target.name === "midi"` is checked in 4 places, `_dispatchNothing` is placed in SAMPLE_VOICES, and `_midiLevel` is called ahead of every core.
-- Evidence: At machine/chips/midi.js:41-44 midiDrums has kind "sample". The `name === "midi" || core === "none"` at levels.js:175 asks the same thing twice.
-- Proposal: Decide the core from the part, not from the kind (a part with no chip is "none"). Make `_midiLevel` the none core's note handler, and the site the one `mtrk:`. Then the 4 name branches and `_dispatchNothing` go away. The panel's `midi:<head>` is read by midi-output.js, so check that along with it.
+- Where: live/src/player/ir-player.js (_assignChannel's fallback)
+- Rule: route.core decides where an event goes (CORE_EVENTS: core → handler); a channel the player cannot play is an error.
+- Exception: A track with no channel name is assigned to "FM's channel = the track number (clamped at the upper limit)" instead of the error an unknown kind gets.
+- Evidence: No path was found by which the compiler emits a track with no channel.
+- Proposal: The same error as an unknown kind's (needs confirming as the IR's spec: ir.md does not say a track's channel is required).
 
 ### player 9 — The CSM voice's track is found by a scan of the IR [chip]
 
