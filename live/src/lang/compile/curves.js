@@ -169,16 +169,16 @@ const CURVE_DYN_KEYS = new Set([":from", ":to", ":len", ":rate"]);
 // Returns the token (null when there is none), or undefined after a diagnostic.
 export function curveParamToken(node, env, kind, key, head, dynOk, diagnostics, src, trackName) {
   if (!node) return null;
+  const err = (code, msg) => {
+    if (diagnostics) pushDiag(diagnostics, "error", code, msg, src, trackName);
+  };
+  const runtime = () =>
+    err("E_CURVE_PARAM_RUNTIME",
+      `curve param ${key} on ${head} takes ${dynOk ? "one bare slot ($v) or " : ""}a compile-time value, ` +
+      `not ${dynOk ? "an expression with a $" : "a $slot"} — the driver reads ${dynOk ? "one slot as-is" : "no slot here"}`);
   if (node.kind === "atom" && !(env && lookupBound(env, node.value) !== undefined))
-    return node.value;
+    return node.value.startsWith("$") && !dynOk ? runtime() : node.value;
   if (node.kind === "atom" || (node.kind === "list" && node.bracket === "()")) {
-    const err = (code, msg) => {
-      if (diagnostics) pushDiag(diagnostics, "error", code, msg, src, trackName);
-    };
-    const runtime = () =>
-      err("E_CURVE_PARAM_RUNTIME",
-        `curve param ${key} on ${head} takes ${dynOk ? "one bare slot ($v) or " : ""}a compile-time value, ` +
-        `not an expression with a $ — the driver reads ${dynOk ? "one slot as-is" : "no slot here"}`);
     if (exprHasValRef(node)) return runtime();
     const ctx = {
       ...makeEvalCtx(diagnostics ?? [], trackName, src),

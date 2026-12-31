@@ -496,6 +496,12 @@ async function main() {
       expected: ["E_VAL_UNDEFINED", "E_VAL_UNDEFINED", "E_VAL_UNDEFINED", "E_VAL_UNDEFINED"],
     },
     {
+      label: "a $slot on a curve param the driver reads no slot for is the error an expression with one is",
+      src: "(def-val d 3 0..10) (fm1 :tl1 (sin :from 0 :to 5 :len 4 :phase $d) :tl2 (sin :from 0 :to 5 :len 4 :phase (+ $d 1)) " +
+        "c) (fm2 :tl3 (sin :from $d :to 5 :len 4) (macro :tl4 [5 (wait $d) 3]) c)",
+      expected: ["E_CURVE_PARAM_RUNTIME", "E_CURVE_PARAM_RUNTIME", "E_CURVE_PARAM_RUNTIME"],
+    },
+    {
       label: "tap words that disagree on the count, a word a form does not take",
       src: "(fm1 :len 16 (delay 3 :vel+ -1 :semi+ [1 2] :time 16) c (delay :vel+ [-1 -2] :semi+ (linear 0..12 :len 1/2) :time 16) c " +
         "c (echo 2 :pan left) (delay 2 :tl1+ 3 :time 16) c)",

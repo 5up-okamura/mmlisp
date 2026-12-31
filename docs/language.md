@@ -1267,7 +1267,8 @@ host write ends the score's sweep of that slot.
 **Dynamic curve parameters.** A `$name` may feed a curve's `:from`, `:to`,
 `:rate`, or `:len` — a **bare** `$name` only: the driver reads one slot as-is,
 so an expression with a `$` in it (`:to (+ $v 4)`, or a `let` name bound to
-one) is `E_CURVE_PARAM_RUNTIME`. (Compute it into a value of its own instead:
+one), or a `$name` on any other parameter (`:phase $v`), is
+`E_CURVE_PARAM_RUNTIME`. (Compute it into a value of its own instead:
 `(def-val lift 0)`, `:lift (+ $v 4)`, then `:to $lift`.) The slot is read
 **once at note-on** (the note-on sampling
 tier), so the value is constant for that note. `:len` uses the slot's
@@ -1955,7 +1956,8 @@ computed number as the same bare number would read — a note denominator,
 `(* 2 4)` ≡ `8` (§7.4) — and takes a `(ticks …)` / `(frames …)` bridge for an
 absolute count; an integer parameter (`:phase`, `:duty`, `:skew`, `:octaves`,
 `:seed`) rounds it. A curve's `:from`, `:to`, `:len` and `:rate` also take a bare
-`$slot` (§8), but not an expression with a `$` in it (`E_CURVE_PARAM_RUNTIME`).
+`$slot` (§8), but not an expression with a `$` in it, and no other parameter
+takes a slot (`E_CURVE_PARAM_RUNTIME`).
 
 ```lisp
 (fm1 (let [top 40]
@@ -2037,8 +2039,8 @@ Normalization rules:
   A comment is not an element of the form and may sit anywhere inside it.
 - Out-of-range values are clamped with `W_CURVE_PARAM_CLAMPED`.
 - A value that does not read as a number (`:phase x`, `:len 8x`) is ignored,
-  with `W_CURVE_PARAM_INVALID`; an expression with a `$` is
-  `E_CURVE_PARAM_RUNTIME`, and one that yields a curve is `E_EVAL_TYPE`.
+  with `W_CURVE_PARAM_INVALID`; an expression with a `$`, or a `$slot` where
+  the driver reads none, is `E_CURVE_PARAM_RUNTIME`, and one that yields a curve is `E_EVAL_TYPE`.
 - All params are part of the LUT identity; identical curve + params
   combinations share one LUT.
 

@@ -714,11 +714,11 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 
 ### lang-values M3 — A `$slot` on a curve: bare only, on four keys only, and no arithmetic after [driver-load]
 
-- Where: /Users/okamura/Developer/mmlisp/live/src/lang/compile/curves.js:149 (CURVE_DYN_KEYS), :169-173 (E_CURVE_PARAM_RUNTIME);  /Users/okamura/Developer/mmlisp/live/src/lang/mmlisp-eval.js:110-111
+- Where: lang/compile/curves.js (CURVE_DYN_KEYS, curveParamToken: E_CURVE_PARAM_RUNTIME);  lang/mmlisp-eval.js:110-111
 - Rule: A `$` expression goes where a value goes (§7.1.2).
-- Exception: A curve takes one bare `$slot` on :from / :to / :len / :rate. `:to (+ $d 1)` is E_CURVE_PARAM_RUNTIME; `:phase $d` is only W_CURVE_PARAM_INVALID and dropped; `(+ (sin :from 0 :to $d …) 4)` is E_EVAL_NOT_LOWERABLE; a `$` end on a `:tempo` curve is E_TEMPO_INVALID with the generic 'expected (<curve> :from N :to M :len L)'. All on every target.
-- Evidence: language.md:1194-1210 ('the driver reads one slot as-is'). Meets language-open.md 'Macro-curve $slot params stay baked on MMB' (decided). The tempo case and the warning-not-error on `:phase $d` are not covered by that text.
-- Proposal: Keep the bare-slot rule (decided). Fold two edges into it: a `$` on a key that takes none is the same error as an expression with one; the tempo curve says the same.
+- Exception: A curve takes one bare `$slot` on :from / :to / :len / :rate. Anything else with a `$` — an expression, or a slot on another key — is E_CURVE_PARAM_RUNTIME; `(+ (sin :from 0 :to $d …) 4)` is E_EVAL_NOT_LOWERABLE; a `$` on `:tempo` is E_VALUE_COMPILE_TIME. All on every target.
+- Evidence: language.md §8 ('the driver reads one slot as-is'). Meets language-open.md 'Macro-curve $slot params stay baked on MMB' (decided).
+- Proposal: Keep (decided).
 
 ### lang-values M4 — Curve `:duty` and the word `:duty` are two units; curve integer params refuse a fraction as 'not a number' [unclear]
 
