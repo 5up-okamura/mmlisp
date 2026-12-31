@@ -31,7 +31,7 @@
 // ---------------------------------------------------------------------------
 
 import { parse } from "../lang/mmlisp-parser.js";
-import { TARGETS, partsWithWord, configuredTarget, PORT_TARGETS } from "../machine/targets.js";
+import { TARGETS, DEFAULT_TARGET, partsWithWord, configuredTarget, PORT_TARGETS } from "../machine/targets.js";
 import { RHYTHM_KIT } from "../machine/chips/rhythm-rom.js";
 import { noteRangeOf } from "../machine/note-ranges.js";
 import { isList, lineStarts, nodeSpan, pruneUnnamedDefs } from "../lang/score-text.js";
@@ -127,13 +127,16 @@ const NOISY = new Set(["noise", "both"]); // the modes that sound the noise
 const srcKeyOf = (from, k) => (isSplit(k) ? k : from.voiceKey(k));
 const notes = (n) => `${n} note${n === 1 ? "" : "s"}`;
 
-/** The `:target` a score names, or md. */
+/**
+ * The `:target` a score names, or the default target where it names none (a
+ * text that does not parse names none: whoever reads it next says so).
+ */
 export function scoreTargetOf(text) {
   let roots;
-  try { roots = parse(text); } catch { return "md"; }
+  try { roots = parse(text); } catch { return DEFAULT_TARGET; }
   const score = roots.find((n) => isList(n, "def-score"));
   const at = score?.items.findIndex((n) => n.value === ":target") ?? -1;
-  return at >= 0 ? String(score.items[at + 1]?.value ?? "md") : "md";
+  return at >= 0 ? String(score.items[at + 1]?.value ?? DEFAULT_TARGET) : DEFAULT_TARGET;
 }
 
 // ── What the score holds ─────────────────────────────────────────────────
@@ -390,7 +393,8 @@ export function portRows(text, toName, { imports = null, heard = null, options =
 // drum whose name says nothing.
 // `options`: the machine's (targets/*.js `options`, key → on), what it has.
 function planFor(text, toName, imports, heard = null, options = {}) {
-  const from = TARGETS[scoreTargetOf(text)];
+  const fromName = scoreTargetOf(text), from = TARGETS[fromName];
+  if (!from) return { error: `the score's :target ${fromName} is no machine` };
   const to = configuredTarget(toName, options);
   if (!to || !PORT_TARGETS.includes(toName)) return { error: `no conversion onto ${toName}` };
   if (!PORT_TARGETS.includes(from.name)) return { error: `the ${from.system} is not converted at the words' level` };

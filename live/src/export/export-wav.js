@@ -257,7 +257,7 @@ export async function renderWavSamples(player, opts = {}) {
     const { renderGmSamples } = await import("../render/gm-render.js");
     return renderGmSamples(player, { bank: opts.gmBank, reverb: opts.gmReverb, sampleRate, fadeSec, onProgress: opts.onProgress ?? null });
   }
-  const synth = await synthFor(target?.name).create(sampleRate);
+  const synth = await synthFor(target.name).create(sampleRate);
   synth.setLpf(!!opts.lpfOn);
 
   const adpcm = opts.pcm?.adpcm ?? null;

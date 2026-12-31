@@ -1067,14 +1067,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Evidence: Code against its own comment. pcm.md must be read before moving PCM (CLAUDE.md); not the 'Playback in the worklet: not now' ruling, which is about the sequencer.
 - Proposal: Move the md PCM engine and DAC claim into synth-md (`synth.event(msg)` for pcm-ev / pcm-set-bank), PCM8's into synth-x68k the same way, and let the worklet forward a message its synth takes — then the claim is true. A no-change move; confirm against pcm.md and the pcm A/B gate first.
 
-### outputs 15 — An unknown machine falls to the Mega Drive [convenience]
-
-- Where: live/src/synth/synths.js:17 (`?? MegaDriveSynth`);  live/worklet.js:271 (`SYNTHS[name] ? name : "md"`), 93, 177;  live/src/port/score-port.js:128, 131
-- Rule: The default target is machine/targets.js DEFAULT_TARGET; a name that is no machine is an error.
-- Exception: synthFor and the worklet silently play any unregistered name on the md synth with the literal 'md'; scoreTargetOf returns 'md' for a score that does not parse.
-- Evidence: targets.js:100 DEFAULT_TARGET; no doc asks for the fallback.
-- Proposal: Use DEFAULT_TARGET for the score with no :target only; an unregistered synth name posts the worklet's existing 'error' message. (The player's FM-default dispatch is the players' survey's; same shape.)
-
 ### outputs 16 — The scope's lane layout is the Mega Drive's, repeated as numbers in each synth [copy]
 
 - Where: live/src/synth/synth-msx.js:42-43, 60;  synth-pce.js:41;  synth-fc.js:104, 119;  synth-gb.js:43;  synth-pc88.js:48;  scope-pitch.js:57 (`lane = 6`);  comments in machine/chips/vrc6.js:51, mmc5.js:41, sunsoft-5b.js:28, n163.js:46

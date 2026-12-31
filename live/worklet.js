@@ -66,7 +66,7 @@ import { Pcm8Live } from "./src/synth/synth-x68k.js";
 // The machines' synth cores, by target name (src/synth/synths.js). Everything a
 // machine has of its own is its synth's (synth-md.js, the contract): this
 // file names none. SCOPE_MAX sizes the pitch latches.
-import { SYNTHS, SCOPE_MAX } from "./src/synth/synths.js";
+import { SYNTHS, SCOPE_MAX, DEFAULT_TARGET } from "./src/synth/synths.js";
 
 // PCM in the IR preview is THE DRIVER'S ENGINE (docs/driver.md §14.3 — the
 // preview must sound like the driver): the same voice model the 68000
@@ -88,11 +88,11 @@ class YM2612Processor extends AudioWorkletProcessor {
     super(options);
 
     // The machine's synth (its chips + DSP); null until the cores finish
-    // loading. The Mega Drive's at first; set-machine swaps, each kept once
+    // loading. The default target's at first; set-machine swaps, each kept once
     // made. The YM2608's two memories are kept here, for a pc88 synth made
     // after they arrive.
     this._synth = null;
-    this._machine = "md";
+    this._machine = DEFAULT_TARGET;
     this._synths = {};
     this._adpcmRam = null;
     this._rhythmRom = null;
@@ -176,7 +176,7 @@ class YM2612Processor extends AudioWorkletProcessor {
 
     // Signal the main thread once the WASM cores are live — lets it
     // distinguish "context never started" from "synth never initialized".
-    this._setMachine("md").then((ok) => { if (ok) this.port.postMessage({ type: "ready", sampleRate }); });
+    this._setMachine(DEFAULT_TARGET).then((ok) => { if (ok) this.port.postMessage({ type: "ready", sampleRate }); });
 
     this.port.onmessage = (event) => {
       const msg = event.data;
@@ -270,7 +270,12 @@ class YM2612Processor extends AudioWorkletProcessor {
   // scheduled meanwhile would all land in the block the core comes up in.
   // Resolves to whether that synth plays now.
   async _setMachine(name) {
-    const key = SYNTHS[name] ? name : "md";
+    // (A name that is no machine's is said, and the synth playing stays.)
+    if (!SYNTHS[name]) {
+      this.port.postMessage({ type: "error", message: `no synth for :target ${name}` });
+      return false;
+    }
+    const key = name;
     this._machine = key;
     if (!this._synths[key]) {
       this._synth = null;
