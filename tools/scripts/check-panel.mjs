@@ -425,6 +425,37 @@ scene("MASTER let go follows the score's next write; the score's own ran on unde
   }
 }
 
+// Whether a note keys is its channel's fader and the song's master (0 keys
+// nothing, language.md §6) — the panel's where it holds them, an operator's
+// too. A half note is 1 s: each hold is made well ahead of the note it is for.
+for (const [track, on] of [["fm1", 0xf0], ["fm3-1", 0x12]]) {
+  const keyed = (r) => r.reg(0x28) === on;
+  scene(`${track}: the panel's MASTER over the score's 0 keys the note, its 0 keys nothing`,
+    `(${track} :tempo 120 :len 2 :master 0 c c :master 20 c c)`,
+    (r) => {
+      r.to(0.3);
+      assert.equal(keyed(r), false, "the score's master 0");
+      r.player.hold(word("MASTER"), 20);
+      r.to(1.3);
+      assert.equal(keyed(r), true, "the panel's 20 over it");
+      r.player.hold(word("MASTER"), 0);
+      r.to(2.3);
+      assert.equal(keyed(r), false, "the panel's 0 over the score's 20");
+    });
+}
+scene("the panel's :vol 0 on a strip keys nothing, raised again it keys",
+  `(fm1 :tempo 120 :len 2 c c c c)`,
+  (r) => {
+    r.to(0.3);
+    assert.equal(r.reg(0x28), 0xf0, "the score's");
+    r.player.hold(vol("fm1", [0]), 0);
+    r.to(1.3);
+    assert.equal(r.reg(0x28), 0x00, "the panel's 0");
+    r.player.hold(vol("fm1", [0]), 20);
+    r.to(2.3);
+    assert.equal(r.reg(0x28), 0xf0, "the panel's 20");
+  });
+
 // A value slot the score sweeps: the panel reads it moving (it read the
 // slot as it was before the sweep, the sweep living in a formula), and a
 // hold takes it from the sweep.

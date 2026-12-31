@@ -778,9 +778,7 @@ export class DrvPlayer {
     const regs = this._fm[ch];
     const port = ch >= 3 ? 1 : 0;
     const chKey = (port << 2) | (ch % 3);
-    // vol/master 0 = hard mute: skip key-on entirely (language.md §6). The
-    // score's fader decides, not a :vol macro's level: a macro's 0 attenuates.
-    if (regs.volBase === 0 || this._master === 0) return;
+    if (this._fmMuted(ch)) return;
     // CSM keys CH3 from Timer A's overflow; held on through $28 the operators
     // would see no edge and every retrigger would be lost: the note writes no
     // key, and is keyed "csm": sounding (its macros run while it does) with
@@ -889,8 +887,17 @@ export class DrvPlayer {
     return mc < 10 ? mc : mc < 14 ? 16 + (mc - 10) : 20 + (mc - 14);
   }
 
+  // Whether an FM channel's notes key nothing: its fader or the song's master
+  // at 0 (language.md §6). The score's values, not a macro's level — a macro's
+  // 0 attenuates. An fm3 operator's channel is CH3: the group fader.
+  _fmMuted(ch) {
+    return this._fm[ch].volBase === 0 || this._masterSong === 0;
+  }
   _fm3KeyOp(op, on) {
     const bit = 0x10 << (op - 1); // OP1=0x10 … OP4=0x80 ($28 slot bits)
+    if (on && this._fmMuted(2)) return;
+    // As a channel's (_keyOff): an operator not keyed has no key to lift.
+    if (!on && !(this._fm3OpMask & bit) && !(this._reg27 & 0x80)) return;
     // An operator keyed that was not, under CH3's :lfo-sync (not under CSM,
     // whose $28 holds no operator).
     if (on && !(this._fm3OpMask & bit) && this._fm[2].lfoSync && !(this._reg27 & 0x80)) this._lfoReset();

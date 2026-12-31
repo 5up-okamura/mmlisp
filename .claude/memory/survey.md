@@ -626,21 +626,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Measured (batch 10): the two predicates are different facts, not two tests of one — `_psgSounding` is 'the last attenuation written is not silence', `_psgKeyed` 'the note is still keyed'. The master recomposes sounding lanes (as the driver re-applies it), `:vol` asks both, VOICE_KINDS.psg.level keyed alone. One rule changes a releasing lane's and a level-silenced lane's answer to a master move: which is the rule needs the driver's behaviour held beside it.
 
 
-### player 25 — _fmNoteSilent does not look at the panel's MASTER [unclear]
-
-- Where: live/src/player/ir-player.js:3276-3280
-- Rule: Where a level is composed, the panel's hand rides on top of the score's value (`_handMaster() ?? _masterVol`, `_lvVol`). A note whose vol or master is 0 is not keyed on.
-- Exception: The test of whether to key on looks only at the score's `_masterVol` and `L.vol`. Even if the panel has raised MASTER or the strip, no key-on happens if the score's is 0. The reverse holds too. `regs` is unused.
-- Evidence: Lines 1919 and 2979 use `_handMaster() ??`, and lines 3278-3279 do not. Whether check:panel has this case was not looked at.
-- Proposal: Decide whether it is intent or an omission. To match the rule, replace with `_lvVol(L)` and `_handMaster() ?? _masterVol` (a change of behavior; confirm together with the same test on the DrvPlayer side).
-
-### player 27 — An FM3 operator note at master 0: the preview keys nothing, the driver keys [unclear]
-
-- Where: live/src/player/ir-player.js (`keys = !_fmNoteSilent(ch, when)`, an operator note's too);  live/src/driver/drv-player.js (the note-on's `fm3op` branch: `_fm3KeyOp(fm3op, true)` with no test; `_keyOn` alone holds the hard mute);  drv/68k/mmlispseq.c note_on
-- Rule: A note at vol or master 0 keys nothing (language.md §6).
-- Exception: An operator track's note in the driver is keyed whatever the fader. Found 2026-12-31 by a scaled `:master` macro that ends its note at 0: `(fm3-1 :len 4 :m 60 :master 20 c (macro :master (* (linear :from 31 :to 4 :len 8f) $m)) c :m 64 c)` — the third note keys in the driver ($28 = 0x12 at frame 60) and not in the preview. The preview there also reads the master the note before left (0), not the song's the note-on puts back.
-- Proposal: One test for every FM note, the operator's too, read after the note-on has put the song's words back; decided with player 25.
-
 ## driver
 
 **Model.** The area has a real model, in three pieces. (1) mmb.js is the single table of the wire (opcodes, target ids and widths, curve ids, the integer sweep arithmetic) that the writer, drv-player and the C all read. (2) The exporter is a linear walk of each track's IR that tracks the driver's sticky state (VEL, GATE, macro binds) and writes only what changed, followed by pure encode transforms that must leave the register trace alone (voice coalescing, VOICE_SET hoist and elision, CALL/RET dedup), each with an A/B switch and a gate. (3) PCM has one model for every consumer (pcm-voices.js for the sequencer side, pcm-model.js for the engine). Where the model stops: the driver's capacity limits are not one table (some are checked at compile, some at export, some nowhere); and encodeMmb is one 1,300-line closure that also plans the sample bank, which is why the preview runs a whole encode to get a bank.

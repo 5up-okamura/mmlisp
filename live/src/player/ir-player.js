@@ -3044,8 +3044,9 @@ export class IRPlayer {
   // what a :keyon retrigger is.
   // Velocity, vol and master compose into the carriers' TL from each
   // operator's voiced TL (vel 15 / vol 31 / master 31 the voiced level);
-  // vol or master 0 keys nothing (TL 127 is not silent at sustain), vel
-  // never mutes — it floors at its lowest ladder step.
+  // the channel's fader or the song's master at 0 keys nothing
+  // (_fmNoteSilent; TL 127 is not silent at sustain), vel never mutes — it
+  // floors at its lowest ladder step.
   _fmNoteKey(ev, when, ch, fm3Op, n) {
     const { ti, gate } = n;
     const isFm3OpNote = fm3Op > 0;
@@ -3059,7 +3060,7 @@ export class IRPlayer {
     // An encoder that reads whether a write is inside a note (the OPLL's)
     // hears of the key-on before the note's pitch and voice macros go out,
     // which are sent ahead of it (chips/ym2413.js).
-    if (!isFm3OpNote && !ev.args?.legato && !this._csmKeysCh3(ch) && !this._fmNoteSilent(ch, when))
+    if (!isFm3OpNote && !ev.args?.legato && !this._csmKeysCh3(ch) && !this._fmNoteSilent(ch))
       this._writes(this._fmEnc.noteOn?.(ch, when) ?? [], when);
 
     // The pitch it sounds from, written once (the driver's onset_pitch).
@@ -3075,7 +3076,7 @@ export class IRPlayer {
     // instead where it is still keyed — the previous note may have left its
     // key-off to this one (a muted track's note does as much, _playNote's
     // _silence) — as the driver's note-on keys off only a keyed channel.
-    const keys = !this._fmNoteSilent(ch, when);
+    const keys = !this._fmNoteSilent(ch);
     if (!keys && !isFm3OpNote && !this._csmKeysCh3(ch) && this._fmKeyMask[ch]) this._fmKey(ch, 0, when);
     // What closing the note is on its voice (_closeNote): at its gate's end,
     // a rest, the track's end, the host's key-off — and at the track's next
@@ -3105,7 +3106,7 @@ export class IRPlayer {
       if (how.host) return void this._fm3KeysOff(opBit, t);
       this._fm3Edge(opBit, t, this._eventFrame(t), 0, ti, false, null);
     };
-    if (!keys) return { close };
+    if (!keys) return { close, silent: true };
     let keyMask = this.getOpMask(ch);
     if (ev.args?.opMask !== undefined) {
       const eventMask = Number(ev.args?.opMask);
@@ -3239,12 +3240,14 @@ export class IRPlayer {
     return { close, retrigger };
   }
 
-  // Whether a note at `when` keys nothing: its channel's vol or the master
-  // at 0 (a vol is volume, so 0 mutes; vel never does).
-  _fmNoteSilent(ch, when) {
-    const regs = this._chRegs[ch];
-    return Math.round(this._lv(`fm:${ch}`).vol) === 0
-      || (this._masterVol ?? VOL_UNITY) === 0;
+  // Whether an FM channel's notes key nothing: its fader or the song's master
+  // at 0 (language.md §6; vel never mutes). The score's values, or the
+  // panel's over them, not a macro's level — a macro's 0 attenuates. An fm3
+  // operator's channel is CH3: the group fader. (The driver's fm_muted.)
+  _fmNoteSilent(ch) {
+    const L = this._lv(`fm:${ch}`);
+    const master = this._handMaster() ?? this._songMoved?.get("MASTER")?.song ?? this._masterVol ?? VOL_UNITY;
+    return Math.round(L.hand ? L.hand.v : L.vol) === 0 || master === 0;
   }
 
   // The ROM rhythm's encoder (hit, level, dump; chips/ym2608.js): the FM

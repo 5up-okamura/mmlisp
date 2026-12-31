@@ -637,8 +637,17 @@ static void lfo_reset(MMLSeq *s) {
   ym(s, 0, 0x22, 0x00);
   ym(s, 0, 0x22, (uint8_t)(0x08 | ((s->lfo_rate - 1) & 7)));
 }
+/* Whether an FM channel's notes key nothing: its fader or the song's master at
+ * 0 (language.md §6). The score's values, not a macro's level — a macro's 0
+ * attenuates. An fm3 operator's channel is CH3: the group fader. */
+static int fm_muted(const MMLSeq *s, int ch) {
+  return s->fm[ch].vol_base == 0 || s->master_song == 0;
+}
 static void fm3_key_op(MMLSeq *s, int op, int on) {
   uint8_t bit = (uint8_t)(0x10 << (op - 1)); /* OP1=0x10 .. OP4=0x80 */
+  if (on && fm_muted(s, 2)) return;
+  /* As a channel's (key_off): an operator not keyed has no key to lift. */
+  if (!on && !(s->fm3_op_mask & bit) && !(s->reg27 & 0x80)) return;
   /* An operator keyed that was not, under CH3's :lfo-sync (not under CSM,
    * whose $28 holds no operator). */
   if (on && !(s->fm3_op_mask & bit) && s->fm[2].lfo_sync && !(s->reg27 & 0x80)) lfo_reset(s);
@@ -676,9 +685,7 @@ static void key_on(MMLSeq *s, int ch) {
   MMLFmCh *c = &s->fm[ch];
   uint8_t port = ch >= 3 ? 1 : 0;
   uint8_t chkey = (uint8_t)((port << 2) | mod3(ch));
-  /* Hard mute skips key-on — on the score's fader, not a :vol macro's level:
-   * a macro's 0 attenuates (language.md §6). */
-  if (c->vol_base == 0 || s->master == 0) return;
+  if (fm_muted(s, ch)) return;
   /* CSM keys CH3 from Timer A's overflow, a key-on that lasts one sample and
    * falls back to $28. Held on through $28, the operators would see no edge
    * and every retrigger would be lost — so the note writes no key, and is

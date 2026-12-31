@@ -44,6 +44,8 @@ const WORDS = {
 };
 const FORMS = {
   set: (w, a, b) => `:${w} ${a} c c :${w} ${b} c c c c`,
+  // the word at its bottom: a fader's 0 keys nothing, a macro's 0 attenuates
+  zero: (w, a) => `:${w} 0 c c (macro :${w} [${a} 0]) c c (macro none) :${w} ${a} c c`,
   add: (w, a) => `:${w} ${a} c c :${w}+ 3 c c :${w}+ -2 c c`,
   mul: (w, a) => `:${w} ${a} c c :${w}* 0.5 c c :${w}* 1.5 c c`,
   slot: (w, a) => `:${w} ${a} c c :${w} $m c :m 7 c c c`,

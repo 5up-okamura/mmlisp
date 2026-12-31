@@ -877,9 +877,11 @@ TL 0.75, the SN76489's attenuator 2):
 
 Rules:
 
-- **vol = 0 or master = 0 is a hard mute:** FM skips key-on (and forces
-  carrier TL 127 if already sounding); PSG writes max attenuation 15. The
-  v = 0 table entries are never used.
+- **vol = 0 or master = 0 is a hard mute:** an FM note skips its key-on
+  (`fm_muted`: the channel's `vol_base` or `master_song` at 0 — the score's
+  values, an fm3 operator's channel being CH3, §13.4); PSG writes max
+  attenuation 15. A sounding FM note composes with the table's v = 0 entry
+  (about −62 dB), as a macro's 0 does.
 - Velocity never mutes (vel 0 = −30 dB floor); silence is a rest.
 - Carrier ops per algorithm come from the `fmCarrierOpsForAlg` table
   (alg 0–3 → op4; 4 → op2,4; 5–6 → op2,3,4; 7 → all).
@@ -966,10 +968,10 @@ is bound, whose first sample lands in the same frame and is taken instead — a
 scaled macro's at its slot's depth (an additive macro keeps the live level; a
 leading hold takes the fader). So a macro that ended its note on a 0 step does not carry into the
 next note. **The hard mute reads the fader**: FM skips key-on on `vol_base == 0`
-(or master 0), never on a macro's level — a macro's 0 attenuates like any other
-value (vol_tl4, about −62 dB), which is what lets a `:vol [0 8 16 …]` fade a
+(or `master_song == 0`), never on a macro's level — a `:vol` or `:master` macro's
+0 attenuates like any other value (vol_tl4, about −62 dB), which is what lets a `:vol [0 8 16 …]` fade a
 keyed note in. A relative write, a sweep "from the current value" and a host
-fade read the fader. Gates: `m4-vol-macro-carry`, `m4-level-macros`.
+fade read the fader. Gates: `m4-vol-macro-carry`, `m4-level-macros`, `m4-fm-mute`.
 
 ## 8. Pitch Tables
 
@@ -1661,7 +1663,9 @@ algorithm is not consulted: on alg 7 — four independent voices, the reason the
 mode exists — this is its volume, and on a modulator it is its modulation
 depth, which is a level too. `vol 0` therefore attenuates that operator to
 silence rather than muting its key, which is what "no modulation" means for a
-modulator. Gate: `m4-fm3op-level`.
+modulator. The key's mute is the channel's (§7.2): the group fader or the
+song's master at 0, and no operator's note keys. An operator not keyed writes
+no key-off. Gates: `m4-fm3op-level`, `m4-fm-mute`.
 
 ## 14. PCM
 

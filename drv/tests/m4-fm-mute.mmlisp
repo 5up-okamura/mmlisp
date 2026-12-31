@@ -1,0 +1,24 @@
+; M4 gate: what keys an FM note (driver.md §7, §13.4). A note keys nothing
+; where its channel's fader or the song's master is 0 — the score's values,
+; never a macro's level, whose 0 attenuates — and an fm3-N operator's channel
+; is CH3: the group fader the note-less (fm3 …) track writes.
+;
+; fm1 walks the master: the song's 0 keys nothing (a :keyon retrigger's
+; neither), a :master macro that ends its note on 0 leaves the next note its
+; key. fm2 plays on under it, its own fader to 0 and back. The operators take
+; the same master on fm3-1, the group fader's 0 on fm3-2 (its own :vol 0 on
+; its last note is its level's bottom: keyed), and an operator not keyed writes
+; no key-off.
+(def-fm kit :alg 7 :fb 0
+  :ar1 31 :dr1 4 :sr1 0 :rr1 6 :sl1 1 :tl1 20 :ks1 0 :ml1 1 :dt1 0
+  :ar2 31 :dr2 4 :sr2 0 :rr2 6 :sl2 1 :tl2 20 :ks2 0 :ml2 2 :dt2 0
+  :ar3 31 :dr3 4 :sr3 0 :rr3 6 :sl3 1 :tl3 20 :ks3 0 :ml3 4 :dt3 0
+  :ar4 31 :dr4 4 :sr4 0 :rr4 6 :sl4 1 :tl4 20 :ks4 0 :ml4 8 :dt4 0)
+(fm1 :tempo 120 kit :oct 4 :len 4
+  :master 0 c (macro :keyon [1 0 1 0] :step 16) c (macro none)
+  :master 24 (macro :master [31 16 0]) c c (macro none) c
+  :master 0 c :master 31 c)
+(fm2 kit :oct 3 :len 4 c c :vol 0 c c :vol 24 c c c)
+(fm3 kit :len 4 _ _ _ :vol 0 _ :vol 28 _ _ _)
+(fm3-1 :oct 5 :len 4 c c c c c c c)
+(fm3-2 :oct 4 :len 4 e (macro :keyon [1 0 1 0] :step 16) e (macro none) e e e e :vol 0 e)

@@ -755,13 +755,16 @@ own level and all four compose (§15).
   rest).
 - **`:vol` / `:master` 0–31** — mixer-faders with unity (0 dB) at the top:
   `31` = full, lower cuts. **`0` is a hard mute** (FM skips key-on, PSG goes
-  to max attenuation). Their offsets add.
+  to max attenuation). Their offsets add. An `fm3-N` operator's note skips
+  its key-on at the group fader's `0` (the `fm3` track's `:vol`) or the
+  master's; its own `:vol 0` is its level's bottom (§15).
 - **A `:vol` macro moves only its own note's level**: the
   fader stays where the score set it, and the next note starts from it (or
   from its own macro's first sample). So a gate pattern that ends a note on a
   `0` step does not silence the next one, and a macro's `0` is a very low level
   (about −62 dB on FM), not a mute — `:vol [0 8 16 24 31]` fades a note in.
-  The hard mute is the fader's.
+  The hard mute is the fader's. A `:master` macro's `0` is the same: the
+  mute is the song's `:master`, the value a write or a sweep left.
 
 **Velocity sensitivity — `:vel1`–`:vel4`.** How much of a note's velocity
 reaches each operator, `0`–`15`: `15` is the whole `:vel` offset, `0` none of

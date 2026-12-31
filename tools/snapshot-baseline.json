@@ -1119,6 +1119,22 @@
   "vgm": "efe1715569a51f52",
   "mid": "4eed83109f439951"
  },
+ "drv/tests/m4-fm-mute.mmlisp": {
+  "diagnostics": "e3b0c44298fc1c14",
+  "ir": "cd590b9441de7593",
+  "regs": "d7dc8aed084b17a5",
+  "mmb": "1ffa4ff4b56d288c",
+  "vgm": "99a9a1d769b7784d",
+  "mid": "3617628fa4741c16"
+ },
+ "drv/tests/m4-fm-mute.mmlisp @pal": {
+  "diagnostics": "e3b0c44298fc1c14",
+  "ir": "6c90525297cca835",
+  "regs": "d7dc8aed084b17a5",
+  "mmb": "f2f368be21e7b954",
+  "vgm": "99a9a1d769b7784d",
+  "mid": "a1ad0081f3519176"
+ },
  "drv/tests/m4-fm3-voice-track.mmlisp": {
   "diagnostics": "e3b0c44298fc1c14",
   "ir": "c187b452450c1e0c",

@@ -427,12 +427,15 @@ export const levelMethods = {
     if (!(v.audible ?? this._isTrackAudible(ti))) return void this._silence(v.silence ?? v.level, when);
     const gate = this._gateOf(ti) ?? this._noteGate(ev, when);
     const retrigs = this._retrigsOf(ti);
-    let keyed = false;
+    // (A note that keyed nothing writes no level: the driver ends a level
+    // macro where its channel is not keyed; a pitch or timbre one runs on.)
+    let keyed = false, silent = false;
     const live = () => keyed;
+    const sounds = () => keyed && !silent;
     if (v.level) {
       this._lvNoteOn(v.level, this._noteVel(ev));
       this._envRetrigs = retrigs; // (its level's envelopes start over at each)
-      this._lvMacros(v.level, v.levelArgs ?? ev.args ?? {}, when, gate.macroGate, live);
+      this._lvMacros(v.level, v.levelArgs ?? ev.args ?? {}, when, gate.macroGate, sounds);
       this._envRetrigs = null;
     }
     let onset = null;
@@ -445,6 +448,7 @@ export const levelMethods = {
     const n = { ti, gate, retrigs, pitchMoved: () => this._pt(v.pitch).now !== onset };
     const r = v.key?.(n) ?? {};
     keyed = true;
+    silent = !!r.silent;
     this._songMacros(ev, n, when);
     this._wordMacros(ev, n, when);
     if (r.close) this._noteCloses(ti, r.close);
