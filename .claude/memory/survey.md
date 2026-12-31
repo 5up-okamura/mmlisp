@@ -866,7 +866,7 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 
 ## driver
 
-**Model.** The area has a real model, in three pieces. (1) mmb.js is the single table of the wire (opcodes, target ids and widths, curve ids, the integer sweep arithmetic) that the writer, drv-player and the C all read. (2) The exporter is a linear walk of each track's IR that tracks the driver's sticky state (VEL, GATE, macro binds) and writes only what changed, followed by pure encode transforms that must leave the register trace alone (voice coalescing, VOICE_SET hoist and elision, CALL/RET dedup), each with an A/B switch and a gate. (3) PCM has one model for every consumer (pcm-voices.js for the sequencer side, pcm-model.js for the engine). Where the model stops: the linear walk has no general rule for control-flow joins (three mechanisms, and forward jumps are not covered); the driver's capacity limits are not one table (some are checked at compile, some at export, some nowhere); and encodeMmb is one 1,300-line closure that also plans the sample bank, which is why the preview runs a whole encode to get a bank.
+**Model.** The area has a real model, in three pieces. (1) mmb.js is the single table of the wire (opcodes, target ids and widths, curve ids, the integer sweep arithmetic) that the writer, drv-player and the C all read. (2) The exporter is a linear walk of each track's IR that tracks the driver's sticky state (VEL, GATE, macro binds) and writes only what changed, followed by pure encode transforms that must leave the register trace alone (voice coalescing, VOICE_SET hoist and elision, CALL/RET dedup), each with an A/B switch and a gate. (3) PCM has one model for every consumer (pcm-voices.js for the sequencer side, pcm-model.js for the engine). Where the model stops: the driver's capacity limits are not one table (some are checked at compile, some at export, some nowhere); and encodeMmb is one 1,300-line closure that also plans the sample bank, which is why the preview runs a whole encode to get a bank.
 
 **Not read.** Read in full: export-mmb.js, mmb.js, mmb-voices.js, mmb-dedup.js, slot-builder.js, pcm-voices.js, pcm-model.js, pcm-banked-model.js, engine-images.js, docs/mmb.md, and the memory files driver-decisions.md, pcm.md, language-open.md and live-app.md (its 'Decided against', 'Left as they are' and survey sections).
 
@@ -882,22 +882,6 @@ Not tested:
 Two findings (W_SWEEP_SLOTS, E_DEFVAL_COUNT) sit in lang/ and are reported here only as the place a driver limit is checked; lang/voice-hoist.js (the compile-time voice move, ruled in driver-decisions.md) was not surveyed.
 
 Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
-
-### driver 1 — Sticky state is not reconciled across a forward (go) [unbuilt]
-
-- Where: live/src/driver/export-mmb.js:1069-1143 (MARKER / JUMP), docs/opcodes.md §4.1
-- Rule: Whatever path reaches a label, the notes after it play with the gate and macros the IR gives them (the preview does).
-- Exception: Only a backward JUMP restores GATE and macro binds (from the marker's snapshot). A forward JUMP has no snapshot, so the encoder's state at the label is that of the skipped code. PARAM_SET GATE and MACRO_SET land in the dead span and never run.
-- Evidence: Confirmed by running it. `(fm1 :len 4 :gate-ratio 0.5 c (go end) :gate-ratio 1 d #end e f)` on DrvPlayer keys e off after 15 frames; the IR and the same score without the dead span give 30. `(fm1 c (go end) (macro :vol […]) d #end e f)` puts MACRO_SET at stream offset 6, the JUMP lands at 0x0b, so e and f have no macro on the driver while their IR NOTE_ONs carry `vol`. Forward go is ruled the language's (language-open.md, Flow); m4-flow-go.mmlisp has no state change across its forward go.
-- Proposal: Build the missing half as one join rule for every jump target, forward or back: the state arriving at a label is the jumper's, pinned where the paths disagree (the LOOP_END/break join at :1030-1046 already does this). Behaviour change on the driver only; add a state change to m4-flow-go.
-
-### driver 2 — Three mechanisms for one rule at a loop edge; VEL's is historical [history]
-
-- Where: live/src/driver/export-mmb.js:826-855 (silentState / assertSilent), :1008-1011, :1075-1099, :1104-1133
-- Rule: At a control-flow join the encoder brings the stream's sticky state to what the body assumes.
-- Exception: GATE and macro binds are restored by snapshot; VEL is instead invalidated (velState = null) at every jump target and LOOP_BEGIN, costing a 3-byte PARAM_SET VEL at each loop body's first note (`(fm1 #a c d (go a 3) e)` gives `40 03 60 06 78 …`). The JUMP case also writes assertSilent's body out a second time inline (:1109-1132), and syncMacros (:857-878) a third.
-- Evidence: The MARKER comment says so itself (:1081-1089): the driver once recomposed TL on PARAM_SET VEL, 'the stream's VEL is now only stored until the next note-on (driver.md §7.1), and the exclusion stays'. driver.md §7.1 confirms PARAM_SET VEL 'stores it and writes nothing'. The comment at :826-829 ('VEL is not — it recomposes carrier TL at once') is stale.
-- Proposal: Fold VEL into silentState so one function (assertSilent) serves JUMP, LOOP_END and the break join. The register trace is unchanged, the stream loses the per-loop VEL re-assert and dedups better. opcodes.md §4.1 and the m3-loop-vel-hold gate need the same pass.
 
 ### driver 8 — The two-sweeps limit is said by the compiler, on every target [history]
 
@@ -1026,14 +1010,6 @@ Scratch scripts are in /private/tmp/mmb-survey; nothing in the repo was changed.
 - Exception: The rate track's rests are TIEs; a gate that is an exact eighth is sticky state and any other rides the note; a macro value of −32768 / −128 is moved one step off the hold sentinel; a slot-fed macro param is baked; a count over 255 is refused.
 - Evidence: In order: driver.md §9 (a REST would key CH3 off under the formant track — the chip's shared channel); opcodes.md §4 (NOTE_ON stays a two-field read, bytes only where a value changes); mmb.md §15 with gate m4-macro-floor; the last three are rulings in language-open.md ('said at export', 'Macro-curve $slot params stay baked on MMB', 'A count past 255 is the MMB export's error') — already decided, not re-proposed.
 - Proposal: Keep all five.
-
-### driver 27 — Docs and comments that no longer say what the code does [history]
-
-- Where: docs/mmb.md §11 ('28 operator params + ALG/FB'), docs/driver.md §10 (same), §13 ('Dynamic (val-slot) :from/:to/:rate/:len are dropped with a warning');  live/src/driver/export-mmb.js:826-829, :1665, :130 in mmb-voices.js ('Only FM channels 0..5 carry voices')
-- Rule: The docs describe the present (CLAUDE.md).
-- Exception: The coalescing rule needs 36 operator params + ALG/FB = 38 (mmb-voices.js:18-27). Slot-fed macro params are baked to the slot's init, not dropped (export-mmb.js:527-548). The :826 comment contradicts driver.md §7.1; :1665 is a SAMPLE_BANK heading left above buildMacroTable; planVoices has no channel test.
-- Evidence: The cited lines against each other.
-- Proposal: Rewrite the five passages in place; no code change.
 
 ### driver 28 — A note-on before its macros' first step: five special cases, and base/live written per channel kind [copy]
 

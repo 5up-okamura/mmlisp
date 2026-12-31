@@ -153,27 +153,29 @@ Defaults at track start are vel = 15 and gate = 8 — no attenuation, full lengt
 — matching the compiler's defaults, so the exporter emits an initial PARAM_SET
 only for a non-default value.
 
-### 4.1 Sticky state across a backward JUMP
+### 4.1 Sticky state where control flow meets
 
 The encoder emits sticky params (VEL, GATE, macro binds) change-only against a
-**linear** walk of the track, but a backward JUMP re-enters the body with the
-state the *tail* left. Something has to reconcile the two, and which mechanism
-is used is not a free choice:
+**linear** walk of the track, and the IR's notes carry the state of that walk;
+the driver arrives at a point with the state of the path it took. All three
+are silent state — nothing reaches a register until the next note (a stream
+`PARAM_SET VEL` is stored for it, driver.md §7.1) — so the encoder writes them
+at the boundary itself, under one rule:
 
-- **GATE and macro binds are restored at the JUMP**, from a snapshot taken at
-  the target label's offset. They are silent state — nothing reaches a
-  register until the next note — so re-establishing them at the loop boundary
-  cannot disturb anything.
-- **VEL is the encoder's.** A label that is a backward-JUMP target
-  **invalidates the encoder's VEL tracking**, so the body re-asserts its own
-  velocity at the note that needs it and depends on nothing established before
-  the label. (The driver stores a `PARAM_SET VEL` and the next note-on composes
-  it, driver.md §7.1.)
+- **Back** (a counted loop's `LOOP_END`, a `JUMP` to a label behind it): the
+  body was written from the state at its head, so the stream returns to that
+  state before it goes back, and every pass replays the first.
+- **Ahead** (a `LOOP_BREAK` past its loop's end, a `JUMP` to a label further
+  on): each arrives with the state it left with. What one of them holds
+  otherwise than the walk is written just past the join, as the walk has it,
+  so the notes after it play as the IR gives them whichever way they were
+  reached.
 
-Gate: `m3-loop-vel-hold` (label at the top, quiet `:vel`, rests at the loop head
-so a wrong level would last — all three are needed to catch it). `ir-player`
-carries vel on every NOTE_ON and cannot show the difference, so the gate is the
-only thing that watches this rule.
+Only what differs is written. Gates: `m3-loop-vel-hold` (label at the top,
+quiet `:vel`, rests at the loop head so a wrong level would last),
+`m4-loop-break-state` and `m4-flow-go` (a gate, a velocity and a macro changed
+in the span a forward `go` skips). `ir-player` carries vel on every NOTE_ON and
+cannot show the difference, so the gates are what watch this rule.
 
 ## 5. Control Flow and Note Opcodes
 

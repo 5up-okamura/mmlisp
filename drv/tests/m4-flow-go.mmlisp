@@ -2,7 +2,11 @@
 ; ahead leaves out what it passes; the first go back onto what has played is
 ; the loop, whatever was jumped over on the way; a counted loop and its
 ; (break) inside an endless one; what is written past the loop never plays.
+; The notes past a label play with the state the score has there — a gate, a
+; velocity, a macro changed in the span a go ahead skips (opcodes.md §4.1).
 (fm1 :tempo 150 :len 8 c (go b) d d #a e #b g (go a) > c c)
 (fm2 :len 8 :oct 3 c #top (x 3 e (break) g) > c < (go top))
 (fm3 :len 8 :oct 5 #a c #b d (go b) e (go a))
 (sqr1 :len 8 c (go end) e g #end > c)
+(fm4 :len 8 :gate-ratio 0.5 :vel 9 c (go end) :gate-ratio 1 :vel 15 (macro :vol [31 24 16]) d #end e f)
+(sqr2 :len 8 (macro :vol [31 20 10]) c (go end) (macro none) :vel 9 d #end e f)

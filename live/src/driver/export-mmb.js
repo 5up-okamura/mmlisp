@@ -847,19 +847,14 @@ export function encodeMmb(ir, opts = {}) {
     let gateState = 8; // sticky GATE in eighths of dur
     const activeMacros = new Map(); // sticky active macro per target id (driver.md §13.1)
     const markerOffsets = new Map(); // marker string id → stream offset
-    const markerState = new Map(); // marker id → sticky {gate,macros} snapshot
+    const markerState = new Map(); // marker id → the sticky state entering it
+    const jumpsAhead = new Map(); // marker id → the sticky state of each jump to it from before it
     const jumpFixups = []; // { at, to } forward-marker patches
     const breakFixups = new Map(); // loop id → [patch offsets]
     // Counted loops are control flow the linear pass must account for: pass 2+
     // enters the body carrying the TAIL's sticky state, and a (break) exits with
     // the state at the break, not the tail's. loop id → { entry, breaks }.
     const loopState = new Map();
-    // Markers this track jumps back to. Known before the linear pass because a
-    // loop target has to invalidate the sticky VEL tracking when it is emitted
-    // — see the MARKER case.
-    const jumpTargets = new Set(
-      (track.events ?? []).filter((e) => e.cmd === "JUMP").map((e) => e.args?.to),
-    );
 
     // A rest's opcode. The fm3-csm-rate track shares CH3 with the formant
     // track and plays no note of its own: its time passes as TIE, which only
@@ -904,15 +899,11 @@ export function encodeMmb(ir, opts = {}) {
       nextTimed[i] = next;
       if (TIMED.has(events[i].cmd)) next = events[i].tick;
     }
-    // Silent sticky state (GATE, macro binds): nothing reaches a register until
-    // the next note, so it can be re-asserted at a loop edge without disturbing
-    // a note still sounding. VEL is not — it recomposes carrier TL at once
-    // (driver.md §7.1) — so loop edges invalidate its tracking instead.
-    const silentState = () => ({ gateState, activeMacros: new Map(activeMacros) });
-    const sameSilent = (x, y) =>
-      x.gateState === y.gateState &&
-      x.activeMacros.size === y.activeMacros.size &&
-      [...x.activeMacros].every(([t, id]) => y.activeMacros.get(t) === id);
+    // The sticky state (VEL, GATE, macro binds) is silent: nothing of it
+    // reaches a register until the next note (a stream PARAM_SET VEL is stored
+    // for it, driver.md §7.1), so it can be written at a loop edge or a label
+    // without disturbing a note still sounding.
+    const silentState = () => ({ velState, gateState, activeMacros: new Map(activeMacros) });
     // Emit whatever brings the stream's silent state to `snap` (only what drifted).
     const assertSilent = (snap) => {
       for (const target of [...activeMacros.keys()]) {
@@ -933,6 +924,29 @@ export function encodeMmb(ir, opts = {}) {
         emitParamState(TARGET_ID.GATE, snap.gateState);
         gateState = snap.gateState;
       }
+      if (velState !== snap.velState) {
+        emitParamState(TARGET_ID.VEL, snap.velState);
+        velState = snap.velState;
+      }
+    };
+    // The one rule where control flow meets. The walk is linear, and the IR's
+    // notes carry the state of the walk; the driver arrives with the state of
+    // the path it took.
+    //   back (a loop's end, a jump to a label behind): the body was written
+    //     from the state at its head, so the stream returns to it first —
+    //     assertSilent(head) — and every pass replays the first.
+    //   ahead (a break past its loop's end, a jump to a label further on):
+    //     each arrives with the state it left with. What one holds otherwise
+    //     than the walk is written at the join, as the walk has it.
+    const joinSilent = (arrivals) => {
+      const targets = new Set([...activeMacros.keys(), ...arrivals.flatMap((b) => [...b.activeMacros.keys()])]);
+      for (const t of targets) {
+        if (arrivals.every((b) => b.activeMacros.get(t) === activeMacros.get(t))) continue;
+        stream.u8(activeMacros.has(t) ? OPCODE.MACRO_SET : OPCODE.MACRO_CLEAR);
+        stream.u8(activeMacros.has(t) ? activeMacros.get(t) : TARGET_ID[t]);
+      }
+      if (arrivals.some((b) => b.gateState !== gateState)) emitParamState(TARGET_ID.GATE, gateState);
+      if (arrivals.some((b) => b.velState !== velState)) emitParamState(TARGET_ID.VEL, velState);
     };
     // Diff a note's snapshotted macros into sticky MACRO_SET / CLEAR.
     const syncMacros = (a) => {
@@ -1099,10 +1113,7 @@ export function encodeMmb(ir, opts = {}) {
                 `loops ${loopDepth} deep: the driver holds ${CONTROL_STACK} open at once`, label);
             stream.u8(OPCODE.LOOP_BEGIN);
             stream.u8(repeat);
-            // Pass 2+ re-enters here with the tail's VEL: the body re-asserts
-            // its own at the note that needs it (as at a JUMP target).
             loopState.set(a.id, { entry: silentState(), breaks: [] });
-            velState = null;
           }
           break;
         }
@@ -1125,21 +1136,7 @@ export function encodeMmb(ir, opts = {}) {
           }
           breakFixups.delete(a.id);
           if (ls) {
-            // Join point: a (break) lands here with the state it left with. Pin
-            // the silent state explicitly where the paths disagree, and drop
-            // VEL tracking so the next note re-asserts it.
-            const here = silentState();
-            if (ls.breaks.some((b) => !sameSilent(b, here))) {
-              gateState = null;
-              activeMacros.clear();
-              for (const b of ls.breaks)
-                for (const t of b.activeMacros.keys()) if (!here.activeMacros.has(t)) {
-                  stream.u8(OPCODE.MACRO_CLEAR);
-                  stream.u8(TARGET_ID[t]);
-                }
-              assertSilent(here);
-            }
-            if (ls.breaks.some((b) => b.velState !== velState)) velState = null;
+            joinSilent(ls.breaks);
             loopState.delete(a.id);
           }
           break;
@@ -1147,7 +1144,7 @@ export function encodeMmb(ir, opts = {}) {
         case "LOOP_BREAK": {
           syncClock(ev.tick);
           if (a.id == null) break; // authored outside a counted loop — inert
-          loopState.get(a.id)?.breaks.push({ ...silentState(), velState });
+          loopState.get(a.id)?.breaks.push(silentState());
           stream.u8(OPCODE.LOOP_BREAK);
           const at = stream.length;
           evBounds[evBounds.length - 1].skipAt = at; // the dedup pass relinks it
@@ -1174,65 +1171,17 @@ export function encodeMmb(ir, opts = {}) {
           // driver never searches markers, so the label's only job is to BE
           // that offset — recorded here, costing no stream bytes.
           markerOffsets.set(a.id, stream.length);
-          // Snapshot the sticky state entering this marker. A backward JUMP here
-          // restores it (below) so iterations 2+ start from the same state as
-          // iteration 1 — the linear encoder omits opcodes whose value already
-          // matched the state at the marker, but the loop tail leaves a
-          // different state, which would otherwise bleed into the loop body.
-          //
-          // VEL is deliberately NOT in that snapshot. Restoring it happens at
-          // the JUMP, i.e. while the previous iteration's last note may still be
-          // sounding. The driver once recomposed carrier TL on PARAM_SET VEL, so
-          // a loop whose marker sits at the top of the track restored the
-          // encoder's *initial* vel 15 into a note held across the loop: +21.8
-          // dB on a sustained chord — the loop-point blast. The stream's VEL is
-          // now only stored until the next note-on (driver.md §7.1), and the
-          // exclusion stays so the body never leans on state from before the
-          // marker.
-          //
-          // Instead a loop target invalidates the tracking, so the body
-          // re-asserts its own velocity at the note that needs it and depends on
-          // nothing established before the marker. Same bytes, no level event on
-          // a sounding note.
-          markerState.set(a.id, {
-            gateState,
-            activeMacros: new Map(activeMacros),
-          });
-          if (jumpTargets.has(a.id)) velState = null;
+          // The jumps that skipped ahead to this label join the walk here,
+          // past the label's offset, so each path runs what the join writes.
+          if (jumpsAhead.has(a.id)) joinSilent(jumpsAhead.get(a.id));
+          markerState.set(a.id, silentState());
           break;
         }
         case "JUMP": {
           syncClock(ev.tick);
-          // Backward loop: re-establish the sticky state the loop body assumes
-          // (the snapshot at its target marker) before jumping, so every
-          // iteration replays identically. Emitted only for state that drifted.
-          const snap = markerState.get(a.to);
-          if (snap) {
-            for (const target of [...activeMacros.keys()]) {
-              if (snap.activeMacros.get(target) !== activeMacros.get(target)) {
-                if (!snap.activeMacros.has(target)) {
-                  stream.u8(OPCODE.MACRO_CLEAR);
-                  stream.u8(TARGET_ID[target]);
-                  activeMacros.delete(target);
-                }
-              }
-            }
-            for (const [target, id] of snap.activeMacros) {
-              if (activeMacros.get(target) !== id) {
-                stream.u8(OPCODE.MACRO_SET);
-                stream.u8(id);
-                activeMacros.set(target, id);
-              }
-            }
-            // VEL is not restored here — the loop body re-asserts it (see the
-            // MARKER case). GATE and the macro binds are silent state: nothing
-            // reaches a register until the next note, so restoring them at the
-            // jump cannot disturb one that is still sounding.
-            if (gateState !== snap.gateState) {
-              emitParamState(TARGET_ID.GATE, snap.gateState);
-              gateState = snap.gateState;
-            }
-          }
+          const head = markerState.get(a.to);
+          if (head) assertSilent(head);
+          else jumpsAhead.set(a.to, [...(jumpsAhead.get(a.to) ?? []), silentState()]);
           stream.u8(OPCODE.JUMP);
           if (markerOffsets.has(a.to)) {
             stream.u16(markerOffsets.get(a.to)); // backward: resolved now
@@ -1752,7 +1701,6 @@ export function encodeMmb(ir, opts = {}) {
   };
 }
 
-// SAMPLE_BANK (mmb.md §10): entry table + raw 8-bit signed PCM blobs.
 // MACRO_TABLE payload (mmb.md §15): entry_count u16, then entry_count × 8-byte
 // descriptors {target, flags, step, loop_start, release, count, blob_offset u16},
 // then the value blobs (i8, or i16 when flags bit0), byte-packed. Hold sentinel
