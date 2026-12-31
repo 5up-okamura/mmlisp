@@ -747,14 +747,6 @@ Not verified: the driver side's (drv-player.js, mmlispseq.c) behavior for a zero
 - Evidence: The two predicates differ on a lane a level silenced; whether they may be one is not measured.
 - Proposal: Measure the two predicates on every machine; where equal, `_lvWrite(site, when, "master")` over every voice and `_silence` in stop.
 
-### player 21 — vel's default and clamp are per voice [copy]
-
-- Where: ir-player.js:2230(FM: not rounded), 3031(tone: rounded to 0..15); ir-player-samples.js:261, 654, 829-830(`Number(ev.args?.vel ?? 15)`;  the MD PCM also tests finite); ir-player-keys.js:50; ir-player-levels.js:413(`v.vel ?? ev.args?.vel ?? 15`)
-- Rule: A note's velocity is put into the level by `_playNote` (_lvNoteOn).
-- Exception: Each adapter makes `v.vel`, and some voices clamp it and some do not.
-- Evidence: The lines above. levels.js:413 already has a shared default.
-- Proposal: Decide the default and the range just once in `_playNote`, and keep an adapter's `vel` only where it truly differs, such as the fm3 operators.
-
 ### player 25 — _fmNoteSilent does not look at the panel's MASTER [unclear]
 
 - Where: live/src/player/ir-player.js:3276-3280

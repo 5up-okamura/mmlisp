@@ -2110,7 +2110,7 @@ export class IRPlayer {
     if (ev.cmd === "NOTE_ON" || ev.cmd === "PCM_NOTE_ON") {
       // (its note's path every voice's, _playNote: the output's plan plays
       // its :vel, the level here is the panel's reading of its :vol)
-      this._playNote(ev, when, { level: site, vel: Number(ev.args?.vel ?? 15), levelArgs: ev.args?.vol ? { vol: ev.args.vol } : {} });
+      this._playNote(ev, when, { level: site, levelArgs: ev.args?.vol ? { vol: ev.args.vol } : {} });
     }
   }
 
@@ -3022,7 +3022,7 @@ export class IRPlayer {
         const isNoise = this._isNoiseLane(psgCh) && !rateNote;
         const site = `psg:${psgCh}`;
         this._playNote(ev, when, {
-          level: site, vel: Math.max(0, Math.min(15, ev.args?.vel ?? 15)), pitch: isNoise ? null : site,
+          level: site, pitch: isNoise ? null : site,
           key: (n) => this._psgNoteKey(ev, when, psgCh, isNoise, rateNote, n),
         });
         break;

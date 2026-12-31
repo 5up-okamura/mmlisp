@@ -270,7 +270,7 @@ export const sampleMethods = {
     };
     this._playNote(ev, when, {
       audible: this._isVoiceTrackAudible(ti, voice),
-      level: site, vel: Number(ev.args?.vel ?? 15), pitch: site, midi: fields.midi ?? 60,
+      level: site, pitch: site, midi: fields.midi ?? 60,
       pitchGate: fields.tune ? ev.args?.length : undefined,
       key: (n) => {
         const note = this._lv(site).note;
@@ -665,7 +665,7 @@ export const sampleMethods = {
         // into the bytes at its key-on, stopped at its close (a shot plays out).
         this._playNote(ev, when, {
           audible: this._isVoiceTrackAudible(ti, "dpcm"),
-          level: "voice:dpcm", vel: Number(ev.args?.vel ?? 15),
+          level: "voice:dpcm",
           key: () => {
             // The voice is the note's, as a chip's hit's (_chipPcmHit): its
             // part's silence stops it (SAMPLE_VOICES).
@@ -839,8 +839,6 @@ export const sampleMethods = {
   _dispatchPcmNoteOn(ev, when) {
     const sample = String(ev.args?.sample ?? "").trim();
     if (!sample) return;
-    const velRaw = Number(ev.args?.vel ?? 15);
-    const noteVel = Number.isFinite(velRaw) ? velRaw : 15;
     const voice = ev._route.lane;
     this._pcmSample[voice] = sample;
     // The bank baked one blob per (sample, note); the worklet finds it by the
@@ -858,7 +856,7 @@ export const sampleMethods = {
     // retrigger is due in, after their steps, AFTER).
     const site = `pcm:${voice}`;
     this._playNote(ev, when, {
-      level: site, vel: noteVel,
+      level: site,
       key: () => {
         const L = this._lv(site);
         const due = (L.note.due = new Map());
@@ -875,7 +873,7 @@ export const sampleMethods = {
           sample,
           midi,
           mode: ev.args?.mode === "loop" ? "loop" : "shot",
-          vel: L.liveVel ?? noteVel,
+          vel: L.liveVel ?? L.vel,
           vol: L.liveVol,
         });
         // (its first samples, as the voice's macro values)

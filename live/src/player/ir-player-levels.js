@@ -223,6 +223,12 @@ export const levelMethods = {
     };
   },
 
+  // A note's velocity, every voice's: 0..15, 15 where it says none.
+  _noteVel(ev) {
+    const vel = Number(ev.args?.vel ?? 15);
+    return Number.isFinite(vel) ? Math.max(0, Math.min(15, vel)) : 15;
+  },
+
   // A note begins on the voice: its velocity, the last note's macros gone.
   _lvNoteOn(site, vel) {
     const L = this._lv(site);
@@ -403,7 +409,6 @@ export const levelMethods = {
   // chip's order — returning what closing is on it (`close(t, how)`,
   // _closeNote) and what a retrigger is (`retrigger(t, closed)`, `tailOff(t)`,
   // _noteRetriggers). `n`: { ti, gate, retrigs, pitchMoved() }.
-  //   v.vel       its velocity (the note's when absent)
   //   v.levelArgs the macros its level takes (the note's :vel and :vol)
   //   v.midi      its note (the note's pitch when absent)
   //   v.pitchOn   false where an event before it set its note (an fm3
@@ -424,7 +429,7 @@ export const levelMethods = {
     let keyed = false;
     const live = () => keyed;
     if (v.level) {
-      this._lvNoteOn(v.level, v.vel ?? ev.args?.vel ?? 15);
+      this._lvNoteOn(v.level, this._noteVel(ev));
       this._envRetrigs = retrigs; // (its level's envelopes start over at each)
       this._lvMacros(v.level, v.levelArgs ?? ev.args ?? {}, when, gate.macroGate, live);
       this._envRetrigs = null;
